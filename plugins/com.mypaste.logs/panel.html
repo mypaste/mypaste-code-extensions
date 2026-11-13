@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>日志</title>
+<style>
+  :root {
+    --surface-solid: #ffffff;
+    --surface-raised: #f6f6f3;
+    --ink: #1d1d1f;
+    --ink-soft: #6b6b70;
+    --ink-faint: #8e8e93;
+    --line: #d8d8d4;
+    --accent: #2f6fed;
+    --accent-ink: #ffffff;
+    --danger: #c0392b;
+    --danger-ink: #a12d21;
+    --success: #218739;
+    --success-ink: #1c6f30;
+    --warning: #9a6700;
+    --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    --font-mono: "SF Mono", "Menlo", monospace;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-pill: 999px;
+    color-scheme: light;
+  }
+  :root[data-scheme="dark"] {
+    --surface-solid: #1c1c1e;
+    --surface-raised: #262628;
+    --ink: #f2f2f4;
+    --ink-soft: #a1a1a6;
+    --ink-faint: #7c7c82;
+    --line: #3a3a3d;
+    --accent: #6f9dff;
+    --accent-ink: #101014;
+    --danger: #ff7b6f;
+    --danger-ink: #ff9a90;
+    --success: #5fd07e;
+    --success-ink: #7fe19a;
+    --warning: #e0b15c;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: var(--surface-solid);
+    color: var(--ink);
+    font: 13px/1.5 var(--font-body);
+    padding: 22px 24px 26px;
+    overflow: auto;
+  }
+  .page { display: grid; gap: 14px; width: 100%; max-width: 860px; }
+  header h1 {
+    margin: 0;
+    font: 600 20px/1.25 var(--font-body);
+    letter-spacing: 0.01em;
+  }
+  header p { margin: 6px 0 0; color: var(--ink-soft); }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+  }
+  .control { display: grid; gap: 4px; min-width: 0; }
+  .control > span {
+    color: var(--ink-faint);
+    font-size: 10px;
+    letter-spacing: 0.03em;
+  }
+  .control select,
+  .controls button {
+    height: 30px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font: 600 11px/1 var(--font-body);
+  }
+  .control select {
+    padding: 0 24px 0 8px;
+    background: var(--surface-solid);
+    color: var(--ink);
+  }
+  .control select:focus-visible,
+  .controls button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .level-control {
+    display: grid;
+    grid-template-columns: minmax(150px, 1fr) auto;
+    grid-template-areas: "label label" "select action";
+    gap: 4px;
+    align-items: center;
+    flex: 0 1 300px;
+  }
+  .level-control > span { grid-area: label; }
+  .level-control > select { grid-area: select; }
+  .level-control > button { grid-area: action; }
+  .level-control > span {
+    color: var(--ink-faint);
+    font-size: 10px;
+    letter-spacing: 0.03em;
+  }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; }
+  .filters .control { flex: 0 1 112px; }
+  .actions { display: flex; gap: 8px; margin-left: auto; }
+  button {
+    padding: 0 12px;
+    background: var(--surface-solid);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  button.primary {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  button.danger { color: var(--danger-ink); }
+  button:disabled { opacity: 0.55; cursor: default; }
+
+  .banner {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line));
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--danger) 8%, transparent);
+    color: var(--danger-ink);
+    font-size: 11px;
+  }
+  .banner[hidden] { display: none; }
+
+  .results {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 2px;
+  }
+  .results p { margin: 0; color: var(--ink-soft); font-size: 11px; }
+  .capacity {
+    padding: 3px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    color: var(--ink-faint);
+    font: 9px/1.4 var(--font-mono);
+    white-space: nowrap;
+  }
+
+  .table {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+  }
+  .table-head,
+  .row {
+    display: grid;
+    grid-template-columns:
+      62px 52px minmax(130px, 0.8fr) 64px minmax(180px, 1.5fr) 60px;
+    gap: 9px;
+    align-items: center;
+    min-width: 0;
+  }
+  .table-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-solid);
+    color: var(--ink-faint);
+    font: 9px/1.4 var(--font-mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .list {
+    display: grid;
+    align-content: start;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  .row {
+    min-height: 46px;
+    padding: 10px 12px;
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    color: var(--ink-soft);
+    font-size: 10px;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row[data-status="failure"] {
+    background: color-mix(in srgb, var(--danger) 5%, transparent);
+  }
+  .row[data-status="cancelled"] {
+    background: color-mix(in srgb, var(--ink) 3%, transparent);
+  }
+  .time, .duration {
+    color: var(--ink-faint);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .tag {
+    width: fit-content;
+    padding: 2px 6px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: var(--ink-soft);
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .tag[data-level="debug"] {
+    background: color-mix(in srgb, var(--warning) 13%, transparent);
+    color: var(--warning);
+  }
+  .status {
+    width: fit-content;
+    padding: 2px 6px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .status[data-status="success"] {
+    background: color-mix(in srgb, var(--success) 12%, transparent);
+    color: var(--success-ink);
+  }
+  .status[data-status="failure"] {
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger-ink);
+  }
+  .status[data-status="cancelled"],
+  .status[data-status="skipped"] {
+    color: var(--ink-faint);
+  }
+  .status[data-status="started"] {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--accent);
+  }
+  .action-cell { min-width: 0; }
+  .action-cell strong {
+    display: block;
+    overflow: hidden;
+    color: var(--ink);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .action-cell span {
+    display: block;
+    color: var(--ink-faint);
+    font-size: 9px;
+  }
+  .result { min-width: 0; overflow-wrap: anywhere; }
+  .empty {
+    margin: 0;
+    padding: 28px 12px;
+    color: var(--ink-faint);
+    font-size: 11px;
+    text-align: center;
+  }
+  .empty[hidden] { display: none; }
+  .note { margin: 0; color: var(--ink-faint); font: 9px/1.5 var(--font-body); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>日志</h1>
+    <p>查看本次运行中用户操作的开始、完成、失败与取消。</p>
+  </header>
+
+  <section class="controls" aria-label="日志控制">
+    <label class="level-control">
+      <span>记录级别</span>
+      <select id="level"></select>
+      <button class="primary" id="apply-level" type="button">应用</button>
+    </label>
+    <div class="filters">
+      <label class="control">
+        <span>级别</span>
+        <select id="level-filter"></select>
+      </label>
+      <label class="control">
+        <span>状态</span>
+        <select id="status-filter"></select>
+      </label>
+    </div>
+    <div class="actions">
+      <button id="refresh" type="button">刷新</button>
+      <button class="danger" id="clear" type="button">清空</button>
+    </div>
+  </section>
+
+  <p class="banner" id="error" role="status" aria-live="polite" hidden></p>
+
+  <div class="results">
+    <p id="summary" role="status" aria-live="polite">正在读取日志…</p>
+    <span class="capacity" id="capacity"></span>
+  </div>
+
+  <div class="table" role="table" aria-label="操作日志">
+    <div class="table-head" role="row">
+      <span role="columnheader">时间</span>
+      <span role="columnheader">级别</span>
+      <span role="columnheader">操作</span>
+      <span role="columnheader">状态</span>
+      <span role="columnheader">结果</span>
+      <span role="columnheader">耗时</span>
+    </div>
+    <div class="list" id="rows" role="rowgroup"></div>
+    <p class="empty" id="empty" hidden>还没有可显示的操作记录。</p>
+  </div>
+
+  <p class="note">只保存在当前进程内存中；不记录正文、标题、密钥、插件输出或绝对路径。</p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var PAGE_SIZE_NOTE = "仅本次运行";
+  var root = document.documentElement;
+  var levelSelect = document.getElementById("level");
+  var levelFilter = document.getElementById("level-filter");
+  var statusFilter = document.getElementById("status-filter");
+  var applyLevel = document.getElementById("apply-level");
+  var refreshButton = document.getElementById("refresh");
+  var clearButton = document.getElementById("clear");
+  var errorLine = document.getElementById("error");
+  var summary = document.getElementById("summary");
+  var capacity = document.getElementById("capacity");
+  var rows = document.getElementById("rows");
+  var empty = document.getElementById("empty");
+
+  var pending = new Map();
+  var sequence = 0;
+  var snapshot = null;
+  var renderedRevision = -1;
+  var busy = false;
+  var clearing = false;
+  var clearTimer = 0;
+
+  function call(method) {
+    return new Promise(function (resolve, reject) {
+      var requestId = ++sequence;
+      pending.set(requestId, { resolve: resolve, reject: reject });
+      parent.postMessage({ v: 1, type: "call", requestId: requestId, method: method }, "*");
+    });
+  }
+
+  function applyTheme(message) {
+    root.dataset.scheme = message.scheme === "dark" ? "dark" : "light";
+    var tokens = message.tokens || {};
+    Object.keys(tokens).forEach(function (name) {
+      root.style.setProperty("--" + name, tokens[name]);
+    });
+  }
+
+  window.addEventListener("message", function (event) {
+    var message = event.data;
+    if (!message || message.v !== 1) return;
+    if (message.type === "theme") { applyTheme(message); return; }
+    if (message.type !== "result") return;
+    var entry = pending.get(message.requestId);
+    if (!entry) return;
+    pending.delete(message.requestId);
+    if (message.ok) entry.resolve(message.value);
+    else entry.reject(new Error(message.error || "操作失败"));
+  });
+
+  function wordTable(choices, key, value) {
+    for (var index = 0; index < choices.length; index += 1) {
+      if (choices[index][key] === value) return choices[index].label;
+    }
+    return value;
+  }
+
+  function formatTime(timestamp) {
+    return new Date(timestamp).toLocaleTimeString("zh-CN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    });
+  }
+
+  function formatDuration(entry) {
+    if (entry.status === "started") return "等待中";
+    if (!entry.durationMs) return "<1 ms";
+    if (entry.durationMs < 1000) return entry.durationMs + " ms";
+    return (entry.durationMs / 1000).toFixed(1) + " s";
+  }
+
+  function filterEntries(entries) {
+    var level = levelFilter.value;
+    var status = statusFilter.value;
+    return entries.filter(function (entry) {
+      return (level === "all" || entry.level === level) &&
+        (status === "all" || entry.status === status);
+    });
+  }
+
+  function fillSelect(select, allLabel, choices, key, selected) {
+    var value = selected;
+    select.textContent = "";
+    var all = document.createElement("option");
+    all.value = "all";
+    all.textContent = allLabel;
+    select.appendChild(all);
+    choices.forEach(function (choice) {
+      var option = document.createElement("option");
+      option.value = choice[key];
+      option.textContent = choice.label;
+      select.appendChild(option);
+    });
+    if (value !== "all" && !choices.some(function (choice) { return choice[key] === value; })) {
+      value = "all";
+    }
+    select.value = value;
+  }
+
+  function rebuildChoices(state) {
+    var level = levelFilter.value || "all";
+    var status = statusFilter.value || "all";
+    fillSelect(levelFilter, "全部级别", state.levels || [], "level", level);
+    fillSelect(statusFilter, "全部状态", state.statuses || [], "status", status);
+
+    var current = levelSelect.value;
+    var selected = state.level;
+    if (!(state.levels || []).some(function (choice) { return choice.level === selected; })) {
+      selected = (state.levels || [])[0] && state.levels[0].level;
+    }
+    levelSelect.textContent = "";
+    (state.levels || []).forEach(function (choice) {
+      var option = document.createElement("option");
+      option.value = choice.level;
+      option.textContent = choice.label;
+      levelSelect.appendChild(option);
+    });
+    // A value the user just picked stays picked until the host confirms it.
+    levelSelect.value = current && levelSelect.dataset.dirty === "true" &&
+      (state.levels || []).some(function (choice) { return choice.level === current; })
+      ? current
+      : selected;
+  }
+
+  function rowFor(entry, state) {
+    var row = document.createElement("div");
+    row.className = "row";
+    row.setAttribute("role", "row");
+    row.dataset.status = entry.status;
+
+    var time = document.createElement("span");
+    time.className = "time";
+    time.textContent = formatTime(entry.at);
+
+    var level = document.createElement("span");
+    level.className = "tag";
+    level.dataset.level = entry.level;
+    level.textContent = wordTable(state.levels || [], "level", entry.level);
+
+    var action = document.createElement("div");
+    action.className = "action-cell";
+    var name = document.createElement("strong");
+    name.textContent = entry.action || "";
+    var category = document.createElement("span");
+    category.textContent = entry.category || "";
+    action.appendChild(name);
+    action.appendChild(category);
+
+    var status = document.createElement("span");
+    status.className = "status";
+    status.dataset.status = entry.status;
+    status.textContent = wordTable(state.statuses || [], "status", entry.status);
+
+    var result = document.createElement("span");
+    result.className = "result";
+    result.textContent = entry.result || "—";
+
+    var duration = document.createElement("span");
+    duration.className = "duration";
+    duration.textContent = formatDuration(entry);
+
+    row.appendChild(time);
+    row.appendChild(level);
+    row.appendChild(action);
+    row.appendChild(status);
+    row.appendChild(result);
+    row.appendChild(duration);
+    return row;
+  }
+
+  function render() {
+    if (!snapshot) return;
+    var visible = filterEntries(snapshot.entries || []);
+    rows.textContent = "";
+    visible.forEach(function (entry) {
+      rows.appendChild(rowFor(entry, snapshot));
+    });
+    empty.hidden = visible.length > 0;
+    if (visible.length === 0) {
+      empty.textContent = (snapshot.entries || []).length === 0
+        ? "还没有可显示的操作记录。"
+        : "没有符合当前筛选的记录。";
+    }
+    summary.textContent = visible.length === (snapshot.entries || []).length
+      ? "共 " + visible.length + " 条记录"
+      : "显示 " + visible.length + " / " + (snapshot.entries || []).length + " 条记录";
+    capacity.textContent = "最多 " + snapshot.capacity + " 条 · " + PAGE_SIZE_NOTE;
+    renderedRevision = snapshot.revision;
+  }
+
+  function showError(message) {
+    errorLine.textContent = message;
+    errorLine.hidden = false;
+  }
+
+  function clearError() {
+    errorLine.hidden = true;
+    errorLine.textContent = "";
+  }
+
+  function adopt(state) {
+    var revisionChanged = !snapshot || state.revision !== snapshot.revision;
+    var levelChanged = !snapshot || state.level !== snapshot.level;
+    snapshot = state;
+    if (revisionChanged || levelChanged) {
+      rebuildChoices(state);
+      render();
+    } else if (renderedRevision !== state.revision) {
+      render();
+    }
+  }
+
+  function refresh(reportError) {
+    return call("logs.state").then(function (state) {
+      clearError();
+      adopt(state);
+      return state;
+    }).catch(function (error) {
+      if (reportError) showError("读取日志失败：" + error.message + "。下一次刷新会重试。");
+      return null;
+    });
+  }
+
+  function run(button, task) {
+    if (busy) return;
+    busy = true;
+    applyLevel.disabled = true;
+    refreshButton.disabled = true;
+    clearButton.disabled = true;
+    task().then(function (state) {
+      if (state) {
+        clearError();
+        adopt(state);
+      }
+    }).catch(function (error) {
+      showError(error.message);
+    }).then(function () {
+      busy = false;
+      applyLevel.disabled = false;
+      refreshButton.disabled = false;
+      clearButton.disabled = false;
+    });
+  }
+
+  applyLevel.addEventListener("click", function () {
+    var method = levelSelect.value === "debug" ? "logs.levelDebug" : "logs.levelInfo";
+    run(applyLevel, function () {
+      return call(method).then(function (state) {
+        delete levelSelect.dataset.dirty;
+        return state;
+      });
+    });
+  });
+
+  refreshButton.addEventListener("click", function () {
+    run(refreshButton, function () { return call("logs.state"); });
+  });
+
+  function resetClear() {
+    clearing = false;
+    clearButton.textContent = "清空";
+    window.clearTimeout(clearTimer);
+  }
+
+  clearButton.addEventListener("click", function () {
+    if (!clearing) {
+      clearing = true;
+      clearButton.textContent = "确认清空";
+      clearTimer = window.setTimeout(resetClear, 4000);
+      return;
+    }
+    resetClear();
+    run(clearButton, function () { return call("logs.clear"); });
+  });
+
+  levelFilter.addEventListener("change", render);
+  statusFilter.addEventListener("change", render);
+  levelSelect.addEventListener("change", function () {
+    levelSelect.dataset.dirty = "true";
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") refresh(true);
+  });
+
+  parent.postMessage({ v: 1, type: "ready" }, "*");
+  refresh(true);
+  window.setInterval(function () {
+    if (!busy && document.visibilityState === "visible") refresh(false);
+  }, 1000);
+})();
+</script>
+</body>
+</html>

@@ -85,6 +85,13 @@ OFFICIAL = {
     "com.mypaste.diff-view": {
         "surface": True,
     },
+    "com.mypaste.logs": {
+        # A settings-window menu page with no runtime: the page reaches the
+        # host only through the four closed logs methods, and the host keeps
+        # the instrumentation. Installing and enabling this package is what
+        # turns recording on (host D-1121).
+        "menus": True,
+    },
     "com.mypaste.image-edit": {
         "surface": True,
     },

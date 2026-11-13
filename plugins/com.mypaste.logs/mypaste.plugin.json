@@ -1,0 +1,19 @@
+{
+  "manifestVersion": 3,
+  "kind": "ui",
+  "id": "com.mypaste.logs",
+  "name": "日志",
+  "version": "1.0.0",
+  "description": "本次运行的操作日志：查看、筛选、清空并切换 Info / Debug 记录级别。只有安装并启用这个扩展时宿主才记录；扩展停用后缓冲随即清空。",
+  "capabilities": [
+    "logs.control"
+  ],
+  "menus": [
+    {
+      "id": "logs.panel",
+      "title": "日志",
+      "entry": "panel.html",
+      "order": 60
+    }
+  ]
+}

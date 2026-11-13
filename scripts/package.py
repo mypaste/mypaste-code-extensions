@@ -43,6 +43,10 @@ SERVICES = {
     "secret.read", "network.outbound", "storage.plugin", "companion.read",
     "backup.schedule", "boards.control", "saved-searches.control",
     "backup.sync", "data.read", "asset.read", "settings.data", "stats.read",
+    # First-party menu service (host D-1121): the official log page reads,
+    # clears and changes the record level; the host keeps the instrumentation
+    # and only records while this package is enabled.
+    "logs.control",
     # First-party functional service (host D-1003): the host owns the
     # confirmation, transaction and pinned protection.
     "history.cleanup",
