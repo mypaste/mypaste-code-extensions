@@ -35,12 +35,12 @@
   `scripts/build-official.py` 构建。
 - **表面包**（`plugins/com.mypaste.calculator`、
   `plugins/com.mypaste.code-card`、`plugins/com.mypaste.code-edit`、
-  `plugins/com.mypaste.diff-view`、`plugins/com.mypaste.image-edit`、
-  `plugins/com.mypaste.json`、`plugins/com.mypaste.sql`、
-  `plugins/com.mypaste.timestamp`、`plugins/com.mypaste.link-inspector`）——
-  各自一个页面；code-edit 另带 runtime 与内部命令；calculator、json 与 sql
-  把引擎打进页面；link-inspector 经注册表调用链接识别能力并直接渲染链接；
-  见下文「表面包」。
+  `plugins/com.mypaste.diff-view`、`plugins/com.mypaste.httpstat`、
+  `plugins/com.mypaste.image-edit`、`plugins/com.mypaste.json`、
+  `plugins/com.mypaste.sql`、`plugins/com.mypaste.timestamp`、
+  `plugins/com.mypaste.link-inspector`）——各自一个页面；code-edit 与
+  httpstat 另带 runtime 与内部命令；calculator、json 与 sql 把引擎打进页面；
+  link-inspector 经注册表调用链接识别能力并直接渲染链接；见下文「表面包」。
 - **官方包**（`plugins/com.mypaste.*`）——上面的二进制与表面，由
   `scripts/build-official.py` 构建；见下文「官方包」。
   `scripts/official_packages.py` 是这份清单的唯一所有者；
@@ -123,10 +123,11 @@
 ## 表面包
 
 `com.mypaste.calculator`、`com.mypaste.code-card`、`com.mypaste.code-edit`、
-`com.mypaste.diff-view`、`com.mypaste.image-edit`、`com.mypaste.json`、
-`com.mypaste.timestamp` 与
+`com.mypaste.diff-view`、`com.mypaste.httpstat`、`com.mypaste.image-edit`、
+`com.mypaste.json`、`com.mypaste.timestamp` 与
 `com.mypaste.link-inspector` 各自交付一个页面。code-edit 另外交付 runtime 与
-内部命令，用于自带格式化（3.3.0）；json（3.3.1）是纯表面包：Prettier 的
+内部命令，用于自带格式化（3.3.0）；httpstat 的 runtime 发出它所计时的那一次
+请求（见下文「HTTP 计时」）。json（3.3.1）是纯表面包：Prettier 的
 standalone 构建加 babel、estree 两个插件打进页面本身，格式化、转换与过滤都在
 文档内完成，不需要 Node，也没有 runtime。工作区是两列：左侧只读显示条目原文，
 右侧接收全部结果（打开时的美化、压缩、转义、XML、TypeScript、过滤结果与粘贴
@@ -134,7 +135,9 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 纯表面包：被打开的文本成为一张稿纸，每一行都在文档里按顺序求值（见下文
 「计算稿纸」），复制与保存仍经宿主。link-inspector 同样是纯表面
 包：它经注册表调用 `com.mypaste.link-mime`，再按 MIME 选渲染器把链接显示出来
-（见下文「链接类型」）。宿主读取表面文档的上限是 1 MiB（宿主仓库 D-1091），
+（见下文「链接类型」）。httpstat（1.0.0）则相反：页面与它的 Go runtime 一起
+交付，请求由 runtime 发出，所以浏览器在跨源时藏起来的分段仍然测得到（见下文
+「HTTP 计时」）。宿主读取表面文档的上限是 1 MiB（宿主仓库 D-1091），
 构建出的页面都在此之内。其余包不运行进程：
 
 ```json
@@ -149,16 +152,16 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 `forms` 声明表面适配的实体，`role` 是以下之一：
 
 - `open`——「打开这个实体」的目标（卡片被双击、且它是默认表面时）。
-  code-card（6.3.0）、calculator、code-edit、diff-view、image-edit、json、
-  timestamp 与 link-inspector 声明它。
+  code-card（6.3.0）、calculator、code-edit、diff-view、httpstat、image-edit、
+  json、timestamp 与 link-inspector 声明它。
 - `preview`——画进剪切坞的卡片预览。目前没有包声明它：code-card 一直声明它，
   6.0.0 起改为以自己的整页打开。
 
 `chrome` 可选，且只有 `open` 表面能声明 `"page"`：卡片外框整块归页面，宿主
 隐藏自己的页眉与页脚，页面经桥的 `close` 请求关闭。省略时保留宿主卡片
 （`"host"`）。code-card（6.3.0）、code-edit（3.7.1）、diff-view（3.2.1）、
-json（3.3.1）与 link-inspector（1.0.0）声明 `"page"`；image-edit 与
-timestamp 保留宿主卡片。
+httpstat（1.0.0）、json（3.3.1）与 link-inspector（1.0.0）声明 `"page"`；
+image-edit 与 timestamp 保留宿主卡片。
 
 宿主把页面放进沙箱 frame，并中介这些操作：读取本次调用的条目、把文本或图片
 另存为一条新历史、复制文本或图片、关闭。别的什么都到不了它——没有宿主绑定、
@@ -297,6 +300,32 @@ hypot pow mod log ln log2 exp sin cos tan asin acos atan atan2`；常量：`pi`
 不允许跨域读取时，仍用识别结果。识别器仍然不抓任何东西：两半各守其职，只有
 被要求显示链接的页面才联网。
 
+### HTTP 计时
+
+`com.mypaste.httpstat`（1.0.0）把一条链接条目打开成一份计时报告：发一次 GET，
+把这次请求的各阶段画成瀑布图、列成表格，并留下响应头。图沿用终端里那张：
+每段的名字与耗时画在它那截色条上方，累计刻度（解析完成 / 握手完成 / 开始响应 /
+总计）挂在色条下方、对准各自结束的边界处虚线上，一段的终点不必自己相加就能读
+出来。它是 code-edit 那种 runtime 形态：卡片整块归页面，计时发生在包的 Go
+二进制里，经包自己的内部 `probe` 命令调用——这条命令没有 `placement`，只有本包
+的表面能到达它（D-1084）。
+
+请求由 runtime 发出，因为浏览器答不了这个问题：响应没有
+`Timing-Allow-Origin` 时，Resource Timing 会把跨源的 DNS、连接与 TLS 全部
+藏起来，页面里的 `fetch` 只能测到自己的排队时间。Go 的
+`net/http/httptrace` 逐跳报时，报告因此带着 `dns`、`connect`、`tls`、
+`server`、`transfer` 与 `total`，以及累积刻度 `namelookup`、`pretransfer`、
+`starttransfer`——和 curl 打印的是同一套时钟。不跟随重定向
+（`CheckRedirect` 直接返回 `ErrUseLastResponse`）：计时属于被请求的那个地址，
+3xx 显示自己的状态与 `Location`。正文最多读 8 MiB 再丢弃，传输时间才是真的；
+整次请求以 8 秒为上限（低于宿主对非官方包调用的 10 秒预算）；长连接与自动
+压缩都关掉，数字不会被一条热连接美化；正文本身既不保留也不显示。
+
+页面不加载任何子资源，也不声明 `surface.network`，因此保持宿主封闭的策略；
+唯一打开套接字的是 Go 进程，而且只对条目里的那个地址开一次。页面画的东西经
+命令的 `output` 以 JSON 返回：地址可以改写后重新计时，复制报告和其它表面一样
+走宿主的剪贴板服务。
+
 ### 代码卡片
 
 代码卡片把条目画在 canvas 上并导出一张 PNG；不联网，页面也没有宿主绑定。
@@ -371,6 +400,16 @@ plugins/com.mypaste.code-edit/   编辑器（自己的分词器、语言表与�
                                  runtime，engines/ 是随包交付的格式化脚本）
 plugins/com.mypaste.diff-view/   对比页面（自己的 diff 引擎与语言表；
                                  读取 companion）
+plugins/com.mypaste.httpstat/
+  mypaste.plugin.json
+  src/main.ts                    入口、控件与页面绘制
+  src/bridge.ts                  宿主桥（页面一侧的视角）
+  src/report.ts                  报告的解析、分段、刻度与复制文本
+  src/preview.html               标记、样式与 <!--bundle--> 占位
+  src/cmd/mypaste-httpstat/main.go  runtime：读一行请求，写出 JSON
+  src/internal/probe/probe.go    带 trace 的 GET 与它生成的报告
+  preview.html                   生成物：归档里带的页面
+
 plugins/com.mypaste.image-edit/  图片编辑器（自己的画布工具）
 plugins/com.mypaste.json/        JSON 编辑器页面（Prettier 打进文档，另有自己
                                  的 XML / YAML / TypeScript 转换与表达式求值；
@@ -405,6 +444,12 @@ manifest 与构建出的 `ferry` 二进制，绝无源码树。它对话的中�
 没有 `placement`，任何菜单都不列出它；调用它的是纯表面包
 `com.mypaste.link-inspector`，经注册表找到命令。类型表嵌入二进制，归档里只有
 manifest 与一个可执行文件。
+
+`com.mypaste.httpstat` 和 code-edit 一样，是有 runtime 的 UI 包：归档里有
+manifest、打进脚本的页面和 `httpstat` 二进制。manifest 只声明
+`entity.read` 与 `clipboard.write`——请求正是这个包的意义，所以归二进制；
+条目与剪贴板仍归宿主的服务。runtime 只服务一条命令（`probe`），从调用的
+`text` 读地址，把报告以 JSON 写进 `output`。
 
 `com.mypaste.sync`——S3 快照扩展——是有自己 runtime 的 UI 包：设置窗口的
 「同步」菜单（`sync.panel`，顺序 50）是手写的 `panel.html`，所有动作都在编译

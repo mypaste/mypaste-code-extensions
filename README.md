@@ -44,13 +44,13 @@ This repository holds:
   `scripts/build-official.py` (`"script": True`) and shipped verbatim.
 - **Surface packages** (`plugins/com.mypaste.calculator`,
   `plugins/com.mypaste.code-card`, `plugins/com.mypaste.code-edit`,
-  `plugins/com.mypaste.diff-view`, `plugins/com.mypaste.image-edit`,
-  `plugins/com.mypaste.json`, `plugins/com.mypaste.sql`,
-  `plugins/com.mypaste.timestamp`, `plugins/com.mypaste.link-inspector`) — a
-  page of their own; code-edit also ships a runtime with internal commands,
-  calculator, json and sql bundle their engines into the page, link-inspector
-  calls the link detector through the registry and renders what it finds; see
-  "Surface packages" below.
+  `plugins/com.mypaste.diff-view`, `plugins/com.mypaste.httpstat`,
+  `plugins/com.mypaste.image-edit`, `plugins/com.mypaste.json`,
+  `plugins/com.mypaste.sql`, `plugins/com.mypaste.timestamp`,
+  `plugins/com.mypaste.link-inspector`) — a page of their own; code-edit and
+  httpstat also ship a runtime with internal commands, calculator, json and sql
+  bundle their engines into the page, link-inspector calls the link detector
+  through the registry and renders what it finds; see "Surface packages" below.
 - **Official packages** (`plugins/com.mypaste.*`) — the binaries and surfaces
   above, built by `scripts/build-official.py`; see "Official packages" below.
   `scripts/official_packages.py` is the single owner of the list;
@@ -150,10 +150,11 @@ declaration fails the build instead of shipping.
 ## Surface packages
 
 `com.mypaste.calculator`, `com.mypaste.code-card`, `com.mypaste.code-edit`,
-`com.mypaste.diff-view`, `com.mypaste.image-edit`, `com.mypaste.json`,
-`com.mypaste.timestamp` and `com.mypaste.link-inspector` ship a page of their
-own. Code-edit additionally ships a runtime and internal commands for its
-built-in formatting (3.3.0). Json
+`com.mypaste.diff-view`, `com.mypaste.httpstat`, `com.mypaste.image-edit`,
+`com.mypaste.json`, `com.mypaste.timestamp` and `com.mypaste.link-inspector`
+ship a page of their own. Code-edit additionally ships a runtime and internal
+commands for its built-in formatting (3.3.0); httpstat ships a Go runtime that
+makes the one request it times (see "HTTP timing" below). Json
 (3.3.1) is surface-only: Prettier's standalone build plus the babel and estree
 plugins are bundled into the page, so it formats, converts and filters in the
 document with no Node and no runtime. Its workbench is two columns: the entry as
@@ -166,6 +167,9 @@ copying or saving the sheet still goes through the host.
 Link-inspector is surface-only too: it invokes `com.mypaste.link-mime`
 through the registry and then renders the link with the element its MIME calls
 for (see "Link type" below).
+Httpstat (1.0.0) is the other way round: its page ships with a Go runtime, and
+the runtime makes the request the page times, so the phases the browser hides
+across origins stay measurable (see "HTTP timing" below).
 The host reads a surface document up to 1 MiB (D-1091 in the host repository),
 which every built page fits. The others run no process:
 
@@ -182,16 +186,17 @@ which every built page fits. The others run no process:
 
 - `open` — the target of "open this entity" (a double-click on a card when this
   surface is the chosen default). Code-card (6.3.0), calculator, code-edit,
-  diff-view, image-edit, json, timestamp and link-inspector declare it.
+  diff-view, httpstat, image-edit, json, timestamp and link-inspector declare
+  it.
 - `preview` — drawn into the dock's card preview. No package declares it today:
   code-card drew it until 6.0.0 and now opens as a page of its own.
 
 `chrome` is optional, and only an `open` surface may set `"page"`: the page
 draws the whole card, so the host hides its own header and footer and the page
 closes through the bridge's `close` request. Omitting it keeps the host card
-(`"host"`). Code-card (6.3.0), code-edit (3.7.2), diff-view (3.2.2), json
-(3.3.1) and link-inspector (1.0.1) declare `"page"`; image-edit and timestamp
-keep the host card.
+(`"host"`). Code-card (6.3.0), code-edit (3.7.2), diff-view (3.2.2), httpstat
+(1.0.0), json (3.3.1) and link-inspector (1.0.1) declare `"page"`; image-edit
+and timestamp keep the host card.
 
 ### Calculator
 
@@ -279,6 +284,40 @@ the server stays visible; a server that refuses `HEAD` or blocks the
 cross-origin read leaves the detection in place. The detector still never
 fetches anything: the two halves stay separate, and only the page that was
 asked to show a link does.
+
+### HTTP timing
+
+`com.mypaste.httpstat` (1.0.0) opens a link entry as a timing report: one GET,
+then the phases of that request drawn as a waterfall, listed as a table and
+kept as response headers. The diagram is the terminal's, made a component: each
+span's name and duration sit above its stretch of the bar, and the cumulative
+marks (解析完成 / 握手完成 / 开始响应 / 总计) hang underneath on dashed guides at
+the boundary each one closes, so a phase's end can be read without adding the
+numbers up. It is the runtime shape, like code-edit: the page
+owns the whole card, and the measurement happens in the package's Go binary,
+reached through the package's internal `probe` command, which has no
+`placement` and is reachable only from this surface (D-1084).
+
+The request is made by the runtime because the browser cannot answer the
+question: Resource Timing hides DNS, connect and TLS for a cross-origin
+response without `Timing-Allow-Origin`, so a page-side `fetch` would time only
+its own queueing. Go's `net/http/httptrace` reports every hop instead, and the
+report carries `dns`, `connect`, `tls`, `server`, `transfer` and `total` plus
+the cumulative `namelookup`, `pretransfer` and `starttransfer` marks — the same
+clock curl prints. Redirects are not followed (`CheckRedirect` returns
+`ErrUseLastResponse`): the timings belong to the address that was asked, and a
+3xx shows its own status and `Location`. Bodies are drained up to 8 MiB so the
+transfer figure is a real one, the whole request is bounded by 8 seconds (less
+than the host's 10-second budget for a non-first-party invocation), keep-alives
+and automatic compression are off so the numbers are not flattered by a warm
+connection, and the body itself is never kept or shown.
+
+The page never loads a subresource and declares no `surface.network`, so it
+keeps the host's closed policy; the Go process is the only thing that opens a
+socket, and it opens exactly one, to the address in the entry. What the page
+draws comes back as JSON through the command's `output`: the URL may be edited
+and re-timed, and copying the report goes through the host's clipboard service
+like every other surface.
 
 ### Code card
 
@@ -477,6 +516,16 @@ plugins/com.mypaste.code-edit/   the editor (its own tokenizer, language
                                  engines/ the formatting scripts it ships)
 plugins/com.mypaste.diff-view/   the comparison page (its own diff engine and
                                  language table; reads a companion)
+plugins/com.mypaste.httpstat/
+  mypaste.plugin.json
+  src/main.ts          entry, controls, the page's rendering
+  src/bridge.ts        the host bridge, as the page sees it
+  src/report.ts        report parsing, phases, marks and the copy text
+  src/preview.html     markup, styles and the <!--bundle--> placeholder
+  src/cmd/mypaste-httpstat/main.go  the runtime: one request line in, JSON out
+  src/internal/probe/probe.go       the traced GET and the report it builds
+  preview.html         GENERATED: the page the archive ships
+
 plugins/com.mypaste.image-edit/  the image editor (canvas tools of its own)
 plugins/com.mypaste.json/        the JSON editor page (Prettier bundled into
                                  the document, its own XML / YAML / TypeScript
@@ -518,6 +567,14 @@ reads one `{type, text}` invocation, decodes the URL and exits, declaring only
 command has no `placement`, so no menu lists it; `com.mypaste.link-inspector`
 is the surface-only package that calls it through the registry. The type table
 is embedded in the binary, so the archive is the manifest and one executable.
+
+`com.mypaste.httpstat` is a UI package with a runtime, like code-edit: the
+archive holds the manifest, the bundled page and the `httpstat` binary. The
+manifest declares `entity.read` and `clipboard.write` and nothing else — the
+request is the point of the package, so the binary owns it, while the host's
+services own the entry and the clipboard. The runtime validates the one
+command it serves (`probe`), reads the address from the invocation's `text`,
+and writes the report as JSON into `output`.
 
 `com.mypaste.sync` — the S3 snapshot extension — is a UI package with a
 runtime of its own: its settings-window menu (`sync.panel`, order 50) is a

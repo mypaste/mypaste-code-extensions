@@ -136,6 +136,19 @@ OFFICIAL = {
         # history.cleanup capability and palette placement (host D-1094).
         "script": True,
     },
+    "com.mypaste.httpstat": {
+        # A UI package with a runtime of its own (like code-edit): the page
+        # ships with the Go probe binary, and the internal `probe` command is
+        # reachable only from this package's surface. The binary owns the
+        # request and the timing; the page has no network policy of its own.
+        "surface": True,
+        "module": "plugins/com.mypaste.httpstat/src",
+        "entrypoint": "httpstat",
+        "package": "./cmd/mypaste-httpstat",
+        "assets": [],
+        "goos": "darwin",
+        "goarch": "arm64",
+    },
     "com.mypaste.ferry": {
         "module": "plugins/com.mypaste.ferry/src",
         "entrypoint": "ferry",
