@@ -170,11 +170,11 @@
     {
       "id": "com.mypaste.data-stats",
       "name": "数据统计",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "kind": "ui",
       "description": "按内容类型、来源与时间统计当前数据；页面只读取宿主聚合后的计数，不读取条目正文。",
-      "fileName": "com.mypaste.data-stats-1.0.0.mypaste-plugin",
-      "sha256": "81929c10caaa5a781b6791cd0145ba39830167a59e5f8f5eec08b5ac41d1dc71",
+      "fileName": "com.mypaste.data-stats-1.0.1.mypaste-plugin",
+      "sha256": "12134862d0934dd27f0c42fcc672eb3901550ab33432890b9b5fa2d8031dbb70",
       "runtimeProtocol": 0,
       "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
     },
