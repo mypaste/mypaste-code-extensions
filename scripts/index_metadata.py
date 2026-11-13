@@ -1,8 +1,8 @@
 """Feed metadata every index entry carries, owned by one module.
 
 The marketplace index is the host's only description of a package before it is
-installed. Some of that description belongs to the repository as a whole rather
-than to a single package — where the project lives — so the two builders read it
+installed. Some of that description belongs to the project rather than to a
+single package — where the package's sources live — so the two builders read it
 from here instead of each repeating it.
 
 Only the index carries these values. They never enter a package manifest: the
@@ -12,29 +12,34 @@ know would make the whole package invalid there.
 
 from urllib.parse import urlsplit
 
-# Where this repository lives. The marketplace detail page shows it and opens
-# it in the user's browser, so it must be the repository root rather than one
-# package's directory: a reader wants the sources, the issues and the release
-# notes in one place.
-REPOSITORY = "https://github.com/zhanghuid/mypaste-code-extensions"
+# Where the published package sources live. Every package keeps its own
+# repository under the project's organization, named after its plugin ID, so
+# the marketplace detail page opens the sources of the package the reader is
+# looking at. The catalog feed at mypaste/mypaste-extensions-catalog already
+# points at these per-package repositories: the monorepo that used to host them
+# is archived.
+ORGANIZATION = "https://github.com/mypaste"
 
 # The host refuses an entry whose address is longer than this.
 MAX_REPOSITORY = 300
 
 
-def repository() -> str:
-    """Return the project address every index entry declares.
+def repository(plugin_id: str) -> str:
+    """Return the source address one package's index entry declares.
 
     The host rejects the whole feed over one malformed address, so the value is
     checked here as well: a typo should fail the build, not the marketplace.
     """
-    if len(REPOSITORY) > MAX_REPOSITORY:
-        raise ValueError(f"repository address is too long: {REPOSITORY}")
-    parsed = urlsplit(REPOSITORY)
+    if not plugin_id or "/" in plugin_id or plugin_id.strip() != plugin_id:
+        raise ValueError(f"plugin id cannot name a repository: {plugin_id!r}")
+    address = f"{ORGANIZATION}/{plugin_id}"
+    if len(address) > MAX_REPOSITORY:
+        raise ValueError(f"repository address is too long: {address}")
+    parsed = urlsplit(address)
     if parsed.scheme != "https" or not parsed.hostname:
-        raise ValueError(f"repository address must be https: {REPOSITORY}")
+        raise ValueError(f"repository address must be https: {address}")
     if parsed.username or parsed.password:
-        raise ValueError(f"repository address must not carry credentials: {REPOSITORY}")
+        raise ValueError(f"repository address must not carry credentials: {address}")
     if parsed.query or parsed.fragment:
-        raise ValueError(f"repository address must not carry a query or fragment: {REPOSITORY}")
-    return REPOSITORY
+        raise ValueError(f"repository address must not carry a query or fragment: {address}")
+    return address

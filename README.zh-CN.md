@@ -591,9 +591,9 @@ dist/
 `index.json` 是确定性生成的：`scripts/package.py` 写脚本包条目并沿用官方
 条目，`scripts/build-official.py` 写（或刷新）官方条目。每个条目列出包的
 ID、显示名、版本、类型、描述、归档文件名、SHA-256 与运行协议，且每个条目都带
-项目的 `repository` 地址
-（`https://github.com/zhanghuid/mypaste-code-extensions`，由
-`scripts/index_metadata.py` 持有），市场详情页靠它链接回源码。feed 不带
+自己包的 `repository` 地址
+（`https://github.com/mypaste/<plugin-id>`，由 `scripts/index_metadata.py`
+按包 ID 生成并校验），市场详情页靠它链接回源码。feed 不带
 签名（D-1039）。`repository` 只存在于索引里，从不进包 manifest：宿主对
 manifest 严格校验，旧宿主不认识的 manifest 字段会让整个包在那里判为无效。
 同理，宿主忽略索引里它不认识的字段——旧 MyPaste 只是不显示仓库链接。

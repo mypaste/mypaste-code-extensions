@@ -759,8 +759,8 @@ script-package entries and carries official entries over, and
 `scripts/build-official.py` writes (or refreshes) the official entries.
 Each entry lists the package's ID, display name, version, kind, description,
 archive file name, SHA-256 and runtime protocol, and every entry carries the
-project's `repository` address
-(`https://github.com/zhanghuid/mypaste-code-extensions`, owned by
+sources of its own package as `repository`
+(`https://github.com/mypaste/<plugin-id>`, derived and validated by
 `scripts/index_metadata.py`) so the marketplace detail page can link back to the
 sources. The feed carries no signature (D-1039). `repository` lives in the
 index only, never in a package manifest: a host validates manifests strictly,

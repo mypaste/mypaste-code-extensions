@@ -11,7 +11,7 @@
       "fileName": "mypaste.format-go-3.0.2.mypaste-plugin",
       "sha256": "b17f3eb8760391841241a7321d58971fb16be687d3ea166bfc321d7cd4c33269",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/mypaste.format-go"
     },
     {
       "id": "mypaste.format-html",
@@ -22,7 +22,7 @@
       "fileName": "mypaste.format-html-3.0.2.mypaste-plugin",
       "sha256": "c4ac98a4819f1e0c39e77a925742e1638ff099b10be8d85dbc4b8099cf5e1566",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/mypaste.format-html"
     },
     {
       "id": "mypaste.format-json",
@@ -33,7 +33,7 @@
       "fileName": "mypaste.format-json-3.0.2.mypaste-plugin",
       "sha256": "08a0d40e59c8eef8c5a022862095c6b03ed858a6d532b1fda65dfee30e8c05b1",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/mypaste.format-json"
     },
     {
       "id": "com.mypaste.json",
@@ -44,7 +44,7 @@
       "fileName": "com.mypaste.json-3.5.1.mypaste-plugin",
       "sha256": "92bc4d18f2f6965254a8234adaecac24a7ca1486ffa82fdb4ce6e05432b8c76a",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.json"
     },
     {
       "id": "mypaste.format-javascript",
@@ -55,7 +55,7 @@
       "fileName": "mypaste.format-javascript-3.0.2.mypaste-plugin",
       "sha256": "be6bf85b71ca6f2a8bc36ee44e4b99c72d4065dd40e26bebd6373852fc5cff9a",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/mypaste.format-javascript"
     },
     {
       "id": "mypaste.format-php",
@@ -66,7 +66,7 @@
       "fileName": "mypaste.format-php-3.0.2.mypaste-plugin",
       "sha256": "aa599f319c63cf74b49b02ad75a606887736d5bd4d33354ff95667258b3aa072",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/mypaste.format-php"
     },
     {
       "id": "mypaste.format-python",
@@ -77,7 +77,7 @@
       "fileName": "mypaste.format-python-3.0.2.mypaste-plugin",
       "sha256": "369fbc3ed591d7e981453f7f5a783bcc8f06821c54727ce9f3796ad3f2ca71b1",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/mypaste.format-python"
     },
     {
       "id": "mypaste.format-rust",
@@ -88,7 +88,7 @@
       "fileName": "mypaste.format-rust-3.0.2.mypaste-plugin",
       "sha256": "ed1f1d401bbd08e7581c22d37647f56a3582b56f58f82865d1a75bd45d8c1b3a",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/mypaste.format-rust"
     },
     {
       "id": "com.mypaste.sql",
@@ -99,7 +99,7 @@
       "fileName": "com.mypaste.sql-4.2.0.mypaste-plugin",
       "sha256": "102e5a75719d43b5680731a1e6174d1480a35ba4dd44e20506edc4a7ab3bd10e",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.sql"
     },
     {
       "id": "mypaste.format-typescript",
@@ -110,7 +110,7 @@
       "fileName": "mypaste.format-typescript-3.0.2.mypaste-plugin",
       "sha256": "e5fc9a5e16cf1d120d1f253631cc149a93b26dc655e9204ada8b96bcab0678ad",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/mypaste.format-typescript"
     },
     {
       "id": "com.mypaste.code-card",
@@ -121,7 +121,7 @@
       "fileName": "com.mypaste.code-card-6.3.0.mypaste-plugin",
       "sha256": "debd9aa270b79b0aba29ba03fe60f2074636ea5b10aa714c8c5e5a7a9ea16e0e",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.code-card"
     },
     {
       "id": "com.mypaste.code-edit",
@@ -132,7 +132,7 @@
       "fileName": "com.mypaste.code-edit-3.7.2.mypaste-plugin",
       "sha256": "547a0ccfa14a311d52fc74f48877cc51495fe23751a0e1c655e4efb1df9220a2",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.code-edit"
     },
     {
       "id": "com.mypaste.saved-searches",
@@ -143,7 +143,7 @@
       "fileName": "com.mypaste.saved-searches-2.1.0.mypaste-plugin",
       "sha256": "97f214514a2bbcfdd77efa6ae7d868ea60f676dfa4599c389d57736fbcb69f3f",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.saved-searches"
     },
     {
       "id": "com.mypaste.sync",
@@ -154,7 +154,7 @@
       "fileName": "com.mypaste.sync-1.0.2.mypaste-plugin",
       "sha256": "7763999c3720c707e3cabfb910252c26986a6fe07b9df3d206617c721d7dd2b2",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.sync"
     },
     {
       "id": "com.mypaste.image-edit",
@@ -165,7 +165,7 @@
       "fileName": "com.mypaste.image-edit-3.0.3.mypaste-plugin",
       "sha256": "27dc686bc3eb71c63ae7fcca2a20c0cbc36d5068640e91f6b11751e9a99376c2",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.image-edit"
     },
     {
       "id": "com.mypaste.data-stats",
@@ -176,7 +176,7 @@
       "fileName": "com.mypaste.data-stats-1.0.1.mypaste-plugin",
       "sha256": "12134862d0934dd27f0c42fcc672eb3901550ab33432890b9b5fa2d8031dbb70",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.data-stats"
     },
     {
       "id": "com.mypaste.data-settings",
@@ -187,7 +187,7 @@
       "fileName": "com.mypaste.data-settings-1.0.2.mypaste-plugin",
       "sha256": "9f15a63fb0ac2cef8972ea497600b58ab01e1703e3ff768005fd56bb8c50f4bf",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.data-settings"
     },
     {
       "id": "com.mypaste.logs",
@@ -198,7 +198,7 @@
       "fileName": "com.mypaste.logs-1.0.0.mypaste-plugin",
       "sha256": "201ea78a5fa50e2a69b5f9a4f8e7b94e76dce47809f52efab163825d4bd52f8b",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.logs"
     },
     {
       "id": "com.mypaste.timestamp",
@@ -209,7 +209,7 @@
       "fileName": "com.mypaste.timestamp-1.0.2.mypaste-plugin",
       "sha256": "836cd94c9e09f3638bc1dfb66c6b4d95603cc8b26e35194ed869490a43e7f374",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.timestamp"
     },
     {
       "id": "com.mypaste.history-cleanup",
@@ -220,7 +220,7 @@
       "fileName": "com.mypaste.history-cleanup-1.1.0.mypaste-plugin",
       "sha256": "c69caf490e67b7a44a8d594872d86322fe10c2e1b5579197bb5aba8180a478b9",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.history-cleanup"
     },
     {
       "id": "com.mypaste.boards",
@@ -231,7 +231,7 @@
       "fileName": "com.mypaste.boards-2.2.0.mypaste-plugin",
       "sha256": "8a153a3e726d86a1d8f6cfb0392a6810a73ef23f76d558e77220bb7d516feb21",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.boards"
     },
     {
       "id": "com.mypaste.backup-scheduler",
@@ -242,7 +242,7 @@
       "fileName": "com.mypaste.backup-scheduler-2.1.0.mypaste-plugin",
       "sha256": "6cd26263ac3d6998e93a8c4b1052b79fc6d0b5eff64b74c093714ca05691dda6",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.backup-scheduler"
     },
     {
       "id": "com.mypaste.calculator",
@@ -253,7 +253,7 @@
       "fileName": "com.mypaste.calculator-1.0.2.mypaste-plugin",
       "sha256": "824f59041894b32dfab71b1205a2f87efd8132276306b7558db4a585415a70b6",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.calculator"
     },
     {
       "id": "com.mypaste.ferry",
@@ -264,7 +264,7 @@
       "fileName": "com.mypaste.ferry-3.0.2.mypaste-plugin",
       "sha256": "e3929cfa913abed2b3e2b55593c3a7451d31374b8a129c68dfbade640a204aa6",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.ferry"
     },
     {
       "id": "com.mypaste.link-inspector",
@@ -275,7 +275,7 @@
       "fileName": "com.mypaste.link-inspector-1.0.2.mypaste-plugin",
       "sha256": "2efa18c4fd0ff58c5f1e79cbe3c6d7733e752e875fdc50d7934be61b05079845",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.link-inspector"
     },
     {
       "id": "com.mypaste.link-mime",
@@ -286,7 +286,7 @@
       "fileName": "com.mypaste.link-mime-1.0.0.mypaste-plugin",
       "sha256": "aead544e8fe498ae45b016eb4738b1c1c4133a10c89f35f0393d9a2e2ba2594e",
       "runtimeProtocol": 2,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.link-mime"
     },
     {
       "id": "com.mypaste.diff-view",
@@ -297,7 +297,7 @@
       "fileName": "com.mypaste.diff-view-3.2.2.mypaste-plugin",
       "sha256": "31df2ab86455be3958e0fcbe9da75a06cfc5068c536889a9c582eab7d0e1ed8b",
       "runtimeProtocol": 0,
-      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+      "repository": "https://github.com/mypaste/com.mypaste.diff-view"
     }
   ]
 }

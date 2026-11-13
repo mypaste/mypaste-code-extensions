@@ -302,7 +302,7 @@ def build(package: Path) -> dict:
         "fileName": target.name,
         "sha256": digest,
         "runtimeProtocol": runtime_protocol,
-        "repository": repository(),
+        "repository": repository(plugin_id),
     }
 
 
@@ -338,9 +338,9 @@ def write_index(packages: list[dict]) -> Path:
         from index_metadata import repository
         for entry in previous.get("packages", []):
             if entry.get("id") not in seen and entry.get("id") in OFFICIAL:
-                # The project address belongs to the feed, not to the package,
-                # so an entry carried over from an older run is stamped here.
-                entry["repository"] = repository()
+                # The source address is derived from the package's own ID, so
+                # an entry carried over from an older run is restamped here.
+                entry["repository"] = repository(entry["id"])
                 packages.append(entry)
     packages.sort(key=lambda item: (item["name"], item["id"]))
     index = {

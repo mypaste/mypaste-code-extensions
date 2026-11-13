@@ -496,9 +496,10 @@ class PackageTests(unittest.TestCase):
                 "id", "name", "version", "kind", "description", "fileName",
                 "sha256", "runtimeProtocol", "repository",
             }
-            # The project address belongs to the feed, not to any package: one
-            # module owns it, and every entry must declare the same one.
-            self.assertEqual(entry["repository"], index_metadata.repository())
+            # Each package's sources live in the repository named after its ID;
+            # one module owns the address, and the entry must declare its own.
+            self.assertEqual(entry["repository"], index_metadata.repository(entry["id"]))
+            self.assertTrue(entry["repository"].endswith("/" + entry["id"]))
             self.assertEqual(set(entry), entry_keys)
             self.assertEqual(entry["kind"], manifest.get("kind", "command"))
             self.assertLessEqual(len(entry["id"]), 96)
@@ -923,14 +924,19 @@ class IndexMetadataTests(unittest.TestCase):
     a bad value must fail here rather than at every user's marketplace page.
     """
 
-    def test_repository_is_the_project_root(self) -> None:
-        value = index_metadata.repository()
-        self.assertTrue(value.startswith("https://"))
+    def test_repository_names_the_package_sources(self) -> None:
+        value = index_metadata.repository("com.mypaste.sql")
+        self.assertEqual(value, "https://github.com/mypaste/com.mypaste.sql")
         self.assertFalse(value.endswith("/"))
         self.assertLessEqual(len(value), index_metadata.MAX_REPOSITORY)
 
+    def test_repository_refuses_an_id_that_cannot_name_a_repository(self) -> None:
+        for bad in ("", " com.mypaste.sql", "com.mypaste.sql ", "com/paste.sql", "../x"):
+            with self.assertRaises(ValueError, msg=bad):
+                index_metadata.repository(bad)
+
     def test_repository_refuses_what_the_host_refuses(self) -> None:
-        original = index_metadata.REPOSITORY
+        original = index_metadata.ORGANIZATION
         try:
             for bad in (
                 "http://github.com/example/extensions",
@@ -940,8 +946,8 @@ class IndexMetadataTests(unittest.TestCase):
                 "ftp://github.com/example/extensions",
                 "https://" + "a" * 300 + ".test",
             ):
-                index_metadata.REPOSITORY = bad
+                index_metadata.ORGANIZATION = bad
                 with self.assertRaises(ValueError, msg=bad):
-                    index_metadata.repository()
+                    index_metadata.repository("com.example.a")
         finally:
-            index_metadata.REPOSITORY = original
+            index_metadata.ORGANIZATION = original

@@ -315,7 +315,7 @@ def main() -> None:
                 # The project address the marketplace detail page shows. It is
                 # feed metadata: the manifest never carries it, so older hosts
                 # keep installing the same package.
-                "repository": repository(),
+                "repository": repository(manifest["id"]),
             })
             print(target.relative_to(ROOT))
 
