@@ -54,6 +54,10 @@ SERVICES = {
     # document so it can load the remote content it renders. It carries no
     # message channel.
     "surface.network",
+    # First-party read-only inspection (host D-1131): the host fetches one
+    # user-entered HTTPS address, keeps the destination policy, reads no body
+    # and returns headers and the certificate summary only.
+    "network.inspect",
 }
 # Where the host shows a command. A command without one is a pure capability:
 # it is never shown, only reached through the registry by a surface.

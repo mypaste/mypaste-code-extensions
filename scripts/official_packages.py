@@ -149,6 +149,20 @@ OFFICIAL = {
         "goos": "darwin",
         "goarch": "arm64",
     },
+    "com.mypaste.response-inspector": {
+        # A UI package with a runtime of its own (like httpstat): the page
+        # ships with the Go runtime, and the internal `inspect` command is
+        # reachable only from this package's surface. The host's
+        # `network.inspect` service owns the destination policy, the request
+        # and the certificate reading; the page and this binary open no socket.
+        "surface": True,
+        "module": "plugins/com.mypaste.response-inspector/src",
+        "entrypoint": "response-inspector",
+        "package": "./cmd/mypaste-response-inspector",
+        "assets": [],
+        "goos": "darwin",
+        "goarch": "arm64",
+    },
     "com.mypaste.ferry": {
         "module": "plugins/com.mypaste.ferry/src",
         "entrypoint": "ferry",
