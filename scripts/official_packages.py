@@ -75,6 +75,13 @@ OFFICIAL = {
         # the package first-party.
         "menus": True,
     },
+    "com.mypaste.data-stats": {
+        # A settings-window menu page with no runtime: the page draws the
+        # dashboard and reaches the host only through stats.read, which returns
+        # aggregate counts and the host's form labels. Item bodies, titles and
+        # paths never enter the page (host D-1121).
+        "menus": True,
+    },
     "com.mypaste.diff-view": {
         "surface": True,
     },

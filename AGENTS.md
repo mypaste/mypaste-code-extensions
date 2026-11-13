@@ -22,7 +22,7 @@ plugin protocol v3 (`docs/PLUGINS.md` in the app repository).
     page.
   - **settings-window menu page** — a manifest `menus` entry (or several) plus
     the page each `entry` names, copied verbatim: no surface, no runtime
-    (com.mypaste.data-settings).
+    (com.mypaste.data-settings, com.mypaste.data-stats).
 - Formatting packages are capabilities: only `entity.read`, one `format`
   command with `output: ["text"]` and no `placement`. They must return the
   original input on failure and must never execute user code; the host never
@@ -47,7 +47,7 @@ plugin protocol v3 (`docs/PLUGINS.md` in the app repository).
   (`entity.read`, `entity.save`, `copy`, `clipboard.write`, `entry.payload`,
   `secret.read`, `network.outbound`, `storage.plugin`, `companion.read`,
   `backup.schedule`, `boards.control`, `saved-searches.control`,
-  `backup.sync`, `data.read`, `asset.read`, `settings.data`, and
+  `backup.sync`, `data.read`, `asset.read`, `settings.data`, `stats.read`, and
   `surface.network` (official packages only: it widens that package's own
   surface document, host D-1100); ask for the
   least one that does the job. A run-script package that needs one of the

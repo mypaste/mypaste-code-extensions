@@ -34,8 +34,9 @@ This repository holds:
   `plugins/com.mypaste.link-mime`) — compiled Go programs built by
   `scripts/build-official.py`.
 - **Settings-page packages** (`plugins/com.mypaste.sync`,
-  `plugins/com.mypaste.data-settings`) — a hand-written `panel.html`, plus a
-  compiled Go runtime for sync; built by `scripts/build-official.py`.
+  `plugins/com.mypaste.data-settings`, `plugins/com.mypaste.data-stats`) — a
+  hand-written `panel.html`, plus a compiled Go runtime for sync; built by
+  `scripts/build-official.py`.
 - **Run-script bridge packages** (`plugins/com.mypaste.boards`,
   `plugins/com.mypaste.saved-searches`, `plugins/com.mypaste.backup-scheduler`)
   — a manifest and a shell entrypoint that forwards one closed host call; the
@@ -541,6 +542,14 @@ hand-written `panel.html` that `data.panel` (order 51) names. The page reaches
 the host only through `settings.data`; picking files, inspecting archives and
 every write stay on the host side. The page bytes are the ones the app embeds,
 so installing this package from the marketplace leaves it first-party.
+
+`com.mypaste.data-stats` — the statistics tab of the settings window — is also
+a menu page with no runtime: `stats.panel` (order 52) names a hand-written
+`panel.html` that draws the KPI row, the 30-day stacked chart, the form donut,
+the weekday/hour heatmap and the source bars. It declares only `stats.read`,
+so the host computes every aggregate from its own SQLite connection and sends
+counts plus its form labels; item bodies, titles, asset bytes and paths never
+enter the page (host D-1121).
 
 `com.mypaste.sql` — the SQL toolkit extension (4.2.0) — is surface-only: the
 archive is its manifest and one `preview.html`, and no process runs. The page

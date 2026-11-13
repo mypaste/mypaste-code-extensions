@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-11-11",
+  "generated": "2026-11-13",
   "packages": [
     {
       "id": "mypaste.format-go",
@@ -164,6 +164,17 @@
       "description": "在本地裁剪、旋转、翻转、标注与马赛克，另存为新的图片条目或复制到剪贴板；原图保持不变。编辑只作用于宿主交给本次命令的那一张图片。",
       "fileName": "com.mypaste.image-edit-3.0.3.mypaste-plugin",
       "sha256": "27dc686bc3eb71c63ae7fcca2a20c0cbc36d5068640e91f6b11751e9a99376c2",
+      "runtimeProtocol": 0,
+      "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
+    },
+    {
+      "id": "com.mypaste.data-stats",
+      "name": "数据统计",
+      "version": "1.0.0",
+      "kind": "ui",
+      "description": "按内容类型、来源与时间统计当前数据；页面只读取宿主聚合后的计数，不读取条目正文。",
+      "fileName": "com.mypaste.data-stats-1.0.0.mypaste-plugin",
+      "sha256": "81929c10caaa5a781b6791cd0145ba39830167a59e5f8f5eec08b5ac41d1dc71",
       "runtimeProtocol": 0,
       "repository": "https://github.com/zhanghuid/mypaste-code-extensions"
     },
