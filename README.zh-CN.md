@@ -38,9 +38,11 @@
   `plugins/com.mypaste.diff-view`、`plugins/com.mypaste.httpstat`、
   `plugins/com.mypaste.image-edit`、`plugins/com.mypaste.json`、
   `plugins/com.mypaste.sql`、`plugins/com.mypaste.timestamp`、
-  `plugins/com.mypaste.link-inspector`）——各自一个页面；code-edit 与
-  httpstat 另带 runtime 与内部命令；calculator、json 与 sql 把引擎打进页面；
-  link-inspector 经注册表调用链接识别能力并直接渲染链接；见下文「表面包」。
+  `plugins/com.mypaste.link-inspector`、
+  `plugins/com.mypaste.response-inspector`）——各自一个页面；code-edit、
+  httpstat 与 response-inspector 另带 runtime 与内部命令；calculator、json 与
+  sql 把引擎打进页面；link-inspector 经注册表调用链接识别能力并直接渲染链接；
+  见下文「表面包」。
 - **官方包**（`plugins/com.mypaste.*`）——上面的二进制与表面，由
   `scripts/build-official.py` 构建；见下文「官方包」。
   `scripts/official_packages.py` 是这份清单的唯一所有者；
@@ -114,7 +116,9 @@
 `backup.schedule`、`boards.control`、`saved-searches.control`、`backup.sync`、
 `data.read`、`asset.read`、`settings.data`。`surface.network` 是唯一只向官方包
 开放的页面授权：放宽本包表面文档的页面策略，让页面加载它要渲染的内容
-（宿主 D-1100）。
+（宿主 D-1100）。`network.inspect` 是只向官方包开放的宿主服务：宿主取一次
+用户输入的公开 HTTPS 地址，回答状态、响应头、跳转链与证书摘要（宿主
+D-1131）。
 
 `scripts/package.py` 拒绝缺少或误用这些字段的包，也拒绝仍带 v2 词汇
 （`surface: "editor"`、`appliesTo`、`global`、`menus`、`workbench`、
@@ -124,8 +128,8 @@
 
 `com.mypaste.calculator`、`com.mypaste.code-card`、`com.mypaste.code-edit`、
 `com.mypaste.diff-view`、`com.mypaste.httpstat`、`com.mypaste.image-edit`、
-`com.mypaste.json`、`com.mypaste.timestamp` 与
-`com.mypaste.link-inspector` 各自交付一个页面。code-edit 另外交付 runtime 与
+`com.mypaste.json`、`com.mypaste.timestamp`、`com.mypaste.link-inspector` 与
+`com.mypaste.response-inspector` 各自交付一个页面。code-edit 另外交付 runtime 与
 内部命令，用于自带格式化（3.3.0）；httpstat 的 runtime 发出它所计时的那一次
 请求（见下文「HTTP 计时」）。json（3.3.1）是纯表面包：Prettier 的
 standalone 构建加 babel、estree 两个插件打进页面本身，格式化、转换与过滤都在
@@ -137,7 +141,10 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 包：它经注册表调用 `com.mypaste.link-mime`，再按 MIME 选渲染器把链接显示出来
 （见下文「链接类型」）。httpstat（1.0.0）则相反：页面与它的 Go runtime 一起
 交付，请求由 runtime 发出，所以浏览器在跨源时藏起来的分段仍然测得到（见下文
-「HTTP 计时」）。宿主读取表面文档的上限是 1 MiB（宿主仓库 D-1091），
+「HTTP 计时」）。response-inspector（1.0.0）同样带 Go runtime，但那次请求归
+宿主：沙箱页面读不到跨源响应的头，也没有任何证书接口，所以 runtime 经
+`network.inspect` 请宿主代取，SSRF 规则只在一个地方执行（见下文
+「响应头与证书」）。宿主读取表面文档的上限是 1 MiB（宿主仓库 D-1091），
 构建出的页面都在此之内。其余包不运行进程：
 
 ```json
@@ -153,15 +160,16 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 
 - `open`——「打开这个实体」的目标（卡片被双击、且它是默认表面时）。
   code-card（6.3.0）、calculator、code-edit、diff-view、httpstat、image-edit、
-  json、timestamp 与 link-inspector 声明它。
+  json、timestamp、link-inspector 与 response-inspector 声明它。
 - `preview`——画进剪切坞的卡片预览。目前没有包声明它：code-card 一直声明它，
   6.0.0 起改为以自己的整页打开。
 
 `chrome` 可选，且只有 `open` 表面能声明 `"page"`：卡片外框整块归页面，宿主
 隐藏自己的页眉与页脚，页面经桥的 `close` 请求关闭。省略时保留宿主卡片
 （`"host"`）。code-card（6.3.0）、code-edit（3.7.1）、diff-view（3.2.1）、
-httpstat（1.0.0）、json（3.3.1）与 link-inspector（1.0.0）声明 `"page"`；
-image-edit 与 timestamp 保留宿主卡片。
+httpstat（1.0.0）、json（3.3.1）、link-inspector（1.0.0）与
+response-inspector（1.0.0）声明 `"page"`；image-edit 与 timestamp 保留宿主
+卡片。
 
 宿主把页面放进沙箱 frame，并中介这些操作：读取本次调用的条目、把文本或图片
 另存为一条新历史、复制文本或图片、关闭。别的什么都到不了它——没有宿主绑定、
@@ -326,6 +334,28 @@ hypot pow mod log ln log2 exp sin cos tan asin acos atan atan2`；常量：`pi`
 命令的 `output` 以 JSON 返回：地址可以改写后重新计时，复制报告和其它表面一样
 走宿主的剪贴板服务。
 
+### 响应头与证书
+
+`com.mypaste.response-inspector`（1.0.0）把一条链接条目打开成一份检查报告：
+服务器真正返回的状态、全部响应头、跳转链，以及 TLS 版本、密码套件与证书链。
+顶部读成一排磁贴——状态、协议、耗时、响应头数、重定向数与 TLS 版本——有跳转时
+最终地址挂在下面，响应头是一张发丝线表格，每张证书是一张卡片，写着它的通用名、
+角色、有效期、密钥与 SHA-256 指纹。
+
+页面自己做不到这件事：跨源 `fetch` 的 CORS 只暴露少数几个安全响应头，浏览器
+也没有任何接口能读到证书。与 httpstat 不同的是，runtime 也不持有套接字——问题
+问的是服务器发了什么，不是连了多久，所以由宿主经 `network.inspect` 取这一次
+请求（宿主 D-1131），runtime 的内部 `inspect` 命令没有 `placement`，只有本包
+的表面能到达它，它把收到的地址原样转给宿主。宿主只接受一个 443 端口的公开
+HTTPS 地址，解析并钉住实际拨号的 IP（第二次 DNS 答案改不了方向），每一跳
+跳转都重新校验，不读正文，响应头最多留 32 KiB，8 秒为上限。
+
+验证不通过是答案的一部分，不是错误：宿主完成握手，自己用系统根证书与服务器
+出示的中间证书验证链，把原因连同 `verified: false` 一起返回，所以过期或自签名
+的证书仍会被完整描述，旁边标着「验证失败」。页面不加载任何子资源，也不声明
+`surface.network`；每个检查到的值都用 `textContent` 写入，复制报告与其它表面
+一样走宿主的剪贴板服务。
+
 ### 代码卡片
 
 代码卡片把条目画在 canvas 上并导出一张 PNG；不联网，页面也没有宿主绑定。
@@ -420,6 +450,15 @@ plugins/com.mypaste.link-inspector/ 链接类型页面（打开链接、在注�
 plugins/com.mypaste.link-mime/   链接识别器（Go，无 placement：只凭 URL 文本
                                  推断 MIME；类型表与站点表是同一份嵌入的 JSON
                                  文件）
+plugins/com.mypaste.response-inspector/
+  mypaste.plugin.json
+  src/main.ts                    入口、控件、磁贴、响应头表与证书卡片
+  src/bridge.ts                  宿主桥（页面一侧的视角）
+  src/report.ts                  报告的解析、有效期与复制文本
+  src/preview.html               标记、样式与 <!--bundle--> 占位
+  src/cmd/mypaste-response-inspector/main.go  runtime：转交地址
+  preview.html                   生成物：归档里带的页面
+
 plugins/com.mypaste.timestamp/   时间戳页面（自己的解析与格式化；只复制，
                                  无 runtime）
 ```
@@ -450,6 +489,14 @@ manifest、打进脚本的页面和 `httpstat` 二进制。manifest 只声明
 `entity.read` 与 `clipboard.write`——请求正是这个包的意义，所以归二进制；
 条目与剪贴板仍归宿主的服务。runtime 只服务一条命令（`probe`），从调用的
 `text` 读地址，把报告以 JSON 写进 `output`。
+
+`com.mypaste.response-inspector` 形状相同，只是请求挪进了宿主：归档里有
+manifest、打进脚本的页面和 `response-inspector` 二进制，manifest 声明
+`entity.read`、`clipboard.write` 与只向官方包开放的 `network.inspect`。runtime
+只服务一条命令（`inspect`），全部工作是把调用 `text` 里的地址规范化（`http://`
+与裸主机名改成 `https://`），向宿主问一次，再把宿主的回答写进 `output`。它
+从不拨号，所以 SSRF 规则与证书判定在宿主里只有一个所有者，被拒绝的地址是一句
+可读的错误，而不是另一种空白页面。
 
 `com.mypaste.sync`——S3 快照扩展——是有自己 runtime 的 UI 包：设置窗口的
 「同步」菜单（`sync.panel`，顺序 50）是手写的 `panel.html`，所有动作都在编译
@@ -621,6 +668,9 @@ runtime 里，Node 只是让它启用归档内自带的辅助脚本（见上）�
 - 本仓库没有脚本包申请网络、文件或进程能力。官方同步包申请
   `network.outbound`（HTTPS、配置的主机）与 `storage.plugin`；MyPaste 在
   安装对话框里逐项展示。
+- 响应头与证书扩展是唯一目的地来自用户的包：它申请 `network.inspect`，只有
+  宿主执行，只对 443 端口、且已解析并确认是公网地址的目标发起 HTTPS 请求，
+  回答里只有响应头与证书摘要，永远没有正文（宿主 D-1131）。
 - 应用的插件能力列表是授予上限，不是操作系统级沙箱。
 
 提交进仓库的 `dist/` 目录就是 MyPaste 读取的固定 raw-GitHub feed：

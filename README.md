@@ -47,10 +47,12 @@ This repository holds:
   `plugins/com.mypaste.diff-view`, `plugins/com.mypaste.httpstat`,
   `plugins/com.mypaste.image-edit`, `plugins/com.mypaste.json`,
   `plugins/com.mypaste.sql`, `plugins/com.mypaste.timestamp`,
-  `plugins/com.mypaste.link-inspector`) — a page of their own; code-edit and
-  httpstat also ship a runtime with internal commands, calculator, json and sql
-  bundle their engines into the page, link-inspector calls the link detector
-  through the registry and renders what it finds; see "Surface packages" below.
+  `plugins/com.mypaste.link-inspector`,
+  `plugins/com.mypaste.response-inspector`) — a page of their own; code-edit,
+  httpstat and response-inspector also ship a runtime with internal commands,
+  calculator, json and sql bundle their engines into the page, link-inspector
+  calls the link detector through the registry and renders what it finds; see
+  "Surface packages" below.
 - **Official packages** (`plugins/com.mypaste.*`) — the binaries and surfaces
   above, built by `scripts/build-official.py`; see "Official packages" below.
   `scripts/official_packages.py` is the single owner of the list;
@@ -133,7 +135,10 @@ one that does the job: `entity.read`, `entity.save`, `copy`, `clipboard.write`,
 `saved-searches.control`, `backup.sync`, `data.read`, `asset.read`,
 `settings.data`. `surface.network` is the one official-only page grant: it
 widens that package's own surface document so it can load the content it
-renders (myPaste D-1100).
+renders (myPaste D-1100). `network.inspect` is an official-only host service:
+the host fetches one public HTTPS address the user typed and answers with its
+status, response headers, redirect chain and certificate summary (myPaste
+D-1131).
 
 A command the host drives declares a closed `role` on a `trigger` command:
 `board-membership`, `board-create`, `board-update`, `board-delete`,
@@ -151,9 +156,10 @@ declaration fails the build instead of shipping.
 
 `com.mypaste.calculator`, `com.mypaste.code-card`, `com.mypaste.code-edit`,
 `com.mypaste.diff-view`, `com.mypaste.httpstat`, `com.mypaste.image-edit`,
-`com.mypaste.json`, `com.mypaste.timestamp` and `com.mypaste.link-inspector`
-ship a page of their own. Code-edit additionally ships a runtime and internal
-commands for its built-in formatting (3.3.0); httpstat ships a Go runtime that
+`com.mypaste.json`, `com.mypaste.timestamp`, `com.mypaste.link-inspector` and
+`com.mypaste.response-inspector` ship a page of their own. Code-edit
+additionally ships a runtime and internal commands for its built-in formatting
+(3.3.0); httpstat ships a Go runtime that
 makes the one request it times (see "HTTP timing" below). Json
 (3.3.1) is surface-only: Prettier's standalone build plus the babel and estree
 plugins are bundled into the page, so it formats, converts and filters in the
@@ -170,6 +176,11 @@ for (see "Link type" below).
 Httpstat (1.0.0) is the other way round: its page ships with a Go runtime, and
 the runtime makes the request the page times, so the phases the browser hides
 across origins stay measurable (see "HTTP timing" below).
+Response-inspector (1.0.0) also ships a Go runtime, but the one request belongs
+to the host: a sandboxed page cannot read a foreign response's headers and has
+no API for any certificate, so the runtime asks the host through
+`network.inspect`, which enforces the SSRF rules once for every caller (see
+"Response headers and certificate" below).
 The host reads a surface document up to 1 MiB (D-1091 in the host repository),
 which every built page fits. The others run no process:
 
@@ -186,8 +197,8 @@ which every built page fits. The others run no process:
 
 - `open` — the target of "open this entity" (a double-click on a card when this
   surface is the chosen default). Code-card (6.3.0), calculator, code-edit,
-  diff-view, httpstat, image-edit, json, timestamp and link-inspector declare
-  it.
+  diff-view, httpstat, image-edit, json, timestamp, link-inspector and
+  response-inspector declare it.
 - `preview` — drawn into the dock's card preview. No package declares it today:
   code-card drew it until 6.0.0 and now opens as a page of its own.
 
@@ -195,8 +206,8 @@ which every built page fits. The others run no process:
 draws the whole card, so the host hides its own header and footer and the page
 closes through the bridge's `close` request. Omitting it keeps the host card
 (`"host"`). Code-card (6.3.0), code-edit (3.7.2), diff-view (3.2.2), httpstat
-(1.0.0), json (3.3.1) and link-inspector (1.0.1) declare `"page"`; image-edit
-and timestamp keep the host card.
+(1.0.0), json (3.3.1), link-inspector (1.0.1) and response-inspector (1.0.0)
+declare `"page"`; image-edit and timestamp keep the host card.
 
 ### Calculator
 
@@ -317,6 +328,36 @@ keeps the host's closed policy; the Go process is the only thing that opens a
 socket, and it opens exactly one, to the address in the entry. What the page
 draws comes back as JSON through the command's `output`: the URL may be edited
 and re-timed, and copying the report goes through the host's clipboard service
+like every other surface.
+
+### Response headers and certificate
+
+`com.mypaste.response-inspector` (1.0.0) opens a link entry as an inspection
+report: the status the server really returned, every response header, the
+redirect chain, and the TLS version, cipher suite and certificate chain. The
+top row reads as tiles — status, protocol, duration, header count, redirect
+count, TLS version — the final address sits under them when a redirect moved
+it, the headers are a ruled table, and each certificate is a card with its
+common name, role, validity window, key and SHA-256 fingerprint.
+
+The page cannot produce this itself: CORS exposes only a handful of safe
+response headers to a cross-origin `fetch`, and no browser API reports a
+certificate. Unlike httpstat, the runtime does not own the socket either — the
+question is about what a server sends, not how long it took, so the host makes
+the one request through `network.inspect` (myPaste D-1131) and the runtime's
+internal `inspect` command, which has no `placement` and is reachable only from
+this surface, forwards the address it was given. The host accepts one public
+HTTPS address on port 443, resolves and pins the address it dials (so a second
+DNS answer cannot redirect it), revalidates every redirect hop, reads no body,
+keeps at most 32 KiB of headers and stops after 8 seconds.
+
+A certificate that fails verification is part of the answer, not an error: the
+host completes the handshake, verifies the chain against the system roots and
+the presented intermediates itself, and returns the host's own reason beside
+`verified: false`, so an expired or self-signed certificate is still described
+with a "verification failed" badge. The page never loads a subresource and
+declares no `surface.network`; every inspected value is written with
+`textContent`, and copying the report goes through the host's clipboard service
 like every other surface.
 
 ### Code card
@@ -539,6 +580,15 @@ plugins/com.mypaste.link-mime/   the link detector (Go, no placement: infers a
                                  MIME type from the URL text only; the type
                                  table and host list are one embedded JSON
                                  file)
+plugins/com.mypaste.response-inspector/
+  mypaste.plugin.json
+  src/main.ts          entry, controls, tiles, header table and cert cards
+  src/bridge.ts        the host bridge, as the page sees it
+  src/report.ts        report parsing, validity and the copy text
+  src/preview.html     markup, styles and the <!--bundle--> placeholder
+  src/cmd/mypaste-response-inspector/main.go  the runtime: forwards the address
+  preview.html         GENERATED: the page the archive ships
+
 plugins/com.mypaste.timestamp/   the timestamp page (its own parser and
                                  formatters; copy-only, no runtime)
 ```
@@ -575,6 +625,16 @@ request is the point of the package, so the binary owns it, while the host's
 services own the entry and the clipboard. The runtime validates the one
 command it serves (`probe`), reads the address from the invocation's `text`,
 and writes the report as JSON into `output`.
+
+`com.mypaste.response-inspector` is the same shape with the request moved into
+the host: the archive holds the manifest, the bundled page and the
+`response-inspector` binary, and the manifest declares `entity.read`,
+`clipboard.write` and the official-only `network.inspect`. The runtime serves
+one command (`inspect`) and its whole job is to normalize the address in the
+invocation's `text` (`http://` and a bare host become `https://`), ask the host
+once, and write what the host answered into `output`. It never dials, so the
+SSRF rules and the certificate verdict keep one owner in the host, and a
+refused address is a readable error instead of a different kind of empty page.
 
 `com.mypaste.sync` — the S3 snapshot extension — is a UI package with a
 runtime of its own: its settings-window menu (`sync.panel`, order 50) is a
@@ -798,6 +858,11 @@ fixtures and the archive validator.
   capabilities. The official sync package does request `network.outbound`
   (HTTPS, configured hosts) and `storage.plugin`; MyPaste shows both in the
   install dialog.
+- The response inspector is the one package whose destination comes from the
+  user: it asks for `network.inspect`, which only the host executes, only over
+  HTTPS on port 443 to an address it resolved and verified as public, and it
+  answers with headers and a certificate summary, never the body (host
+  D-1131).
 - The app's plugin capability list is a grant ceiling, not an operating-system
   sandbox.
 
