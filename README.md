@@ -206,7 +206,7 @@ which every built page fits. The others run no process:
 draws the whole card, so the host hides its own header and footer and the page
 closes through the bridge's `close` request. Omitting it keeps the host card
 (`"host"`). Code-card (6.3.0), code-edit (3.7.2), diff-view (3.2.2), httpstat
-(1.0.0), json (3.3.1), link-inspector (1.0.1) and response-inspector (1.0.0)
+(1.0.0), json (3.3.1), link-inspector (1.0.1) and response-inspector (1.0.1)
 declare `"page"`; image-edit and timestamp keep the host card.
 
 ### Calculator
@@ -335,7 +335,7 @@ like every other surface.
 
 ### Response headers and certificate
 
-`com.mypaste.response-inspector` (1.0.0) opens a link entry as an inspection
+`com.mypaste.response-inspector` (1.0.1) opens a link entry as an inspection
 report: the status the server really returned, every response header, the
 redirect chain, and the TLS version, cipher suite and certificate chain. The
 top row reads as tiles — status, protocol, duration, header count, redirect

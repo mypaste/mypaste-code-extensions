@@ -141,7 +141,7 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 包：它经注册表调用 `com.mypaste.link-mime`，再按 MIME 选渲染器把链接显示出来
 （见下文「链接类型」）。httpstat（1.0.1）则相反：页面与它的 Go runtime 一起
 交付，请求由 runtime 发出，所以浏览器在跨源时藏起来的分段仍然测得到（见下文
-「HTTP 计时」）。response-inspector（1.0.0）同样带 Go runtime，但那次请求归
+「HTTP 计时」）。response-inspector（1.0.1）同样带 Go runtime，但那次请求归
 宿主：沙箱页面读不到跨源响应的头，也没有任何证书接口，所以 runtime 经
 `network.inspect` 请宿主代取，SSRF 规则只在一个地方执行（见下文
 「响应头与证书」）。宿主读取表面文档的上限是 1 MiB（宿主仓库 D-1091），
@@ -168,7 +168,7 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 隐藏自己的页眉与页脚，页面经桥的 `close` 请求关闭。省略时保留宿主卡片
 （`"host"`）。code-card（6.3.0）、code-edit（3.7.1）、diff-view（3.2.1）、
 httpstat（1.0.1）、json（3.3.1）、link-inspector（1.0.0）与
-response-inspector（1.0.0）声明 `"page"`；image-edit 与 timestamp 保留宿主
+response-inspector（1.0.1）声明 `"page"`；image-edit 与 timestamp 保留宿主
 卡片。
 
 宿主把页面放进沙箱 frame，并中介这些操作：读取本次调用的条目、把文本或图片
@@ -338,7 +338,7 @@ hypot pow mod log ln log2 exp sin cos tan asin acos atan atan2`；常量：`pi`
 
 ### 响应头与证书
 
-`com.mypaste.response-inspector`（1.0.0）把一条链接条目打开成一份检查报告：
+`com.mypaste.response-inspector`（1.0.1）把一条链接条目打开成一份检查报告：
 服务器真正返回的状态、全部响应头、跳转链，以及 TLS 版本、密码套件与证书链。
 顶部读成一排磁贴——状态、协议、耗时、响应头数、重定向数与 TLS 版本——有跳转时
 最终地址挂在下面，响应头是一张发丝线表格，每张证书是一张卡片，写着它的通用名、

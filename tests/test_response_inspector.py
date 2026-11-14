@@ -223,8 +223,15 @@ class ResponseInspectorPageTests(unittest.TestCase):
         commands = manifest["commands"]
         self.assertEqual([command["id"] for command in commands], ["inspect"])
         self.assertNotIn("placement", commands[0])
-        self.assertEqual(commands[0]["capabilities"], ["network.inspect"])
+        # The page hands the typed address to `inspect` as pipe input, and the
+        # host refuses pipe input to a command that has not declared
+        # entity.read (`internal/extension/runtime.go`). Without it the surface
+        # mounts and the very first check fails with 管道输入需要声明 entity.read.
+        self.assertEqual(
+            commands[0]["capabilities"], ["entity.read", "network.inspect"],
+        )
         self.assertIn("network.inspect", manifest["capabilities"])
+        self.assertIn("entity.read", manifest["capabilities"])
         # The page never loads remote subresources: the host performs the one
         # request, so the document keeps the host's closed CSP.
         self.assertNotIn("surface.network", manifest["capabilities"])
