@@ -139,7 +139,7 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 纯表面包：被打开的文本成为一张稿纸，每一行都在文档里按顺序求值（见下文
 「计算稿纸」），复制与保存仍经宿主。link-inspector 同样是纯表面
 包：它经注册表调用 `com.mypaste.link-mime`，再按 MIME 选渲染器把链接显示出来
-（见下文「链接类型」）。httpstat（1.0.0）则相反：页面与它的 Go runtime 一起
+（见下文「链接类型」）。httpstat（1.0.1）则相反：页面与它的 Go runtime 一起
 交付，请求由 runtime 发出，所以浏览器在跨源时藏起来的分段仍然测得到（见下文
 「HTTP 计时」）。response-inspector（1.0.0）同样带 Go runtime，但那次请求归
 宿主：沙箱页面读不到跨源响应的头，也没有任何证书接口，所以 runtime 经
@@ -167,7 +167,7 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 `chrome` 可选，且只有 `open` 表面能声明 `"page"`：卡片外框整块归页面，宿主
 隐藏自己的页眉与页脚，页面经桥的 `close` 请求关闭。省略时保留宿主卡片
 （`"host"`）。code-card（6.3.0）、code-edit（3.7.1）、diff-view（3.2.1）、
-httpstat（1.0.0）、json（3.3.1）、link-inspector（1.0.0）与
+httpstat（1.0.1）、json（3.3.1）、link-inspector（1.0.0）与
 response-inspector（1.0.0）声明 `"page"`；image-edit 与 timestamp 保留宿主
 卡片。
 
@@ -310,11 +310,13 @@ hypot pow mod log ln log2 exp sin cos tan asin acos atan atan2`；常量：`pi`
 
 ### HTTP 计时
 
-`com.mypaste.httpstat`（1.0.0）把一条链接条目打开成一份计时报告：发一次 GET，
+`com.mypaste.httpstat`（1.0.1）把一条链接条目打开成一份计时报告：发一次 GET，
 把这次请求的各阶段画成瀑布图、列成表格，并留下响应头。图沿用终端里那张：
 每段的名字与耗时画在它那截色条上方，累计刻度（解析完成 / 握手完成 / 开始响应 /
 总计）挂在色条下方、对准各自结束的边界处虚线上，一段的终点不必自己相加就能读
-出来。它是 code-edit 那种 runtime 形态：卡片整块归页面，计时发生在包的 Go
+出来。新的报告会自己画出来：每段色条按各自的时长长到位，累计刻度在色条到达它
+的边界时落下；改变窗口大小只重画、不重播，系统偏好减少动态效果时整段跳过。
+它是 code-edit 那种 runtime 形态：卡片整块归页面，计时发生在包的 Go
 二进制里，经包自己的内部 `probe` 命令调用——这条命令没有 `placement`，只有本包
 的表面能到达它（D-1084）。
 

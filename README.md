@@ -298,13 +298,16 @@ asked to show a link does.
 
 ### HTTP timing
 
-`com.mypaste.httpstat` (1.0.0) opens a link entry as a timing report: one GET,
+`com.mypaste.httpstat` (1.0.1) opens a link entry as a timing report: one GET,
 then the phases of that request drawn as a waterfall, listed as a table and
 kept as response headers. The diagram is the terminal's, made a component: each
 span's name and duration sit above its stretch of the bar, and the cumulative
 marks (解析完成 / 握手完成 / 开始响应 / 总计) hang underneath on dashed guides at
 the boundary each one closes, so a phase's end can be read without adding the
-numbers up. It is the runtime shape, like code-edit: the page
+numbers up. A fresh report draws itself in: each span grows into its place on
+the bar, and each mark drops in as the bar reaches its boundary; a resize
+redraws without replaying it, and a reduced-motion preference skips the
+reveal. It is the runtime shape, like code-edit: the page
 owns the whole card, and the measurement happens in the package's Go binary,
 reached through the package's internal `probe` command, which has no
 `placement` and is reachable only from this surface (D-1084).

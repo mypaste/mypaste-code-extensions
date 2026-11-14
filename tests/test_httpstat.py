@@ -191,6 +191,7 @@ class HttpstatReportTests(unittest.TestCase):
     def test_manifest_declares_the_internal_probe(self) -> None:
         manifest = json.loads((PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["kind"], "ui")
+        self.assertEqual(manifest["name"], "httpstat")
         self.assertEqual(manifest["surface"]["forms"], ["link"])
         self.assertEqual(manifest["surface"]["role"], "open")
         self.assertEqual(manifest["surface"]["chrome"], "page")
