@@ -49,11 +49,11 @@
     {
       "id": "com.mypaste.json",
       "name": "JSON 编辑器",
-      "version": "3.5.1",
+      "version": "3.6.0",
       "kind": "ui",
       "description": "在页面内用 Prettier 排版 JSON：两侧都是可编辑、带行号与语法高亮的代码面板，右侧实时预览左侧，任何一侧都在出错的位置标出错误，说明写在面板下方。美化、压缩、折叠、XML、TypeScript 与复制齐全；折叠把嵌套结构收成一行、可再展开，「保留转义」开关决定结果里 \\uXXXX 与 \\/ 是否还原；粘贴 URL 参数、XML 或 YAML 转换后写在右侧。Prettier 内置于页面，不需要 Node，不联网，复制由宿主执行。",
-      "fileName": "com.mypaste.json-3.5.1.mypaste-plugin",
-      "sha256": "92bc4d18f2f6965254a8234adaecac24a7ca1486ffa82fdb4ce6e05432b8c76a",
+      "fileName": "com.mypaste.json-3.6.0.mypaste-plugin",
+      "sha256": "b2a8e15fbd1c9a32dccb82586a17fc9ded6d966c09843aa5dea0ddd04afc7b52",
       "runtimeProtocol": 0,
       "repository": "https://github.com/mypaste/com.mypaste.json"
     },
@@ -104,11 +104,11 @@
     {
       "id": "com.mypaste.sql",
       "name": "SQL Toolkit",
-      "version": "4.2.0",
+      "version": "4.3.0",
       "kind": "ui",
       "description": "七种方言的 SQL 工作区：语法高亮、括号与子句顺序诊断、美化与压缩都在页面内完成，不执行 SQL、不联网；方言、关键字大小写与缩进随页面切换，长行默认自动换行，复制由宿主写入剪贴板。",
-      "fileName": "com.mypaste.sql-4.2.0.mypaste-plugin",
-      "sha256": "102e5a75719d43b5680731a1e6174d1480a35ba4dd44e20506edc4a7ab3bd10e",
+      "fileName": "com.mypaste.sql-4.3.0.mypaste-plugin",
+      "sha256": "9c45cf68440207a66a3243c58d878557d6d7e7e20885923459dee904a3119b9c",
       "runtimeProtocol": 0,
       "repository": "https://github.com/mypaste/com.mypaste.sql"
     },
@@ -137,11 +137,11 @@
     {
       "id": "com.mypaste.code-edit",
       "name": "代码编辑",
-      "version": "3.7.2",
+      "version": "3.8.0",
       "kind": "ui",
       "description": "在本地编辑代码或纯文本：行号、语法高亮、语言识别与格式化都随包提供，所有语言的格式化都在扩展内完成，不依赖本机安装 gofmt、rustfmt、Python、Prettier 或其它工具；本机有 Node 时，CSS、YAML、JavaScript 与 TypeScript 会改用包内 Prettier 或内置脚本，排版更完整，没有也照常可用；顶部是可编辑标题的文档头，「语言」与「格式化」两个下拉按当前语言列出内置格式化与 SQL 压缩；高亮完全本地，不依赖其它能力包。可另存为新的历史条目或复制到剪贴板，原条目保持不变，不联网、不读取其它条目。",
-      "fileName": "com.mypaste.code-edit-3.7.2.mypaste-plugin",
-      "sha256": "547a0ccfa14a311d52fc74f48877cc51495fe23751a0e1c655e4efb1df9220a2",
+      "fileName": "com.mypaste.code-edit-3.8.0.mypaste-plugin",
+      "sha256": "e29a373f92f1ebf212f1cfb8e09718b5ac6371a591080d52d1299c296776da3b",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.code-edit"
     },

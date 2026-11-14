@@ -3,7 +3,7 @@
   "kind": "ui",
   "id": "com.mypaste.sql",
   "name": "SQL Toolkit",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "description": "七种方言的 SQL 工作区：语法高亮、括号与子句顺序诊断、美化与压缩都在页面内完成，不执行 SQL、不联网；方言、关键字大小写与缩进随页面切换，长行默认自动换行，复制由宿主写入剪贴板。",
   "capabilities": [
     "entity.read",
@@ -15,6 +15,19 @@
       "text"
     ],
     "role": "open",
-    "chrome": "page"
+    "chrome": "page",
+    "match": {
+      "prefix": [
+        "select",
+        "insert into",
+        "update",
+        "delete from",
+        "create table",
+        "alter table",
+        "drop table",
+        "with recursive"
+      ],
+      "ignoreCase": true
+    }
   }
 }
