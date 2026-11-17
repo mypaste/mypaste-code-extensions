@@ -671,9 +671,12 @@ so the host computes every aggregate from its own SQLite connection and sends
 counts plus its form labels; item bodies, titles, asset bytes and paths never
 enter the page (host D-1121).
 
-`com.mypaste.sql` — the SQL toolkit extension (4.2.0) — is surface-only: the
-archive is its manifest and one `preview.html`, and no process runs. The page
-opens for a `text` entry and owns the whole workspace: the scanner paints
+`com.mypaste.sql` — the SQL toolkit extension (4.4.0) — is surface-only: the
+archive is its manifest and one `preview.html`, and no process runs. The
+manifest's `match` is also an eligibility gate (`minScore: 3`): the package is
+offered only when the body starts with a SQL statement word and scores one
+clause or statement phrase, so ordinary prose never sees it in the picker.
+The page opens for a `text` entry and owns the whole workspace: the scanner paints
 seven dialects (ANSI, PostgreSQL, MySQL, SQLite, SQL Server, Oracle PL/SQL and
 BigQuery), the same token stream yields bracket and clause-order findings, and
 the toolbar chooses the dialect, keyword case and indent width. Beautifying

@@ -615,12 +615,19 @@ class PackageTests(unittest.TestCase):
         manifest = json.loads(
             (package / "mypaste.plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["kind"], "ui")
-        self.assertEqual(manifest["surface"], {
+        surface = manifest["surface"]
+        self.assertEqual({
+            key: surface[key] for key in ("entry", "forms", "role", "chrome")
+        }, {
             "entry": "preview.html",
             "forms": ["text"],
             "role": "open",
             "chrome": "page",
         })
+        # The claim is also the eligibility gate: the package is offered only
+        # when the body starts with a statement word and scores one clause.
+        self.assertEqual(surface["match"]["minScore"], 3)
+        self.assertIn("select", surface["match"]["prefix"])
         self.assertNotIn("runtime", manifest)
         self.assertNotIn("commands", manifest)
         self.assertEqual(manifest["capabilities"], ["entity.read", "clipboard.write"])

@@ -518,8 +518,11 @@ manifest、打进脚本的页面和 `response-inspector` 二进制，manifest �
 页面只经 `settings.data` 与宿主往来；选文件、检查归档与所有写入都在宿主侧
 完成。页面字节就是应用内嵌的那份，所以从扩展市场安装后它仍是随包扩展。
 
-`com.mypaste.sql`——SQL 工具包扩展（4.2.0）——是纯表面包：归档里只有
-manifest 与一份 `preview.html`，不运行任何进程。页面为 `text` 条目打开并
+`com.mypaste.sql`——SQL 工具包扩展（4.4.0）——是纯表面包：归档里只有
+manifest 与一份 `preview.html`，不运行任何进程。manifest 的 `match` 同时是
+资格门槛（`minScore: 3`）：只有正文以 SQL 语句词开头并命中一个子句或语句
+短语时，这个包才出现在扩展列表里，普通散文不会再看到它。
+页面为 `text` 条目打开并
 拥有整个工作区：扫描器为七种方言（ANSI、PostgreSQL、MySQL、SQLite、
 SQL Server、Oracle PL/SQL、BigQuery）上色，同一份 token 流给出括号与子句
 顺序诊断，工具栏选择方言、关键字大小写与缩进宽度。美化让放得下的子句留在
