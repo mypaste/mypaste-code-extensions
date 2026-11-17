@@ -206,7 +206,7 @@ which every built page fits. The others run no process:
 draws the whole card, so the host hides its own header and footer and the page
 closes through the bridge's `close` request. Omitting it keeps the host card
 (`"host"`). Code-card (6.3.0), code-edit (3.7.2), diff-view (3.2.2), httpstat
-(1.0.0), json (3.3.1), link-inspector (1.0.1) and response-inspector (1.0.1)
+(1.0.1), json (3.3.1), link-inspector (1.0.1) and response-inspector (1.0.2)
 declare `"page"`; image-edit and timestamp keep the host card.
 
 ### Calculator
@@ -335,7 +335,7 @@ like every other surface.
 
 ### Response headers and certificate
 
-`com.mypaste.response-inspector` (1.0.1) opens a link entry as an inspection
+`com.mypaste.response-inspector` (1.0.2) opens a link entry as an inspection
 report: the status the server really returned, every response header, the
 redirect chain, and the TLS version, cipher suite and certificate chain. The
 top row reads as tiles — status, protocol, duration, header count, redirect
@@ -347,12 +347,14 @@ The page cannot produce this itself: CORS exposes only a handful of safe
 response headers to a cross-origin `fetch`, and no browser API reports a
 certificate. Unlike httpstat, the runtime does not own the socket either — the
 question is about what a server sends, not how long it took, so the host makes
-the one request through `network.inspect` (myPaste D-1131) and the runtime's
-internal `inspect` command, which has no `placement` and is reachable only from
-this surface, forwards the address it was given. The host accepts one public
-HTTPS address on port 443, resolves and pins the address it dials (so a second
-DNS answer cannot redirect it), revalidates every redirect hop, reads no body,
-keeps at most 32 KiB of headers and stops after 8 seconds.
+the one request through `network.inspect` (myPaste D-1137, D-1169) and the
+runtime's internal `inspect` command, which has no `placement` and is reachable
+only from this surface, forwards the address it was given. The host accepts one
+`https://` address, resolves it and pins the address it dials (so a second DNS
+answer cannot redirect it), dials the port the address names, reaches the
+person's own network — loopback, private, link-local and carrier-grade NAT —
+as well as public hosts, revalidates every redirect hop, reads no body, keeps
+at most 32 KiB of headers and stops after 8 seconds.
 
 A certificate that fails verification is part of the answer, not an error: the
 host completes the handshake, verifies the chain against the system roots and
@@ -873,9 +875,9 @@ fixtures and the archive validator.
   install dialog.
 - The response inspector is the one package whose destination comes from the
   user: it asks for `network.inspect`, which only the host executes, only over
-  HTTPS on port 443 to an address it resolved and verified as public, and it
-  answers with headers and a certificate summary, never the body (host
-  D-1131).
+  HTTPS to an address it resolved and checked — public hosts and the person's
+  own network alike — and it answers with headers and a certificate summary,
+  never the body (host D-1137, D-1169).
 - The app's plugin capability list is a grant ceiling, not an operating-system
   sandbox.
 

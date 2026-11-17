@@ -141,7 +141,7 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 包：它经注册表调用 `com.mypaste.link-mime`，再按 MIME 选渲染器把链接显示出来
 （见下文「链接类型」）。httpstat（1.0.1）则相反：页面与它的 Go runtime 一起
 交付，请求由 runtime 发出，所以浏览器在跨源时藏起来的分段仍然测得到（见下文
-「HTTP 计时」）。response-inspector（1.0.1）同样带 Go runtime，但那次请求归
+「HTTP 计时」）。response-inspector（1.0.2）同样带 Go runtime，但那次请求归
 宿主：沙箱页面读不到跨源响应的头，也没有任何证书接口，所以 runtime 经
 `network.inspect` 请宿主代取，SSRF 规则只在一个地方执行（见下文
 「响应头与证书」）。宿主读取表面文档的上限是 1 MiB（宿主仓库 D-1091），
@@ -168,7 +168,7 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 隐藏自己的页眉与页脚，页面经桥的 `close` 请求关闭。省略时保留宿主卡片
 （`"host"`）。code-card（6.3.0）、code-edit（3.7.1）、diff-view（3.2.1）、
 httpstat（1.0.1）、json（3.3.1）、link-inspector（1.0.0）与
-response-inspector（1.0.1）声明 `"page"`；image-edit 与 timestamp 保留宿主
+response-inspector（1.0.2）声明 `"page"`；image-edit 与 timestamp 保留宿主
 卡片。
 
 宿主把页面放进沙箱 frame，并中介这些操作：读取本次调用的条目、把文本或图片
@@ -338,7 +338,7 @@ hypot pow mod log ln log2 exp sin cos tan asin acos atan atan2`；常量：`pi`
 
 ### 响应头与证书
 
-`com.mypaste.response-inspector`（1.0.1）把一条链接条目打开成一份检查报告：
+`com.mypaste.response-inspector`（1.0.2）把一条链接条目打开成一份检查报告：
 服务器真正返回的状态、全部响应头、跳转链，以及 TLS 版本、密码套件与证书链。
 顶部读成一排磁贴——状态、协议、耗时、响应头数、重定向数与 TLS 版本——有跳转时
 最终地址挂在下面，响应头是一张发丝线表格，每张证书是一张卡片，写着它的通用名、
@@ -347,9 +347,10 @@ hypot pow mod log ln log2 exp sin cos tan asin acos atan atan2`；常量：`pi`
 页面自己做不到这件事：跨源 `fetch` 的 CORS 只暴露少数几个安全响应头，浏览器
 也没有任何接口能读到证书。与 httpstat 不同的是，runtime 也不持有套接字——问题
 问的是服务器发了什么，不是连了多久，所以由宿主经 `network.inspect` 取这一次
-请求（宿主 D-1131），runtime 的内部 `inspect` 命令没有 `placement`，只有本包
-的表面能到达它，它把收到的地址原样转给宿主。宿主只接受一个 443 端口的公开
-HTTPS 地址，解析并钉住实际拨号的 IP（第二次 DNS 答案改不了方向），每一跳
+请求（宿主 D-1137、D-1169），runtime 的内部 `inspect` 命令没有 `placement`，
+只有本包的表面能到达它，它把收到的地址原样转给宿主。宿主只接受一个 `https://`
+地址，解析并钉住实际拨号的 IP（第二次 DNS 答案改不了方向），端口取地址里的
+那个，公网主机与本机、内网（回环、私有、链路本地与 CGNAT）都在范围内，每一跳
 跳转都重新校验，不读正文，响应头最多留 32 KiB，8 秒为上限。
 
 验证不通过是答案的一部分，不是错误：宿主完成握手，自己用系统根证书与服务器
@@ -680,8 +681,8 @@ runtime 里，Node 只是让它启用归档内自带的辅助脚本（见上）�
   `network.outbound`（HTTPS、配置的主机）与 `storage.plugin`；MyPaste 在
   安装对话框里逐项展示。
 - 响应头与证书扩展是唯一目的地来自用户的包：它申请 `network.inspect`，只有
-  宿主执行，只对 443 端口、且已解析并确认是公网地址的目标发起 HTTPS 请求，
-  回答里只有响应头与证书摘要，永远没有正文（宿主 D-1131）。
+  宿主执行，只对已解析并校验过的 HTTPS 地址发起请求（公网主机与本机、内网
+  都可以），回答里只有响应头与证书摘要，永远没有正文（宿主 D-1137、D-1169）。
 - 应用的插件能力列表是授予上限，不是操作系统级沙箱。
 
 提交进仓库的 `dist/` 目录就是 MyPaste 读取的固定 raw-GitHub feed：
