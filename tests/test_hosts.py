@@ -1,0 +1,256 @@
+"""Contract tests for com.mypaste.hosts.
+
+The page, the manifest and the Go runtime are three descriptions of the same
+protocol, and nothing at build time compares them. These tests pin the places
+where they have to agree, so a rename on one side cannot leave the other
+silently broken.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = ROOT / "plugins" / "com.mypaste.hosts"
+MANIFEST = json.loads((PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
+PAGE = (PACKAGE / "panel.html").read_text(encoding="utf-8")
+MAIN = (PACKAGE / "src" / "cmd" / "mypaste-hosts" / "main.go").read_text(
+    encoding="utf-8")
+ENTRY_GO = (PACKAGE / "src" / "internal" / "hostsfile" / "hostsfile.go").read_text(
+    encoding="utf-8")
+MANAGER_GO = (PACKAGE / "src" / "internal" / "manager" / "manager.go").read_text(
+    encoding="utf-8")
+
+
+def load_build():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    spec = importlib.util.spec_from_file_location(
+        "build_official", ROOT / "scripts" / "build-official.py")
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module
+
+
+def json_tags(source: str, struct: str) -> dict[str, str]:
+    """Map Go field name -> json name for one struct body."""
+    body = re.search(r"type " + struct + r" struct \{(.*?)\n\}", source, re.S)
+    assert body, struct
+    tags = {}
+    for line in body.group(1).splitlines():
+        match = re.match(r"\s*(\w+)\s+[^`]+`json:\"([^\",]+)", line)
+        if match:
+            tags[match.group(1)] = match.group(2)
+    return tags
+
+
+class ManifestTests(unittest.TestCase):
+    def test_one_menu_one_command_and_its_capabilities(self) -> None:
+        self.assertEqual(MANIFEST["id"], "com.mypaste.hosts")
+        self.assertEqual(MANIFEST["manifestVersion"], 3)
+        self.assertEqual(MANIFEST["kind"], "ui")
+        # `storage.plugin` is the only host service the runtime ever calls.
+        # `entity.read` is declared because the menu page hands its request to
+        # the command as pipe text, and the host refuses pipe input without it
+        # (PLUGINS.md §5.2); no entity service is ever used.
+        self.assertEqual(
+            MANIFEST["capabilities"], ["entity.read", "storage.plugin"])
+        menus = MANIFEST["menus"]
+        self.assertEqual(len(menus), 1)
+        self.assertEqual(menus[0]["entry"], "panel.html")
+        self.assertEqual(menus[0]["order"], 53)
+        self.assertTrue((PACKAGE / menus[0]["entry"]).is_file())
+        commands = MANIFEST["commands"]
+        self.assertEqual(len(commands), 1)
+        command = commands[0]
+        self.assertEqual(command["id"], "hosts.request")
+        # An internal command: the menu page invokes it, nothing puts it in
+        # the palette, a card or a trigger.
+        self.assertNotIn("placement", command)
+        self.assertEqual(command["output"], ["text"])
+        # A write waits on a person reading an administrator prompt, which is
+        # far longer than the default invoke budget.
+        self.assertIs(command["longRunning"], True)
+        self.assertEqual(command["capabilities"], MANIFEST["capabilities"])
+
+    def test_the_manifest_and_the_runtime_agree_on_the_version(self) -> None:
+        version = re.search(r'const Version = "([^"]+)"', MAIN)
+        self.assertIsNotNone(version)
+        self.assertEqual(version.group(1), MANIFEST["version"])
+
+
+class PageTests(unittest.TestCase):
+    def test_the_page_speaks_the_menu_protocol_only(self) -> None:
+        self.assertIn('type: "ready"', PAGE)
+        self.assertIn('"com.mypaste.hosts"', PAGE)
+        self.assertIn(MANIFEST["commands"][0]["id"], PAGE)
+        # The menu frame is sandboxed with allow-scripts alone: a dialog, a
+        # storage write or a request of its own would throw or, worse, work.
+        for forbidden in ("window.confirm", "window.alert", "window.prompt",
+                          "localStorage", "sessionStorage", "XMLHttpRequest",
+                          "fetch("):
+            self.assertNotIn(forbidden, PAGE)
+        self.assertNotIn("<script src=", PAGE)
+        self.assertNotIn("<link", PAGE)
+        # The only absolute URLs are SVG and HTML namespaces, which load
+        # nothing.
+        urls = set(re.findall(r"https?://[^\s\"')]+", PAGE))
+        self.assertLessEqual(urls, {
+            "http://www.w3.org/2000/svg",
+        }, urls)
+
+    def test_the_page_follows_the_theme_the_host_sends(self) -> None:
+        self.assertIn('data-scheme="light"', PAGE)
+        self.assertIn('message.scheme === "dark"', PAGE)
+        self.assertIn('root.style.setProperty("--" + name', PAGE)
+        self.assertIn("var(--surface-solid)", PAGE)
+
+    def test_corners_come_from_the_radius_scale(self) -> None:
+        values = set(re.findall(r"border-radius:\s*([^;]+);", PAGE))
+        self.assertTrue(values)
+        for value in values:
+            self.assertRegex(
+                value.strip(), r"^(50%|var\(--radius-(xs|sm|md|lg|xl|pill)\))$",
+                "hard-coded corner: " + value)
+        self.assertNotIn("gradient", PAGE)
+
+    def test_the_page_asks_for_exactly_the_actions_the_runtime_serves(self) -> None:
+        asked = set(re.findall(r'action:\s*"([a-z]+)"', PAGE))
+        served = set(re.findall(r'case "([a-z]+)":', MAIN))
+        self.assertEqual(asked, served)
+
+    def test_the_sidebar_lists_groups_and_manages_them(self) -> None:
+        # The rail is part of the page's contract with itself: these ids are
+        # what the group rows and the inline editor are wired to.
+        for element in ("groups", "group-add", "group-editor", "group-name",
+                        "group-error", "group-cancel", "group-save"):
+            self.assertIn('id="' + element + '"', PAGE)
+        self.assertIn('class="rail"', PAGE)
+        self.assertIn('class="shell"', PAGE)
+        # Every edit the rail can make travels with the request that writes;
+        # a group change left behind would render in the preview and never in
+        # the file.
+        self.assertIn("groups: groupEdits", PAGE)
+        self.assertIn("var groupEdits = []", PAGE)
+        self.assertIn("groupEdits = []", PAGE)
+        # Deleting a group is destructive and goes through the page's own
+        # confirmation bar, never window.confirm.
+        self.assertIn("confirmNotice(", PAGE)
+
+    def test_the_header_and_the_list_describe_the_file(self) -> None:
+        # The line under the title carries the tallies, so the footer can keep
+        # the path, the write mode and the backup.
+        self.assertIn('id="meta" class="meta"', PAGE)
+        self.assertIn("function renderMeta()", PAGE)
+        self.assertIn("renderMeta();", PAGE)
+        self.assertIn('parts.join(" · ")', PAGE)
+        # The list is the file in its own order: one sheet of hairline rows,
+        # no per-row cards and no group headings that could repeat a group
+        # whose entries sit apart in the file. A row names its group only
+        # while every group is on screen.
+        self.assertIn(".row + .row { border-top: 1px solid var(--line); }",
+                      PAGE)
+        self.assertNotIn('className = "section"', PAGE)
+        self.assertIn("var tagGroups = selected === null", PAGE)
+        self.assertIn("row(entries.indexOf(entry), entry, tagGroups)", PAGE)
+        self.assertIn('tag.className = "group-tag"', PAGE)
+
+    def test_the_page_fills_the_frame(self) -> None:
+        # The host hands the page the whole band; WebKit paints nothing of its
+        # own below a document that stops short, so the root paints the
+        # surface and the page owns the scroll (the white-band failure).
+        self.assertIn("html {\n    height: 100%;\n    background: var(--surface-solid);",
+                      PAGE)
+        self.assertIn("body {\n    height: 100%;", PAGE)
+        self.assertIn("overflow-y: auto;", PAGE)
+
+
+class WireTests(unittest.TestCase):
+    def test_the_page_and_the_parser_agree_on_an_entry(self) -> None:
+        # The page builds entry objects and the runtime unmarshals them; a
+        # renamed field would arrive as zero and quietly disable every row.
+        self.assertIn("id: entry.id || \"\"", PAGE)
+        self.assertIn("ip: entry.ip || \"\"", PAGE)
+        self.assertIn("names: (entry.names || []).slice()", PAGE)
+        self.assertIn("comment: entry.comment || \"\"", PAGE)
+        self.assertIn("enabled: entry.enabled !== false", PAGE)
+        self.assertIn("group: entry.group || \"\"", PAGE)
+        self.assertIn('id: "", ip: ip, names: names, comment: comment, '
+                      'enabled: true, group: group', PAGE)
+        tags = json_tags(ENTRY_GO, "Entry")
+        self.assertEqual(sorted(tags.values()),
+                         ["comment", "enabled", "group", "id", "ip", "names"])
+
+    def test_the_page_and_the_runtime_agree_on_a_group_change(self) -> None:
+        # The page builds these records literally and the runtime decodes them
+        # by tag; a renamed key would arrive as an empty name and the request
+        # would be refused in the middle of a group edit.
+        self.assertIn('kind: "rename", from: from, to: name', PAGE)
+        self.assertIn('kind: "remove", group: name', PAGE)
+        self.assertEqual(set(re.findall(r'kind:\s*"([a-z]+)"', PAGE)),
+                         {"rename", "remove"})
+        self.assertIn('GroupRename = "rename"', ENTRY_GO)
+        self.assertIn('GroupRemove = "remove"', ENTRY_GO)
+        self.assertEqual(json_tags(ENTRY_GO, "GroupOp"),
+                         {"Kind": "kind", "From": "from", "To": "to",
+                          "Group": "group"})
+        self.assertEqual(json_tags(MAIN, "request")["Groups"], "groups")
+        # The same limit on both sides: the page refuses what the renderer
+        # would refuse, so a long name never costs a failed write.
+        self.assertIn("MaxGroupBytes = 120", ENTRY_GO)
+        self.assertIn("name.length > 120", PAGE)
+
+    def test_the_page_reads_the_snapshot_fields_the_runtime_sends(self) -> None:
+        tags = json_tags(MANAGER_GO, "Snapshot")
+        for field in ("path", "digest", "entries", "groups", "otherLines",
+                      "needsAuthorization", "backups", "backupError",
+                      "written", "changed"):
+            self.assertIn(field, tags.values())
+            self.assertIn(field, PAGE, "the page ignores snapshot." + field)
+        backup = json_tags(MANAGER_GO, "Backup")
+        self.assertEqual(sorted(backup.values()), ["at", "key", "size"])
+        for field in ("key", "at"):
+            self.assertIn(field, PAGE)
+
+    def test_every_failure_code_the_page_names_is_real(self) -> None:
+        # A typo'd code would fall through to the generic notice and hide the
+        # one recovery the page knows how to offer.
+        named = set(re.findall(r'error\.code === "(\w+)"', PAGE))
+        self.assertLessEqual({"stale", "cancelled", "invalid"}, named)
+        codes = set(re.findall(r'Code\w+\s+= "(\w+)"', MANAGER_GO))
+        self.assertLessEqual(named, codes, named - codes)
+
+
+class ArchiveTests(unittest.TestCase):
+    def test_the_archive_ships_the_page_and_one_binary_per_platform(self) -> None:
+        build = load_build()
+        spec = build.OFFICIAL["com.mypaste.hosts"]
+        self.assertEqual(spec["module"], "plugins/com.mypaste.hosts/src")
+        self.assertEqual(spec["assets"], {"panel.html": "panel.html"})
+        with tempfile.TemporaryDirectory(prefix="hosts-stage-") as temp:
+            staging = Path(temp) / "com.mypaste.hosts"
+            staging.mkdir()
+            manifest = build.stage_package("com.mypaste.hosts", spec, staging)
+            self.assertEqual(manifest["version"], MANIFEST["version"])
+            names = sorted(
+                str(path.relative_to(staging))
+                for path in staging.rglob("*") if path.is_file())
+        expected = ["bin/darwin/amd64/" + spec["entrypoint"],
+                    "bin/darwin/arm64/" + spec["entrypoint"],
+                    "mypaste.plugin.json",
+                    "panel.html"]
+        self.assertEqual(names, expected)
+        # The source tree never ships: the binary is the only implementation
+        # of the grammar the archive carries.
+        self.assertFalse(any(name.startswith("src/") for name in names))
+        self.assertFalse(any(name.endswith(".go") for name in names))
+
+
+if __name__ == "__main__":
+    unittest.main()

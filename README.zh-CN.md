@@ -30,9 +30,9 @@
 - **二进制能力包**（`plugins/com.mypaste.ferry`、
   `plugins/com.mypaste.link-mime`）——编译后的 Go 程序，由
   `scripts/build-official.py` 构建。
-- **设置页包**（`plugins/com.mypaste.sync`、`plugins/com.mypaste.data-settings`）
-  ——手写 `panel.html`，sync 另加编译后的 Go runtime，由
-  `scripts/build-official.py` 构建。
+- **设置页包**（`plugins/com.mypaste.sync`、`plugins/com.mypaste.hosts`、
+  `plugins/com.mypaste.data-settings`）——手写 `panel.html`，sync 与 hosts
+  另加编译后的 Go runtime，由 `scripts/build-official.py` 构建。
 - **表面包**（`plugins/com.mypaste.calculator`、
   `plugins/com.mypaste.code-card`、`plugins/com.mypaste.code-edit`、
   `plugins/com.mypaste.diff-view`、`plugins/com.mypaste.httpstat`、
@@ -513,6 +513,24 @@ manifest、打进脚本的页面和 `response-inspector` 二进制，manifest �
 `bin/<goos>/<goarch>/` 交付（宿主 D-1057），归档就是宿主未改动的
 `.mypaste-backup` 格式，两边可以互相恢复。Go 源码在
 `plugins/com.mypaste.sync/src/`（独立 `go.mod`）。
+
+`com.mypaste.hosts`——设置窗口的「Hosts」页——是有自己 runtime 的菜单包。
+`hosts.panel`（顺序 53）是手写的 `panel.html`，它从不直接碰文件：页面把正在
+显示的条目列表交给内部命令 `hosts.request`，读取、解析与拼回 `/etc/hosts`
+都在编译后的 `hosts` binary 里。它不理解的层——注释、`##` 分隔线、别的工具
+写下的主机名行——保持原有字节，分组就是文件里已有的注释标题，停用的条目是同
+一行被注释掉的形式；没有改动的条目按原文本输出，所以一次写入不会重排别人放的
+内容。页面的左侧栏按文件顺序列出这些标题与各自的条目数：重命名分组就地改写那
+行注释，删除分组连同其中的条目一起去掉标题，新建分组则先添加一条建立标题的条
+目；两种改动都作为有序的分组操作随请求送达，预览与写入看到的是同一个文件。写
+入前当前文件进入包的私有 `storage.plugin` 存储（保留最新五份）；基准
+摘要对不上的写入会被拒绝，而不是覆盖页面打开后已被改动的文件；「恢复」写回一
+份存储的版本，同时把被替换的版本也存一份。写入先试本人的权限，文件属于 root
+时由一次 `osascript` 管理员授权把暂存文件拷过去，写完读回比对后才报告结果。
+它声明 `storage.plugin` 用来存这些备份；另外声明 `entity.read`，因为页面把
+请求作为管道文字交给命令，宿主只放行声明了它的命令——runtime 从不调用实体
+服务：没有网络、没有剪贴板、没有历史。Go 源码在
+`plugins/com.mypaste.hosts/src/`（独立 `go.mod`）。
 
 `com.mypaste.data-settings`——设置窗口的「数据」页——是没有 runtime 的菜单
 包：归档里只有 manifest 和 `data.panel`（顺序 51）指名的手写 `panel.html`。

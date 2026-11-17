@@ -34,8 +34,9 @@ This repository holds:
   `plugins/com.mypaste.link-mime`) — compiled Go programs built by
   `scripts/build-official.py`.
 - **Settings-page packages** (`plugins/com.mypaste.sync`,
-  `plugins/com.mypaste.data-settings`, `plugins/com.mypaste.data-stats`) — a
-  hand-written `panel.html`, plus a compiled Go runtime for sync; built by
+  `plugins/com.mypaste.hosts`, `plugins/com.mypaste.data-settings`,
+  `plugins/com.mypaste.data-stats`) — a hand-written `panel.html`, plus a
+  compiled Go runtime for sync and hosts; built by
   `scripts/build-official.py`.
 - **Run-script bridge packages** (`plugins/com.mypaste.boards`,
   `plugins/com.mypaste.saved-searches`, `plugins/com.mypaste.backup-scheduler`)
@@ -657,6 +658,32 @@ hours. Both darwin binaries ship under `bin/<goos>/<goarch>/` (host D-1057),
 and the archive is the host's `.mypaste-backup` format unchanged, so either
 side can restore the other. Go source lives in `plugins/com.mypaste.sync/src/`
 (own `go.mod`).
+
+`com.mypaste.hosts` — the hosts tab of the settings window — is a menu package
+with a runtime of its own. `hosts.panel` (order 53) is a hand-written
+`panel.html` that never touches the file: it sends the entry list it is showing
+to the internal `hosts.request` command, and the compiled `hosts` binary reads,
+parses and renders `/etc/hosts`. Lines it does not model — comments, `##`
+separators, a hostname line another tool wrote — keep their exact bytes, groups
+are the comment headings already in the file, and a disabled entry is the
+commented-out form of the same line, so a write never reflows someone else's
+work: an unchanged entry is emitted as its original text. The page's left rail
+lists those headings with their counts; renaming a group rewrites its heading
+comment in place, deleting one removes the heading together with the group's
+entries, and a new group starts by adding the entry that creates it. Both
+changes travel with the request as ordered group changes, so the preview and
+the write show the same file. Before writing, the
+current file goes into the package's private `storage.plugin` storage (the
+newest five are kept); a write whose base digest no longer matches is refused
+instead of overwriting a file that changed underneath the page, and "restore"
+writes a stored version back while backing up the version it replaces. Writing
+tries the person's own permissions first; when the file is root-owned, one
+`osascript` administrator prompt copies a staged file into place, and the file
+is read back before the write is reported. It declares `storage.plugin` for
+those backups and `entity.read` because the page hands its request to the
+command as pipe text, which the host only accepts from a command declaring it;
+the runtime never calls an entity service — no network, no clipboard, no
+history. Go source lives in `plugins/com.mypaste.hosts/src/` (own `go.mod`).
 
 `com.mypaste.data-settings` — the data tab of the settings window — is a menu
 page with no runtime at all: the archive holds the manifest and the

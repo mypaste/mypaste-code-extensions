@@ -39,6 +39,21 @@ OFFICIAL = {
         ],
         "assets": {"panel.html": "panel.html"},
     },
+    "com.mypaste.hosts": {
+        # A settings-window menu package with a runtime of its own, like sync:
+        # the page invokes hosts.request, and every read, parse and render of
+        # /etc/hosts happens in the binary. The previous file goes to the
+        # extension's private storage before a write; the one capability is
+        # storage.plugin.
+        "module": "plugins/com.mypaste.hosts/src",
+        "entrypoint": "hosts",
+        "package": "./cmd/mypaste-hosts",
+        "targets": [
+            {"goos": "darwin", "goarch": "arm64"},
+            {"goos": "darwin", "goarch": "amd64"},
+        ],
+        "assets": {"panel.html": "panel.html"},
+    },
     "com.mypaste.code-edit": {
         # A UI package with a runtime of its own: the page plus the Go
         # formatter that runs in process. Only this package's surface can
