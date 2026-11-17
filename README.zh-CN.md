@@ -518,23 +518,25 @@ manifest、打进脚本的页面和 `response-inspector` 二进制，manifest �
 页面只经 `settings.data` 与宿主往来；选文件、检查归档与所有写入都在宿主侧
 完成。页面字节就是应用内嵌的那份，所以从扩展市场安装后它仍是随包扩展。
 
-`com.mypaste.sql`——SQL 工具包扩展（4.4.0）——是纯表面包：归档里只有
+`com.mypaste.sql`——SQL 工具包扩展（5.0.0）——是纯表面包：归档里只有
 manifest 与一份 `preview.html`，不运行任何进程。manifest 的 `match` 同时是
 资格门槛（`minScore: 3`）：只有正文以 SQL 语句词开头并命中一个子句或语句
 短语时，这个包才出现在扩展列表里，普通散文不会再看到它。
 页面为 `text` 条目打开并
-拥有整个工作区：扫描器为七种方言（ANSI、PostgreSQL、MySQL、SQLite、
-SQL Server、Oracle PL/SQL、BigQuery）上色，同一份 token 流给出括号与子句
-顺序诊断，工具栏选择方言、关键字大小写与缩进宽度。美化让放得下的子句留在
-一行，放不下时在逗号、AND/OR 与子句头断行——连接短语、`IN`/`VALUES` 列表
-与窗口子句保持完整——多分支的 `CASE` 打开成 `WHEN` 行。引号里的名字按原样
-保留：反引号、双引号与方括号在每种方言里都包住一个名字，美化不会在引号内
-塞进空格。压缩去掉注释并把
-空白折叠成一行，原样保留字符串、引号标识符与 `/*+ */` 优化器提示。长行
-默认在面板内自动换行，工具栏的换行开关可以关掉它改用横向滚动。页面从不
+拥有整个工作区。扫描器为七种方言（ANSI、PostgreSQL、MySQL、SQLite、
+SQL Server、Oracle PL/SQL、BigQuery）上色；解析与排版交给 sqlriver——一个
+零依赖、实现 Simon Holywell《SQL Style Guide》的解析器与格式化器——由
+`scripts/build-surfaces.mjs` 打进页面（MIT，见
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。七种方言里有三种没有
+自己的语法档，按 ANSI 或 PostgreSQL 档排版，但各自保留自己的高亮词表。
+工具栏选择方言与目标行宽（80、100、120 列）；美化把关键字改成大写、让子句
+在风格指南的「河」里右对齐，一行放不下时在逗号处断开。编辑器右侧的问题列表
+列出语法拒绝的位置，点一行就跳回对应的 token；解析不了的语句原样保留，旁边
+的语句照常美化，语法不认识的语句则计为「已原样保留」而不是报错。压缩去掉
+注释并把空白折叠成一行，原样保留字符串、引号标识符与 `/*+ */` 优化器提示。
+长行默认在面板内自动换行，工具栏的换行开关可以关掉它改用横向滚动。页面从不
 执行 SQL、不联网、也不写回条目；复制是经 `clipboard.write` 的宿主请求。
-引擎（`src/dialect.ts`、`tokenize.ts`、
-`analyze.ts`、`format.ts`、`compress.ts`）由 `scripts/build-surfaces.mjs`
+引擎（`src/dialect.ts`、`tokenize.ts`、`engine.ts`、`compress.ts`）在构建时
 打进页面。归档里没有二进制，也没有 `go.mod`。
 
 `com.mypaste.code-edit` 是组合型官方包：`kind` 为 `"ui"`，同时交付
@@ -552,7 +554,8 @@ Prettier 3.6.2 standalone 构建（`engines/prettier/`，MIT，见
 回答。请求文本只走 stdin，从不经过 shell，runtime 也不读取自己目录以外的
 任何文件。每个引擎都由本包源码编译而来：`internal/sqlkit` 是编辑器的 SQL
 扫描、诊断与排版，没有任何 `replace` 或 import 指向别的扩展。SQL 工作区也
-不编译它：页面自带 TypeScript 扫描器与排版，因为扩展之间不共享代码。
+不编译它：页面自带 TypeScript 扫描器，排版则由页面内的 sqlriver 完成，
+因为扩展之间不共享代码。
 
 `com.mypaste.json` 是纯表面包（3.5.1）：归档里只有 manifest 与一份
 `preview.html`，不运行任何进程。页面左侧是条目原文，每一步结果写在右侧；两侧
