@@ -698,13 +698,20 @@ class JSONSurfacePageTest(unittest.TestCase):
         manifest = json.loads(
             (PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["manifestVersion"], 3)
-        self.assertEqual(manifest["version"], "3.5.1")
+        self.assertEqual(manifest["version"], "3.7.0")
         self.assertEqual(manifest["capabilities"], ["entity.read"])
         self.assertNotIn("runtime", manifest)
         self.assertNotIn("commands", manifest)
         self.assertEqual(manifest["surface"]["entry"], "preview.html")
         self.assertEqual(manifest["surface"]["forms"], ["text"])
         self.assertEqual(manifest["surface"]["role"], "open")
+        # The claim is also the eligibility gate (D-1147): a JSON object or
+        # array is the only body this editor can hold, so plain prose no longer
+        # sees it in the picker or as the double-click default.
+        self.assertEqual(manifest["surface"]["match"], {
+            "prefix": ["{", "["],
+            "minScore": 2,
+        })
         # The runtime and engine sources of 2.0.0 are gone, not just unused.
         self.assertFalse((PACKAGE / "src" / "cmd").exists())
         self.assertFalse((PACKAGE / "src" / "engines").exists())

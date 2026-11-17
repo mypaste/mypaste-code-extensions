@@ -721,8 +721,11 @@ diagnostics and layout, and no `replace` or import reaches another extension.
 The SQL workspace does not compile it either: its page carries its own
 TypeScript scanner and layout, because extensions share no code.
 
-`com.mypaste.json` is surface-only (3.5.1): the archive is its manifest and one
-`preview.html`, and no process runs. The page holds the entry on the left and
+`com.mypaste.json` is surface-only (3.7.0): the archive is its manifest and one
+`preview.html`, and no process runs. Its `surface.match` is also an eligibility
+gate (`minScore: 2`): the editor is offered only for a body that starts with
+`{` or `[`, so plain prose, CSV and other text clips no longer see it in the
+picker or as the double-click default. The page holds the entry on the left and
 every result on the right, and both panes are the same surface: editable, with
 line numbers and syntax colour. Long lines wrap inside the pane by default
 (the head's 自动换行 chip turns wrapping off and brings back horizontal
