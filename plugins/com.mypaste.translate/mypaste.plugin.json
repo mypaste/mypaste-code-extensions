@@ -1,0 +1,67 @@
+{
+  "manifestVersion": 3,
+  "kind": "ui",
+  "id": "com.mypaste.translate",
+  "name": "翻译对照",
+  "version": "1.0.0",
+  "description": "把一条外文条目排成对照阅读：每段原文下方给出译文，保留段落与换行；点任意单词弹出释义卡片，含音标、词性与常用义。译文由 Google 翻译提供，原文会分段发往 translate.googleapis.com，结果只留在本页，不保存、不改写原条目。",
+  "capabilities": [
+    "entity.read",
+    "network.outbound",
+    "storage.plugin"
+  ],
+  "runtime": {
+    "protocolVersion": 2,
+    "mode": "command",
+    "entrypoint": "translate",
+    "networkHosts": [
+      "translate.googleapis.com"
+    ]
+  },
+  "surface": {
+    "entry": "preview.html",
+    "forms": [
+      "text"
+    ],
+    "role": "open",
+    "chrome": "page"
+  },
+  "commands": [
+    {
+      "id": "translate.paragraph",
+      "title": "翻译段落",
+      "description": "把一段原文发往 Google 翻译，返回译文与检测到的源语言。",
+      "forms": [
+        "text"
+      ],
+      "capabilities": [
+        "entity.read",
+        "network.outbound"
+      ]
+    },
+    {
+      "id": "translate.word",
+      "title": "查询单词",
+      "description": "查询一个单词或词组的常用义、音标与词性，返回结构化释义。",
+      "forms": [
+        "text"
+      ],
+      "capabilities": [
+        "entity.read",
+        "network.outbound"
+      ]
+    },
+    {
+      "id": "translate.settings",
+      "title": "阅读偏好",
+      "description": "读写本扩展的阅读偏好（目标语言），保存在扩展私有目录。",
+      "forms": [
+        "text"
+      ],
+      "capabilities": [
+        "entity.read",
+        "storage.plugin"
+      ]
+    }
+  ]
+}

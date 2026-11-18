@@ -273,7 +273,7 @@
       "kind": "ui",
       "description": "把一条外文条目排成对照阅读：每段原文下方给出译文，保留段落与换行；点任意单词弹出释义卡片，含音标、词性与常用义。译文由 Google 翻译提供，原文会分段发往 translate.googleapis.com，结果只留在本页，不保存、不改写原条目。",
       "fileName": "com.mypaste.translate-1.0.0.mypaste-plugin",
-      "sha256": "87c003797c28f20ca8650472b2ff58b6ffdd54cb6d66cc07a5338f87eb189b5d",
+      "sha256": "3cbaf3cacd98e104b409d31d3d7dd06f3778a25113dc0868ea486d27d3b2aca3",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.translate"
     },

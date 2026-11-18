@@ -178,6 +178,20 @@ OFFICIAL = {
         "goos": "darwin",
         "goarch": "arm64",
     },
+    "com.mypaste.translate": {
+        # A UI package with a Go runtime (like response-inspector): the page
+        # holds the reading layout and the word card, and the runtime is the
+        # only thing that talks to translate.googleapis.com. The host's
+        # `network.outbound` proxy owns the destination policy; the source
+        # paragraphs are the only bytes sent, and no result is stored.
+        "surface": True,
+        "module": "plugins/com.mypaste.translate/src",
+        "entrypoint": "translate",
+        "package": "./cmd/mypaste-translate",
+        "assets": [],
+        "goos": "darwin",
+        "goarch": "arm64",
+    },
     "com.mypaste.ferry": {
         "module": "plugins/com.mypaste.ferry/src",
         "entrypoint": "ferry",
