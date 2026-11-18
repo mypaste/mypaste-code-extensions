@@ -61,14 +61,20 @@
     font: 13px/1.5 var(--font-body);
     overflow: hidden;
   }
+  /* The frame is fixed; the list inside it is the one thing that scrolls, so
+     the header, the search row, the rail and the footer stay where they are. */
   .page {
     height: 100%;
     max-width: 1000px;
     margin: 0 auto;
-    padding: 16px 26px 22px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    padding: 16px 26px 18px;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    overflow: hidden;
   }
+  .head { grid-row: 1; }
+  .notice { grid-row: 2; }
+  .shell { grid-row: 3; }
 
   .head {
     display: flex;
@@ -246,19 +252,22 @@
     display: grid;
     grid-template-columns: 212px minmax(0, 1fr);
     gap: 22px;
-    align-items: start;
+    align-items: stretch;
+    min-height: 0;
     margin-top: 12px;
   }
   /* The rail is a card of its own: a heading, the two fixed views, then the
      file's own groups. A row's actions sit in the same fixed slot as its
-     count, so revealing them never moves the name. The rail never scrolls by
-     itself: the page is the one scroll surface (D-1122). */
+     count, so revealing them never moves the name. It only takes a scrollbar
+     when the file has more groups than the column can show. */
   .rail {
-    position: sticky;
-    top: 0;
+    align-self: start;
     display: grid;
     align-content: start;
     gap: 2px;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 7px;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
@@ -421,7 +430,19 @@
     font-size: 10.5px;
     line-height: 1.5;
   }
-  .content { min-width: 0; }
+  /* The content column is the frame's own height: search, editor and footer
+     hold their rows, and the list takes what is left and scrolls in place. */
+  .content {
+    display: grid;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    min-width: 0;
+    min-height: 0;
+  }
+  .toolbar { grid-row: 1; }
+  .editor { grid-row: 2; }
+  .loading { grid-row: 3; }
+  .list, .empty { grid-row: 4; }
+  .foot { grid-row: 5; }
 
   .editor {
     display: grid;
@@ -481,12 +502,19 @@
     gap: 8px;
   }
 
-  /* One sheet, hairline rows: the list reads as the file it is. */
+  /* One sheet, hairline rows: the list reads as the file it is. A short file
+     keeps the card short; a long one fills the column and scrolls inside the
+     card, so the rail, the search row and the footer never move. */
   .list {
+    align-self: start;
+    max-height: 100%;
+    min-height: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--surface-raised);
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
   }
   .list:empty { display: none; }
 
@@ -622,7 +650,8 @@
   .icon svg { width: 14px; height: 14px; }
 
   .empty {
-    margin: 4px 0 0;
+    align-self: start;
+    margin: 0;
     padding: 30px 16px;
     border: 1px dashed var(--line);
     border-radius: var(--radius-md);
@@ -806,8 +835,21 @@
   }
   .loading[hidden] { display: none; }
 
+  /* A window this narrow has no second column and no room for a card with its
+     own scrollbar: the rail turns into chips, the page stacks and the document
+     scrolls again. */
   @media (max-width: 720px) {
-    .shell { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+    body { overflow: auto; }
+    .page {
+      height: auto;
+      min-height: 100%;
+      display: block;
+      overflow: visible;
+    }
+    .shell { display: block; }
+    .rail { max-height: none; overflow: visible; margin-bottom: 12px; }
+    .content { display: block; }
+    .list { max-height: none; overflow: visible; }
     .rail {
       position: static;
     }

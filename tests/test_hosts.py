@@ -188,15 +188,35 @@ class PageTests(unittest.TestCase):
         # The runtime keeps its own cap on what one version may show.
         self.assertIn("MaxBackupPreviewBytes", MANAGER_GO)
 
-    def test_there_is_one_scroll_surface(self) -> None:
-        # D-1122: the page is the page's only scroll surface, the file view is
-        # its own, and no panel keeps a scrollbar of its own. The rail and the
-        # file block never grow a bar; the page and the file view each fill
-        # the frame they own.
+    def test_the_list_card_is_the_scroll_surface(self) -> None:
+        # The frame stays put and the list card scrolls in place: the header,
+        # the search row, the rail and the footer never leave the screen. A
+        # stored version still opens on the whole frame and scrolls as one
+        # document. The narrow fallback stacks the page and lets the document
+        # scroll again, because there is no column to give the card.
+        page = re.search(r"\n  \.page \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(page)
+        self.assertIn("height: 100%;", page.group(1))
+        self.assertIn("grid-template-rows: auto auto minmax(0, 1fr);",
+                      page.group(1))
+        self.assertIn("overflow: hidden;", page.group(1))
+        content = re.search(r"\n  \.content \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(content)
+        self.assertIn("grid-template-rows: auto auto auto minmax(0, 1fr) auto;",
+                      content.group(1))
+        self.assertIn("min-height: 0;", content.group(1))
+        listing = re.search(r"\n  \.list \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(listing)
+        self.assertIn("max-height: 100%;", listing.group(1))
+        self.assertIn("min-height: 0;", listing.group(1))
+        self.assertIn("overflow-y: auto;", listing.group(1))
+        self.assertIn("overscroll-behavior: contain;", listing.group(1))
+        # The rail is a second card and only takes a bar when the file has
+        # more groups than its column can show.
         rail = re.search(r"\n  \.rail \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(rail)
-        self.assertNotIn("max-height", rail.group(1))
-        self.assertNotIn("overflow", rail.group(1))
+        self.assertIn("max-height: 100%;", rail.group(1))
+        self.assertIn("overflow-y: auto;", rail.group(1))
         code = re.search(r"\n  \.code \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(code)
         self.assertIn("min-height: 0;", code.group(1))
@@ -212,9 +232,16 @@ class PageTests(unittest.TestCase):
                       PAGE)
         self.assertIn("grid-area: file;", PAGE)
         self.assertNotIn("max-height: 300px", PAGE)
-        # The list page fits the default 1000 x 760 settings window: the
-        # rhythm is the page's way of making room, not a scrollbar.
-        self.assertIn("padding: 16px 26px 22px;", PAGE)
+        # A window too narrow for two columns gives the card no height to own.
+        narrow = re.search(r"@media \(max-width: 720px\) \{(.*?)\n  \}",
+                           PAGE, re.S)
+        self.assertIsNotNone(narrow)
+        self.assertIn("body { overflow: auto; }", narrow.group(1))
+        self.assertIn("max-height: none;", narrow.group(1))
+        self.assertIn("overflow: visible;", narrow.group(1))
+        # The list page fits the default 1000 x 760 settings window: its own
+        # rhythm still keeps the rows compact.
+        self.assertIn("padding: 16px 26px 18px;", PAGE)
         self.assertIn("padding: 7px 12px;", PAGE)
 
     def test_the_header_and_the_list_describe_the_file(self) -> None:

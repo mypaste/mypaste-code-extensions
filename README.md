@@ -733,9 +733,10 @@ them as chips, loads one at a time through the runtime (which refuses a key it
 did not list), and restores only from a second, armed click. The write preview
 and a stored version are one view over the whole frame, so the file reads line
 by line with its comments quiet, and a file longer than the screen scrolls the
-screen instead of a box cut out of it; the list page makes room with its own
-rhythm rather than a scrollbar, and neither the rail nor the file block keeps a
-scrollbar of its own. Writing
+screen instead of a box cut out of it. On the list page the frame stays put:
+the header, the search row, the rail and the footer hold their places, and the
+list card is the one thing that scrolls, so a long file never moves the rest of
+the panel. Writing
 tries the person's own permissions first; when the file is root-owned, one
 `osascript` administrator prompt copies a staged file into place, and the file
 is read back before the write is reported. It declares `storage.plugin` for
