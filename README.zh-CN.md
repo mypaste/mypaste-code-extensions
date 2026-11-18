@@ -38,11 +38,12 @@
   `plugins/com.mypaste.diff-view`、`plugins/com.mypaste.httpstat`、
   `plugins/com.mypaste.image-edit`、`plugins/com.mypaste.json`、
   `plugins/com.mypaste.sql`、`plugins/com.mypaste.timestamp`、
+  `plugins/com.mypaste.translate`、
   `plugins/com.mypaste.link-inspector`、
   `plugins/com.mypaste.response-inspector`）——各自一个页面；code-edit、
-  httpstat 与 response-inspector 另带 runtime 与内部命令；calculator、json 与
-  sql 把引擎打进页面；link-inspector 经注册表调用链接识别能力并直接渲染链接；
-  见下文「表面包」。
+  httpstat、response-inspector 与 translate 另带 runtime 与内部命令；
+  calculator、json 与 sql 把引擎打进页面；link-inspector 经注册表调用链接
+  识别能力并直接渲染链接；见下文「表面包」。
 - **官方包**（`plugins/com.mypaste.*`）——上面的二进制与表面，由
   `scripts/build-official.py` 构建；见下文「官方包」。
   `scripts/official_packages.py` 是这份清单的唯一所有者；
@@ -128,10 +129,10 @@ D-1131）。
 
 `com.mypaste.calculator`、`com.mypaste.code-card`、`com.mypaste.code-edit`、
 `com.mypaste.diff-view`、`com.mypaste.httpstat`、`com.mypaste.image-edit`、
-`com.mypaste.json`、`com.mypaste.timestamp`、`com.mypaste.link-inspector` 与
-`com.mypaste.response-inspector` 各自交付一个页面。code-edit 另外交付 runtime 与
-内部命令，用于自带格式化（3.3.0）；httpstat 的 runtime 发出它所计时的那一次
-请求（见下文「HTTP 计时」）。json（3.3.1）是纯表面包：Prettier 的
+`com.mypaste.json`、`com.mypaste.timestamp`、`com.mypaste.link-inspector`、
+`com.mypaste.translate` 与 `com.mypaste.response-inspector` 各自交付一个页面。
+code-edit 另外交付 runtime 与内部命令，用于自带格式化（3.3.0）；httpstat 的
+runtime 发出它所计时的那一次请求（见下文「HTTP 计时」）。json（3.3.1）是纯表面包：Prettier 的
 standalone 构建加 babel、estree 两个插件打进页面本身，格式化、转换与过滤都在
 文档内完成，不需要 Node，也没有 runtime。工作区是两列：左侧只读显示条目原文，
 右侧接收全部结果（打开时的美化、压缩、转义、XML、TypeScript、过滤结果与粘贴
@@ -144,8 +145,10 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 「HTTP 计时」）。response-inspector（1.0.2）同样带 Go runtime，但那次请求归
 宿主：沙箱页面读不到跨源响应的头，也没有任何证书接口，所以 runtime 经
 `network.inspect` 请宿主代取，SSRF 规则只在一个地方执行（见下文
-「响应头与证书」）。宿主读取表面文档的上限是 1 MiB（宿主仓库 D-1091），
-构建出的页面都在此之内。其余包不运行进程：
+「响应头与证书」）。translate（1.0.0）也是带 runtime 的表面：页面负责对照排版与
+单词卡片，运行时经宿主的 `network.outbound` 代理只向 translate.googleapis.com
+发原文段落（见下文「翻译对照」）。宿主读取表面文档的上限是 1 MiB（宿主仓库
+D-1091），构建出的页面都在此之内。其余包不运行进程：
 
 ```json
 "surface": {
@@ -160,7 +163,7 @@ standalone 构建加 babel、estree 两个插件打进页面本身，格式化�
 
 - `open`——「打开这个实体」的目标（卡片被双击、且它是默认表面时）。
   code-card（6.3.0）、calculator、code-edit、diff-view、httpstat、image-edit、
-  json、timestamp、link-inspector 与 response-inspector 声明它。
+  json、timestamp、link-inspector、translate 与 response-inspector 声明它。
 - `preview`——画进剪切坞的卡片预览。目前没有包声明它：code-card 一直声明它，
   6.0.0 起改为以自己的整页打开。
 
@@ -359,6 +362,30 @@ hypot pow mod log ln log2 exp sin cos tan asin acos atan atan2`；常量：`pi`
 `surface.network`；每个检查到的值都用 `textContent` 写入，复制报告与其它表面
 一样走宿主的剪贴板服务。
 
+### 翻译对照
+
+`com.mypaste.translate`（1.0.0）把一条文本条目打开成一份对照阅读页：原文按自己的
+段落节奏排开，每段下面跟着它的译文，段距与行距保持不变，所以两种语言可以逐段
+对照，网页式排版读起来还是原来那一段。翻译默认不开：页面先只显示原文，点一次
+「翻译」才开始，状态行写明原文会分段发往 Google 翻译、结果只留在本页。译文只
+存在内存里，关闭页面即消失；唯一留下的偏好是目标语言。
+
+每段进入视野时才排队翻译，最多三个请求同时进行，译文按段落各自到位，阅读不必等
+全文。目标语言默认「自动」：源文是中文就译成英文，其余都译成简体中文；下拉里
+也可以指定简体中文、繁體中文、English、日本語、한국어、Français、Deutsch、
+Español、Português、Русский 或 Italiano。切换方向会清空已译段落并重新排队；单段
+失败只影响那一段，旁边给出「重试」，其它段落继续。段落里的每个单词都可以点：
+释义卡片贴着单词打开，写着音标（或转写）、词性、常用义与反向释义词；卡片底部的
+「复制释义」经宿主的剪贴板服务写入，点卡片外面或按 Esc 只关卡片。
+
+与 httpstat 相同的 runtime 形态：页面通过本包内部的 `translate.paragraph`、
+`translate.word` 与 `translate.settings` 三条命令取译文、查词与读写阅读偏好，
+它们都没有 `placement`，只有本包的表面能到达（D-1084）。网络归宿主：manifest
+只声明 `translate.googleapis.com` 一个目的地，运行时经 `network.outbound` 让
+宿主代理发那次请求，页面不声明 `surface.network`，也不知道代理地址与头策略。
+只有原文段落会发出去，条目里的其它内容不发送；译文与释义从不写回条目，也不进
+数据库。
+
 ### 代码卡片
 
 代码卡片把条目画在 canvas 上并导出一张 PNG；不联网，页面也没有宿主绑定。
@@ -441,6 +468,17 @@ plugins/com.mypaste.httpstat/
   src/preview.html               标记、样式与 <!--bundle--> 占位
   src/cmd/mypaste-httpstat/main.go  runtime：读一行请求，写出 JSON
   src/internal/probe/probe.go    带 trace 的 GET 与它生成的报告
+  preview.html                   生成物：归档里带的页面
+
+plugins/com.mypaste.translate/
+  mypaste.plugin.json
+  src/main.ts                    对照排版、按段入队的翻译与单词卡片
+  src/bridge.ts                  宿主桥（页面一侧的视角）
+  src/text.ts                    段落切分、分词与运行时答复的解析
+  src/preview.html               标记、样式与 <!--bundle--> 占位
+  src/cmd/mypaste-translate/main.go  runtime：内部命令与阅读偏好
+  src/internal/host/client.go    宿主行协议（network.outbound / storage.plugin）
+  src/internal/provider/provider.go  请求构造、分段与 Google 答复的解析
   preview.html                   生成物：归档里带的页面
 
 plugins/com.mypaste.image-edit/  图片编辑器（自己的画布工具）
@@ -526,9 +564,11 @@ manifest、打进脚本的页面和 `response-inspector` 二进制，manifest �
 入前当前文件进入包的私有 `storage.plugin` 存储（保留最新五份）；基准
 摘要对不上的写入会被拒绝，而不是覆盖页面打开后已被改动的文件；「恢复」写回一
 份存储的版本，同时把被替换的版本也存一份。每一份备份都可以先在页面里打开看：
-备份面板按时间列出全部五份，逐份经 runtime 读取（runtime 拒绝自己没列出的
-键），恢复要第二次点击确认才写。写入预览与备份内容用同一套带行号的代码块渲染，
-注释行淡出，文件像文件一样逐行读。写入先试本人的权限，文件属于 root
+文件视图按时间列出全部五份，逐份经 runtime 读取（runtime 拒绝自己没列出的
+键），恢复要第二次点击确认才写。写入预览与备份是同一个视图，占满整个窗口：
+文件像文件一样逐行读，注释行淡出；比屏幕更长的文件滚动的就是屏幕本身，而不是
+从屏幕里挖出来的一个小框。列表页靠自己的节奏腾出空间，不靠滚动条，左侧栏和
+文件块也都不带自己的滚动条。写入先试本人的权限，文件属于 root
 时由一次 `osascript` 管理员授权把暂存文件拷过去，写完读回比对后才报告结果。
 它声明 `storage.plugin` 用来存这些备份；另外声明 `entity.read`，因为页面把
 请求作为管道文字交给命令，宿主只放行声明了它的命令——runtime 从不调用实体

@@ -48,12 +48,13 @@ This repository holds:
   `plugins/com.mypaste.diff-view`, `plugins/com.mypaste.httpstat`,
   `plugins/com.mypaste.image-edit`, `plugins/com.mypaste.json`,
   `plugins/com.mypaste.sql`, `plugins/com.mypaste.timestamp`,
+  `plugins/com.mypaste.translate`,
   `plugins/com.mypaste.link-inspector`,
   `plugins/com.mypaste.response-inspector`) — a page of their own; code-edit,
-  httpstat and response-inspector also ship a runtime with internal commands,
-  calculator, json and sql bundle their engines into the page, link-inspector
-  calls the link detector through the registry and renders what it finds; see
-  "Surface packages" below.
+  httpstat, response-inspector and translate also ship a runtime with internal
+  commands, calculator, json and sql bundle their engines into the page,
+  link-inspector calls the link detector through the registry and renders what
+  it finds; see "Surface packages" below.
 - **Official packages** (`plugins/com.mypaste.*`) — the binaries and surfaces
   above, built by `scripts/build-official.py`; see "Official packages" below.
   `scripts/official_packages.py` is the single owner of the list;
@@ -157,11 +158,11 @@ declaration fails the build instead of shipping.
 
 `com.mypaste.calculator`, `com.mypaste.code-card`, `com.mypaste.code-edit`,
 `com.mypaste.diff-view`, `com.mypaste.httpstat`, `com.mypaste.image-edit`,
-`com.mypaste.json`, `com.mypaste.timestamp`, `com.mypaste.link-inspector` and
-`com.mypaste.response-inspector` ship a page of their own. Code-edit
-additionally ships a runtime and internal commands for its built-in formatting
-(3.3.0); httpstat ships a Go runtime that
-makes the one request it times (see "HTTP timing" below). Json
+`com.mypaste.json`, `com.mypaste.timestamp`, `com.mypaste.link-inspector`,
+`com.mypaste.translate` and `com.mypaste.response-inspector` ship a page of
+their own. Code-edit additionally ships a runtime and internal commands for its
+built-in formatting (3.3.0); httpstat ships a Go runtime that makes the one
+request it times (see "HTTP timing" below). Json
 (3.3.1) is surface-only: Prettier's standalone build plus the babel and estree
 plugins are bundled into the page, so it formats, converts and filters in the
 document with no Node and no runtime. Its workbench is two columns: the entry as
@@ -182,6 +183,10 @@ to the host: a sandboxed page cannot read a foreign response's headers and has
 no API for any certificate, so the runtime asks the host through
 `network.inspect`, which enforces the SSRF rules once for every caller (see
 "Response headers and certificate" below).
+Translate (1.0.0) is a page with a runtime too: the page owns the bilingual
+layout and the word card, and the runtime sends source paragraphs — nothing
+else — to translate.googleapis.com through the host's `network.outbound` proxy
+(see "Translation" below).
 The host reads a surface document up to 1 MiB (D-1091 in the host repository),
 which every built page fits. The others run no process:
 
@@ -198,8 +203,8 @@ which every built page fits. The others run no process:
 
 - `open` — the target of "open this entity" (a double-click on a card when this
   surface is the chosen default). Code-card (6.3.0), calculator, code-edit,
-  diff-view, httpstat, image-edit, json, timestamp, link-inspector and
-  response-inspector declare it.
+  diff-view, httpstat, image-edit, json, timestamp, link-inspector, translate
+  and response-inspector declare it.
 - `preview` — drawn into the dock's card preview. No package declares it today:
   code-card drew it until 6.0.0 and now opens as a page of its own.
 
@@ -207,8 +212,9 @@ which every built page fits. The others run no process:
 draws the whole card, so the host hides its own header and footer and the page
 closes through the bridge's `close` request. Omitting it keeps the host card
 (`"host"`). Code-card (6.3.0), code-edit (3.7.2), diff-view (3.2.2), httpstat
-(1.0.1), json (3.3.1), link-inspector (1.0.1) and response-inspector (1.0.2)
-declare `"page"`; image-edit and timestamp keep the host card.
+(1.0.1), json (3.3.1), link-inspector (1.0.1), translate (1.0.0) and
+response-inspector (1.0.2) declare `"page"`; image-edit and timestamp keep the
+host card.
 
 ### Calculator
 
@@ -365,6 +371,40 @@ with a "verification failed" badge. The page never loads a subresource and
 declares no `surface.network`; every inspected value is written with
 `textContent`, and copying the report goes through the host's clipboard service
 like every other surface.
+
+### Translation
+
+`com.mypaste.translate` (1.0.0) opens a text entry as a bilingual reading page:
+the original keeps its own paragraph rhythm, and every paragraph is followed by
+its translation with the paragraph spacing intact, so the two languages read
+side by side while the page still looks like the text it came from. Translation
+is off until asked for: the page first shows only the original, one click starts
+it, and the status line says that paragraphs go to Google Translate and that
+results stay in this page. Translations live in memory and vanish with the page;
+the only thing kept is the target language.
+
+A paragraph is queued when it scrolls into view, at most three requests run at
+once, and each translation lands under its own paragraph, so reading never waits
+for the whole entry. The default direction is "auto": Chinese is rendered into
+English and everything else into Simplified Chinese; the dropdown also offers
+Traditional Chinese, English, Japanese, Korean, French, German, Spanish,
+Portuguese, Russian and Italian. Changing the direction clears the finished
+paragraphs and queues them again; a failed paragraph does not stop its
+neighbours and offers a retry of its own. Every word is clickable: the card opens
+next to it with the phonetic (or transliteration), part of speech, common senses
+and reverse translations, and its copy button writes through the host's
+clipboard service. Clicking outside the card or pressing Esc closes only the
+card.
+
+It is the same runtime shape as httpstat: the page invokes this package's own
+`translate.paragraph`, `translate.word` and `translate.settings` commands for
+translations, lookups and the one reading preference. None of them has a
+`placement`, so only this package's surface can reach them (D-1084). The network
+belongs to the host: the manifest declares one destination,
+`translate.googleapis.com`, and the runtime goes through `network.outbound`, so
+the page declares no `surface.network` and holds no address or header policy.
+Only source paragraphs are sent; translations and lookups are never written back
+to the entry or into the database.
 
 ### Code card
 
@@ -573,6 +613,17 @@ plugins/com.mypaste.httpstat/
   src/internal/probe/probe.go       the traced GET and the report it builds
   preview.html         GENERATED: the page the archive ships
 
+plugins/com.mypaste.translate/
+  mypaste.plugin.json
+  src/main.ts          the bilingual layout, the per-paragraph queue, the word card
+  src/bridge.ts        the host bridge, as the page sees it
+  src/text.ts          paragraph splitting, tokenizing and answer parsing
+  src/preview.html     markup, styles and the <!--bundle--> placeholder
+  src/cmd/mypaste-translate/main.go  the runtime: internal commands, one preference
+  src/internal/host/client.go        the host line protocol (outbound / storage)
+  src/internal/provider/provider.go  request building, chunking, answer parsing
+  preview.html         GENERATED: the page the archive ships
+
 plugins/com.mypaste.image-edit/  the image editor (canvas tools of its own)
 plugins/com.mypaste.json/        the JSON editor page (Prettier bundled into
                                  the document, its own XML / YAML / TypeScript
@@ -677,11 +728,14 @@ current file goes into the package's private `storage.plugin` storage (the
 newest five are kept); a write whose base digest no longer matches is refused
 instead of overwriting a file that changed underneath the page, and "restore"
 writes a stored version back while backing up the version it replaces. Each
-stored version can be opened and read in the page first: the sheet lists them,
-loads one at a time through the runtime (which refuses a key it did not list),
-and restores only from a second, armed click. The write preview and a stored
-version render through the same numbered block, so the file reads line by line
-with its comments quiet. Writing
+stored version can be opened and read in the page first: the file view lists
+them as chips, loads one at a time through the runtime (which refuses a key it
+did not list), and restores only from a second, armed click. The write preview
+and a stored version are one view over the whole frame, so the file reads line
+by line with its comments quiet, and a file longer than the screen scrolls the
+screen instead of a box cut out of it; the list page makes room with its own
+rhythm rather than a scrollbar, and neither the rail nor the file block keeps a
+scrollbar of its own. Writing
 tries the person's own permissions first; when the file is root-owned, one
 `osascript` administrator prompt copies a staged file into place, and the file
 is read back before the write is reported. It declares `storage.plugin` for

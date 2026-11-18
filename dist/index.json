@@ -16,11 +16,11 @@
     {
       "id": "com.mypaste.hosts",
       "name": "Hosts",
-      "version": "1.1.0",
+      "version": "1.1.1",
       "kind": "ui",
       "description": "在设置窗口里管理 /etc/hosts：按文件里的注释分组查看条目，启用或停用、新增与删除地址和主机名，写入前自动保留上一份，每次写入的版本都能在页面里翻看并恢复。读取、解析与拼回都在扩展自己的进程里完成；写入先用你的权限，系统不允许时由 macOS 弹出一次管理员授权，文件始终是本机这一份，不经过网络。",
-      "fileName": "com.mypaste.hosts-1.1.0.mypaste-plugin",
-      "sha256": "6721688bba722fc568ce0cfcd66ed6c065c9b563b635f5305a1ab33df39a18df",
+      "fileName": "com.mypaste.hosts-1.1.1.mypaste-plugin",
+      "sha256": "158c2bf3c8b4fada4fa8eb645d84be8742a37607e4b9070ac012704f94db14cb",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.hosts"
     },
@@ -265,6 +265,17 @@
       "sha256": "8a153a3e726d86a1d8f6cfb0392a6810a73ef23f76d558e77220bb7d516feb21",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.boards"
+    },
+    {
+      "id": "com.mypaste.translate",
+      "name": "翻译对照",
+      "version": "1.0.0",
+      "kind": "ui",
+      "description": "把一条外文条目排成对照阅读：每段原文下方给出译文，保留段落与换行；点任意单词弹出释义卡片，含音标、词性与常用义。译文由 Google 翻译提供，原文会分段发往 translate.googleapis.com，结果只留在本页，不保存、不改写原条目。",
+      "fileName": "com.mypaste.translate-1.0.0.mypaste-plugin",
+      "sha256": "87c003797c28f20ca8650472b2ff58b6ffdd54cb6d66cc07a5338f87eb189b5d",
+      "runtimeProtocol": 2,
+      "repository": "https://github.com/mypaste/com.mypaste.translate"
     },
     {
       "id": "com.mypaste.backup-scheduler",

@@ -65,7 +65,7 @@
     height: 100%;
     max-width: 1000px;
     margin: 0 auto;
-    padding: 22px 26px 32px;
+    padding: 16px 26px 22px;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -75,7 +75,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 20px;
-    padding-bottom: 14px;
+    padding-bottom: 10px;
     border-bottom: 1px solid var(--line);
   }
   .head-copy { min-width: 0; }
@@ -205,7 +205,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 0 12px;
+    margin: 0 0 10px;
   }
   .search {
     display: flex;
@@ -247,20 +247,18 @@
     grid-template-columns: 212px minmax(0, 1fr);
     gap: 22px;
     align-items: start;
-    margin-top: 16px;
+    margin-top: 12px;
   }
   /* The rail is a card of its own: a heading, the two fixed views, then the
      file's own groups. A row's actions sit in the same fixed slot as its
-     count, so revealing them never moves the name. */
+     count, so revealing them never moves the name. The rail never scrolls by
+     itself: the page is the one scroll surface (D-1122). */
   .rail {
     position: sticky;
     top: 0;
     display: grid;
     align-content: start;
     gap: 2px;
-    max-height: calc(100vh - 24px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
     padding: 7px;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
@@ -497,7 +495,7 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 12px;
-    padding: 9px 12px;
+    padding: 7px 12px;
   }
   .row + .row { border-top: 1px solid var(--line); }
   .row:hover { background: color-mix(in oklab, var(--ink) 3%, transparent); }
@@ -603,8 +601,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 0;
     border-radius: var(--radius-sm);
@@ -637,8 +635,8 @@
   .foot {
     display: grid;
     gap: 10px;
-    margin-top: 20px;
-    padding-top: 11px;
+    margin-top: 14px;
+    padding-top: 10px;
     border-top: 1px solid var(--line);
     color: var(--ink-soft);
     font-size: 11px;
@@ -683,37 +681,15 @@
     outline-offset: 2px;
   }
   /* A file shown as a file: numbered lines on the code paper, comments quiet.
-     The same block renders the write preview and a stored backup. */
-  .preview-block {
-    display: grid;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--code-surface);
-    overflow: hidden;
-  }
-  .preview-block[hidden] { display: none; }
-  .preview-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 7px 12px;
-    border-bottom: 1px solid var(--line);
-    color: var(--ink-soft);
-    font-size: 11px;
-  }
-  .preview-title { font-weight: 600; }
-  .preview-meta {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
+     It fills the frame below the file view's own header and footer, so a long
+     file scrolls the screen rather than a box cut out of it. */
   .code {
-    max-height: 300px;
-    overflow: auto;
-    padding: 8px 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px 0;
     color: var(--code-ink);
     font: 11.5px/1.65 var(--font-mono);
-    overscroll-behavior: contain;
   }
   .code-line {
     display: grid;
@@ -736,46 +712,54 @@
   .code-line[data-kind="comment"] .code-text { color: var(--code-comment); }
   .code-line[data-kind="blank"] .code-number { opacity: 0.4; }
 
-  /* Backups open over the page they belong to, one version at a time. */
-  .backdrop {
+  /* A file takes the whole frame, never a box inside it (D-1122): the write
+     preview and a stored version are the same view, and when the file is
+     longer than the screen the one scrollbar runs the frame's own height. */
+  .file-view {
     position: fixed;
     inset: 0;
     z-index: 10;
     display: grid;
-    place-items: center;
-    padding: 18px;
-    background: color-mix(in oklab, var(--ink) 30%, transparent);
+    background: var(--surface-solid);
   }
-  .backdrop[hidden] { display: none; }
-  .sheet {
+  .file-view[hidden] { display: none; }
+  .file-sheet {
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr) auto;
-    width: min(680px, 100%);
-    max-height: 100%;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-xl);
-    background: var(--surface-solid);
-    overflow: hidden;
+    grid-template-areas: "head" "choices" "file" "foot";
+    min-height: 0;
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 16px 26px 18px;
+    box-sizing: border-box;
   }
-  .sheet-head {
+  /* Named rows keep the file in the row that grows even while the backup
+     chips are hidden for a preview. */
+  .file-sheet .code { grid-area: file; }
+  .file-head {
+    grid-area: head;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
-    padding: 14px 16px 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
   }
-  .sheet-title {
+  .file-title {
     margin: 0;
-    font: 600 15px/1.25 var(--font-body);
+    font: 600 17px/1.2 var(--font-body);
   }
-  .sheet-head .eyebrow { margin-bottom: 3px; }
+  .file-head .eyebrow { margin-bottom: 3px; }
   .backup-choices {
+    grid-area: choices;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    padding: 0 16px 12px;
+    padding: 10px 0;
     border-bottom: 1px solid var(--line);
   }
+  .backup-choices[hidden] { display: none; }
   .backup-choice {
     height: 26px;
     padding: 0 10px;
@@ -798,21 +782,22 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  .sheet .code { max-height: none; min-height: 140px; }
-  .sheet-foot {
+  .file-foot {
+    grid-area: foot;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 10px 16px;
+    padding-top: 10px;
     border-top: 1px solid var(--line);
   }
-  .sheet-meta {
+  .file-meta {
     color: var(--ink-soft);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
   }
-  .sheet-actions { display: flex; gap: 8px; }
+  .file-actions { display: flex; gap: 8px; }
+  .file-actions .btn[hidden] { display: none; }
 
   .loading {
     color: var(--ink-soft);
@@ -825,8 +810,6 @@
     .shell { grid-template-columns: minmax(0, 1fr); gap: 14px; }
     .rail {
       position: static;
-      max-height: none;
-      overflow: visible;
     }
     .groups { display: flex; flex-wrap: wrap; gap: 4px; }
     .group-row {
@@ -850,8 +833,8 @@
     .toolbar { flex-wrap: wrap; }
     .search { flex-basis: 100%; }
     .foot-actions { margin-left: 0; }
-    .backdrop { padding: 10px; }
-    .sheet-foot { flex-wrap: wrap; }
+    .file-sheet { padding: 14px 16px 16px; }
+    .file-foot { flex-wrap: wrap; }
     .code-line { grid-template-columns: 32px minmax(0, 1fr); gap: 8px; }
   }
 </style>
@@ -952,41 +935,34 @@
         <div class="foot-row">
           <p id="foot-line" class="foot-line"></p>
           <div class="foot-actions">
-            <button id="preview-toggle" class="link" type="button">预览写入内容</button>
+            <button id="preview-open" class="link" type="button">预览写入内容</button>
             <button id="backups-open" class="link" type="button" hidden>备份</button>
           </div>
         </div>
-        <section id="preview-block" class="preview-block" hidden aria-label="写入预览">
-          <header class="preview-head">
-            <span class="preview-title">写入预览</span>
-            <span id="preview-meta" class="preview-meta"></span>
-          </header>
-          <div id="preview" class="code"></div>
-        </section>
       </section>
     </section>
   </div>
 
-  <div id="backups" class="backdrop" hidden>
-    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="backups-title">
-      <header class="sheet-head">
+  <div id="file-view" class="file-view" hidden>
+    <section class="file-sheet" role="dialog" aria-modal="true" aria-labelledby="file-title">
+      <header class="file-head">
         <div>
-          <p class="eyebrow">备份</p>
-          <h2 id="backups-title" class="sheet-title">已保存的版本</h2>
+          <p id="file-eyebrow" class="eyebrow">写入</p>
+          <h2 id="file-title" class="file-title">写入预览</h2>
         </div>
-        <button id="backups-close" class="icon" type="button" aria-label="关闭备份" title="关闭">
+        <button id="file-close" class="icon" type="button" aria-label="关闭" title="关闭">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7"></path>
           </svg>
         </button>
       </header>
-      <div id="backup-choices" class="backup-choices" role="tablist" aria-label="备份版本"></div>
-      <div id="backup-text" class="code"></div>
-      <footer class="sheet-foot">
-        <span id="backup-meta" class="sheet-meta"></span>
-        <span class="sheet-actions">
-          <button id="backups-dismiss" class="btn" type="button">关闭</button>
-          <button id="backup-restore" class="btn primary" type="button">恢复这一份</button>
+      <div id="backup-choices" class="backup-choices" role="tablist" aria-label="备份版本" hidden></div>
+      <div id="file-text" class="code"></div>
+      <footer class="file-foot">
+        <span id="file-meta" class="file-meta"></span>
+        <span class="file-actions">
+          <button id="file-dismiss" class="btn" type="button">关闭</button>
+          <button id="backup-restore" class="btn primary" type="button" hidden>恢复这一份</button>
         </span>
       </footer>
     </section>
@@ -1033,17 +1009,16 @@
     list: document.getElementById("list"),
     empty: document.getElementById("empty"),
     footLine: document.getElementById("foot-line"),
-    previewToggle: document.getElementById("preview-toggle"),
-    previewBlock: document.getElementById("preview-block"),
-    preview: document.getElementById("preview"),
-    previewMeta: document.getElementById("preview-meta"),
+    previewOpen: document.getElementById("preview-open"),
     backupsOpen: document.getElementById("backups-open"),
-    backups: document.getElementById("backups"),
-    backupsClose: document.getElementById("backups-close"),
-    backupsDismiss: document.getElementById("backups-dismiss"),
+    fileView: document.getElementById("file-view"),
+    fileEyebrow: document.getElementById("file-eyebrow"),
+    fileTitle: document.getElementById("file-title"),
+    fileClose: document.getElementById("file-close"),
+    fileText: document.getElementById("file-text"),
+    fileMeta: document.getElementById("file-meta"),
+    fileDismiss: document.getElementById("file-dismiss"),
     backupChoices: document.getElementById("backup-choices"),
-    backupText: document.getElementById("backup-text"),
-    backupMeta: document.getElementById("backup-meta"),
     backupRestore: document.getElementById("backup-restore")
   };
 
@@ -1063,7 +1038,10 @@
   // with every preview and apply, and the runtime replays them on the file.
   var groupEdits = [];
   var groupEditing = null;
-  // The backups sheet: the version on screen, and a token so a slow read never
+  // The file view: one place that shows a file, whether it is the write
+  // preview or a stored version. `null` while it is closed.
+  var viewMode = null;
+  // The backups view: the version on screen, and a token so a slow read never
   // replaces a newer selection.
   var backupKey = null;
   var backupToken = 0;
@@ -1660,9 +1638,9 @@
   }
 
   function adopt(next, quiet) {
-    // A fresh file means the sheet's list is stale; closing it is the honest
+    // A fresh file means the open view is stale; closing it is the honest
     // move, and the footer offers the new count straight away.
-    if (!els.backups.hidden) closeBackups();
+    if (viewMode) closeFileView();
     snapshot = next;
     entries = (next.entries || []).map(cloneEntry);
     groupEdits = [];
@@ -1748,21 +1726,41 @@
     return lines.length;
   }
 
+  // The file view is the whole frame: one component shows the write preview
+  // and a stored version. A long file scrolls the screen, never a box in it.
+  function openFileView(mode) {
+    viewMode = mode;
+    var backup = mode === "backup";
+    els.fileEyebrow.textContent = backup ? "备份" : "写入";
+    els.fileTitle.textContent = backup ? "已保存的版本" : "写入预览";
+    els.backupChoices.hidden = !backup;
+    els.backupRestore.hidden = !backup;
+    els.fileView.hidden = false;
+    els.fileClose.focus();
+  }
+
+  function closeFileView() {
+    viewMode = null;
+    backupToken++;
+    backupKey = null;
+    restoreArmed = false;
+    els.backupRestore.textContent = "恢复这一份";
+    els.backupRestore.disabled = true;
+    els.fileView.hidden = true;
+    els.fileText.textContent = "";
+    els.fileMeta.textContent = "";
+  }
+
   function preview() {
     if (busy) return;
-    if (!els.previewBlock.hidden) {
-      els.previewBlock.hidden = true;
-      els.previewToggle.textContent = "预览写入内容";
-      return;
-    }
     setBusy(true);
     request({ action: "preview", entries: workingCopy(), groups: groupEdits })
       .then(function (answer) {
-        var lines = renderCode(els.preview, answer.preview || "");
-        els.previewMeta.textContent = lines + " 行" + (isDirty() ? "" : " · 与当前文件相同");
-        els.previewBlock.hidden = false;
-        els.previewToggle.textContent = "收起预览";
-        els.previewBlock.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        var lines = renderCode(els.fileText, answer.preview || "");
+        els.fileText.scrollTop = 0;
+        els.fileMeta.textContent = lines + " 行" +
+          (isDirty() ? "" : " · 与当前文件相同");
+        openFileView("preview");
       })
       .catch(handleError)
       .then(function () { setBusy(false); });
@@ -1770,18 +1768,9 @@
 
   function openBackups() {
     if (busy || !snapshot || !snapshot.backups || !snapshot.backups.length) return;
-    els.backups.hidden = false;
+    openFileView("backup");
     renderBackupChoices();
     selectBackup(snapshot.backups[0].key);
-    els.backupsClose.focus();
-  }
-
-  function closeBackups() {
-    backupToken++;
-    backupKey = null;
-    restoreArmed = false;
-    els.backupRestore.textContent = "恢复这一份";
-    els.backups.hidden = true;
   }
 
   function renderBackupChoices() {
@@ -1814,36 +1803,36 @@
     els.backupRestore.textContent = "恢复这一份";
     els.backupRestore.disabled = true;
     markBackupChoice();
-    els.backupText.textContent = "";
-    els.backupMeta.textContent = "读取中…";
+    els.fileText.textContent = "";
+    els.fileMeta.textContent = "读取中…";
     var token = ++backupToken;
     request({ action: "backup", backupKey: key })
       .then(function (answer) {
         if (token !== backupToken) return;
         if (!answer.backup) throw new Error("扩展没有返回这份备份。");
-        renderCode(els.backupText, answer.backup.text || "");
-        els.backupText.scrollTop = 0;
-        els.backupMeta.textContent = when(answer.backup.at) + " · " +
+        renderCode(els.fileText, answer.backup.text || "");
+        els.fileText.scrollTop = 0;
+        els.fileMeta.textContent = when(answer.backup.at) + " · " +
           answer.backup.lines + " 行 · " + sizeLabel(answer.backup.size);
         els.backupRestore.disabled = false;
       })
       .catch(function (error) {
         if (token !== backupToken) return;
-        els.backupMeta.textContent = error && error.message
+        els.fileMeta.textContent = error && error.message
           ? error.message
           : "无法读取这份备份。";
       });
   }
 
-  // Restoring asks once inside the sheet: the first click arms the button,
+  // Restoring asks once inside the view: the first click arms the button,
   // the second one writes, and the page is never left waiting on a notice
-  // hidden behind the sheet.
+  // hidden behind the file.
   function restoreBackup() {
     if (busy || !backupKey || els.backupRestore.disabled) return;
     if (!restoreArmed) {
       restoreArmed = true;
       els.backupRestore.textContent = "确认恢复";
-      els.backupMeta.textContent = "当前文件会先另存为一份备份，再写入这份版本。";
+      els.fileMeta.textContent = "当前文件会先另存为一份备份，再写入这份版本。";
       return;
     }
     var key = backupKey;
@@ -1851,7 +1840,7 @@
     setBusy(true);
     request({ action: "revert", backupKey: key })
       .then(function (answer) {
-        closeBackups();
+        closeFileView();
         adopt(snapshotOf(answer), true);
         showNotice("已恢复备份。恢复前的版本也存了一份。", "success");
       })
@@ -1898,14 +1887,11 @@
   els.groupAdd.addEventListener("click", function () { openGroupEditor(null); });
   els.groupCancel.addEventListener("click", closeGroupEditor);
   els.groupEditor.addEventListener("submit", saveGroupEditor);
-  els.previewToggle.addEventListener("click", preview);
+  els.previewOpen.addEventListener("click", preview);
   els.backupsOpen.addEventListener("click", openBackups);
-  els.backupsClose.addEventListener("click", closeBackups);
-  els.backupsDismiss.addEventListener("click", closeBackups);
+  els.fileClose.addEventListener("click", closeFileView);
+  els.fileDismiss.addEventListener("click", closeFileView);
   els.backupRestore.addEventListener("click", restoreBackup);
-  els.backups.addEventListener("click", function (event) {
-    if (event.target === els.backups) closeBackups();
-  });
   els.filter.addEventListener("input", function () {
     filter = els.filter.value.trim();
     render();
@@ -1936,7 +1922,7 @@
   });
   window.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") return;
-    if (!els.backups.hidden) { closeBackups(); return; }
+    if (viewMode) { closeFileView(); return; }
     if (!els.editor.hidden) { closeEditor(); return; }
     if (!els.groupEditor.hidden) { closeGroupEditor(); return; }
     if (!els.notice.hidden) hideNotice();

@@ -151,23 +151,30 @@ class PageTests(unittest.TestCase):
         # confirmation bar, never window.confirm.
         self.assertIn("confirmNotice(", PAGE)
 
-    def test_backups_open_in_the_page_and_render_as_a_file(self) -> None:
-        # Every stored version can be looked at before it is restored: the
-        # sheet lists them, reads one through the runtime, and writes it only
-        # from an armed second click.
-        for element in ("backups", "backups-open", "backups-close",
-                        "backups-dismiss", "backup-choices", "backup-text",
-                        "backup-meta", "backup-restore"):
+    def test_a_file_opens_on_the_whole_frame(self) -> None:
+        # The write preview and a stored version are one view, and it covers
+        # the frame: a file longer than the screen scrolls the screen rather
+        # than a box cut out of it (D-1122). Every stored version can be
+        # looked at before it is restored, and a restore is still a write
+        # that waits for an armed second click.
+        for element in ("file-view", "file-eyebrow", "file-title", "file-close",
+                        "file-text", "file-meta", "file-dismiss",
+                        "backup-choices", "backup-restore", "preview-open"):
             self.assertIn('id="' + element + '"', PAGE)
+        self.assertIn('class="file-view"', PAGE)
+        self.assertIn("function openFileView(mode)", PAGE)
+        self.assertIn("function closeFileView()", PAGE)
+        self.assertIn('openFileView("preview")', PAGE)
+        self.assertIn('openFileView("backup")', PAGE)
+        # The chips and the restore action belong to a stored version only.
+        self.assertIn("els.backupChoices.hidden = !backup", PAGE)
+        self.assertIn("els.backupRestore.hidden = !backup", PAGE)
         self.assertIn('action: "backup"', PAGE)
         self.assertIn("backupKey: key", PAGE)
-        self.assertIn("function openBackups()", PAGE)
-        self.assertIn("function selectBackup(key)", PAGE)
-        self.assertIn("function restoreBackup()", PAGE)
         self.assertIn("restoreArmed = true", PAGE)
         self.assertIn('els.backupRestore.textContent = "确认恢复"', PAGE)
-        # Both the preview and a backup render through the same numbered code
-        # block, built with textContent so nothing from the file is markup.
+        # Both render through the same numbered code block, built with
+        # textContent so nothing from the file is markup.
         self.assertIn("function renderCode(target, text)", PAGE)
         self.assertIn("body.textContent = line", PAGE)
         self.assertIn('row.dataset.kind = line === ""', PAGE)
@@ -180,6 +187,35 @@ class PageTests(unittest.TestCase):
             self.assertIn(field, PAGE, "the page ignores backup." + field)
         # The runtime keeps its own cap on what one version may show.
         self.assertIn("MaxBackupPreviewBytes", MANAGER_GO)
+
+    def test_there_is_one_scroll_surface(self) -> None:
+        # D-1122: the page is the page's only scroll surface, the file view is
+        # its own, and no panel keeps a scrollbar of its own. The rail and the
+        # file block never grow a bar; the page and the file view each fill
+        # the frame they own.
+        rail = re.search(r"\n  \.rail \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(rail)
+        self.assertNotIn("max-height", rail.group(1))
+        self.assertNotIn("overflow", rail.group(1))
+        code = re.search(r"\n  \.code \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(code)
+        self.assertIn("min-height: 0;", code.group(1))
+        self.assertIn("overflow-y: auto;", code.group(1))
+        self.assertNotIn("max-height", code.group(1))
+        view = re.search(r"\n  \.file-view \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(view)
+        self.assertIn("position: fixed;", view.group(1))
+        self.assertIn("inset: 0;", view.group(1))
+        # Named rows keep the file in the row that grows even while the
+        # backup chips are hidden for a preview.
+        self.assertIn('grid-template-areas: "head" "choices" "file" "foot"',
+                      PAGE)
+        self.assertIn("grid-area: file;", PAGE)
+        self.assertNotIn("max-height: 300px", PAGE)
+        # The list page fits the default 1000 x 760 settings window: the
+        # rhythm is the page's way of making room, not a scrollbar.
+        self.assertIn("padding: 16px 26px 22px;", PAGE)
+        self.assertIn("padding: 7px 12px;", PAGE)
 
     def test_the_header_and_the_list_describe_the_file(self) -> None:
         # The line under the title carries the tallies, so the footer can keep
