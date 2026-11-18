@@ -331,12 +331,11 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink);
-    /* Latin and digits come from Avenir Next while the Chinese falls back to
-       PingFang; at 13px the Latin runs read lighter than the Chinese next to
-       them, so the names sit a step larger and at Demi Bold, where both
-       scripts carry the same weight. */
-    font-size: 14px;
-    font-weight: 600;
+    /* One step above the list's 12px, at medium weight: the sheet's Latin
+       comes from Avenir Next and the Chinese from PingFang, and a heavier
+       face than this makes the rail shout over the rows it filters. */
+    font-size: 13px;
+    font-weight: 500;
     text-align: left;
     cursor: pointer;
   }
@@ -349,10 +348,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .group-row[data-kind="all"] .group-main { font-weight: 600; }
+  /* Selection is the accent colour, the tint and the bar; no row is heavier
+     than another. */
   .group-row[data-selected="true"] .group-main {
     color: var(--accent);
-    font-weight: 600;
   }
   .group-slot {
     position: relative;
@@ -366,7 +365,7 @@
   .group-count {
     padding-right: 9px;
     color: var(--ink-soft);
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     transition: opacity 90ms ease;

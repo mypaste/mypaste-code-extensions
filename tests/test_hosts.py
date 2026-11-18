@@ -141,18 +141,25 @@ class PageTests(unittest.TestCase):
         self.assertIn('separator.className = "rail-sep"', PAGE)
         self.assertIn('.rail-sep {', PAGE)
         self.assertIn("position: absolute;", PAGE)
-        # The rail is read, not skimmed. The sheet's Latin comes from Avenir
-        # Next while the Chinese falls back to PingFang, so a whole-pixel size
-        # at Demi Bold is what keeps the two scripts at the same weight; the
-        # counts sit a step below them.
+        # The rail is read, not skimmed: one step above the list's 12px and at
+        # medium weight, so neither script's fallback (Avenir Next for Latin,
+        # PingFang for Chinese) shouts over the other, and selection is the
+        # accent colour with its tint and bar rather than a heavier face.
         group = re.search(r"\n  \.group-main \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(group)
-        self.assertIn("font-size: 14px;", group.group(1))
-        self.assertIn("font-weight: 600;", group.group(1))
+        self.assertIn("font-size: 13px;", group.group(1))
+        self.assertIn("font-weight: 500;", group.group(1))
         self.assertNotIn("letter-spacing", group.group(1))
         count = re.search(r"\n  \.group-count \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(count)
-        self.assertIn("font-size: 12px;", count.group(1))
+        self.assertIn("font-size: 11px;", count.group(1))
+        self.assertNotIn('.group-row[data-kind="all"]', PAGE)
+        selected = re.search(
+            r'\.group-row\[data-selected="true"\] \.group-main \{(.*?)\n  \}',
+            PAGE, re.S)
+        self.assertIsNotNone(selected)
+        self.assertIn("color: var(--accent);", selected.group(1))
+        self.assertNotIn("font-weight", selected.group(1))
         # Every edit the rail can make travels with the request that writes;
         # a group change left behind would render in the preview and never in
         # the file.
