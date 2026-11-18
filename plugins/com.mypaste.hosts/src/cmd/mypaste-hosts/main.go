@@ -21,7 +21,7 @@ import (
 )
 
 // Version is the extension version written into archive manifests.
-const Version = "1.1.3"
+const Version = "1.1.4"
 
 const commandRequest = "hosts.request"
 

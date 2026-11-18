@@ -141,17 +141,18 @@ class PageTests(unittest.TestCase):
         self.assertIn('separator.className = "rail-sep"', PAGE)
         self.assertIn('.rail-sep {', PAGE)
         self.assertIn("position: absolute;", PAGE)
-        # The rail is read, not skimmed: whole-pixel sizes (a fractional one
-        # renders soft in WebKit) and a medium weight keep the group names
-        # crisp, above the quieter counts.
+        # The rail is read, not skimmed. The sheet's Latin comes from Avenir
+        # Next while the Chinese falls back to PingFang, so a whole-pixel size
+        # at Demi Bold is what keeps the two scripts at the same weight; the
+        # counts sit a step below them.
         group = re.search(r"\n  \.group-main \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(group)
-        self.assertIn("font-size: 13px;", group.group(1))
-        self.assertIn("font-weight: 500;", group.group(1))
+        self.assertIn("font-size: 14px;", group.group(1))
+        self.assertIn("font-weight: 600;", group.group(1))
         self.assertNotIn("letter-spacing", group.group(1))
         count = re.search(r"\n  \.group-count \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(count)
-        self.assertIn("font-size: 11px;", count.group(1))
+        self.assertIn("font-size: 12px;", count.group(1))
         # Every edit the rail can make travels with the request that writes;
         # a group change left behind would render in the preview and never in
         # the file.
