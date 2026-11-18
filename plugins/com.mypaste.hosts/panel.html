@@ -17,12 +17,14 @@
     --success: #218739;
     --code-surface: #f3f3ef;
     --code-ink: #26261f;
+    --code-comment: #6a737d;
     --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
     --radius-xs: 4px;
     --radius-sm: 6px;
     --radius-md: 10px;
     --radius-lg: 14px;
+    --radius-xl: 20px;
     --radius-pill: 999px;
     color-scheme: light;
   }
@@ -40,6 +42,7 @@
     --success: #5fd07e;
     --code-surface: #232326;
     --code-ink: #f2f2f4;
+    --code-comment: #7f8c98;
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -246,62 +249,77 @@
     align-items: start;
     margin-top: 16px;
   }
+  /* The rail is a card of its own: a heading, the two fixed views, then the
+     file's own groups. A row's actions sit in the same fixed slot as its
+     count, so revealing them never moves the name. */
   .rail {
     position: sticky;
     top: 0;
     display: grid;
-    gap: 6px;
-    max-height: calc(100vh - 40px);
+    align-content: start;
+    gap: 2px;
+    max-height: calc(100vh - 24px);
     overflow-y: auto;
-    padding: 0;
+    overscroll-behavior: contain;
+    padding: 7px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
   }
   .rail-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 0 0 2px 8px;
+    gap: 6px;
+    padding: 0 1px 4px 9px;
   }
   .rail-title {
+    flex: 1;
     color: var(--ink-soft);
     font-size: 9.5px;
     font-weight: 600;
     letter-spacing: 0.16em;
   }
-  .rail-head .icon { width: 22px; height: 22px; }
-  .rail-head .icon:hover { background: var(--surface-raised); }
+  .rail-total {
+    color: var(--ink-soft);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rail-head .icon { width: 24px; height: 24px; }
+  .rail-head .icon:hover { background: color-mix(in oklab, var(--ink) 6%, transparent); }
   .groups { display: grid; gap: 1px; }
+  .rail-sep {
+    height: 1px;
+    margin: 6px 9px;
+    background: var(--line);
+  }
   .group-row {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 2px;
     min-width: 0;
-    padding: 0;
-  }
-  .group-row[data-selected="true"] {
     border-radius: var(--radius-sm);
-    background: var(--surface-raised);
+  }
+  .group-row:hover { background: color-mix(in oklab, var(--ink) 5%, transparent); }
+  .group-row[data-selected="true"] {
+    background: color-mix(in oklab, var(--accent) 12%, transparent);
   }
   .group-row[data-selected="true"]::before {
     content: "";
     position: absolute;
-    left: 0;
-    top: 9px;
-    bottom: 9px;
+    left: 3px;
+    top: 8px;
+    bottom: 8px;
     width: 2px;
     border-radius: var(--radius-pill);
     background: var(--accent);
   }
   .group-main {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
+    align-items: center;
     flex: 1;
     min-width: 0;
     height: 30px;
-    padding: 0 8px;
+    padding: 0 2px 0 12px;
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -310,41 +328,64 @@
     text-align: left;
     cursor: pointer;
   }
-  .group-main:hover { background: var(--surface-raised); }
   .group-main:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: -1px;
+    outline-offset: -2px;
   }
   .group-name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .group-count {
+  .group-row[data-kind="all"] .group-main { font-weight: 600; }
+  .group-row[data-selected="true"] .group-main {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .group-slot {
+    position: relative;
     flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    width: 48px;
+    height: 30px;
+  }
+  .group-count {
+    padding-right: 9px;
     color: var(--ink-soft);
     font-size: 10.5px;
     font-variant-numeric: tabular-nums;
+    transition: opacity 90ms ease;
   }
   .group-row[data-selected="true"] .group-count { color: var(--accent); }
   .group-actions {
+    position: absolute;
+    right: 3px;
     display: flex;
-    flex: none;
     opacity: 0;
+    pointer-events: none;
     transition: opacity 90ms ease;
   }
   .group-row:hover .group-actions,
-  .group-row:focus-within .group-actions,
-  .group-row[data-selected="true"] .group-actions { opacity: 1; }
-  .group-row .icon { width: 23px; height: 23px; }
-  .group-row .icon:hover { background: var(--surface-solid); }
+  .group-row:focus-within .group-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .group-row:hover .group-count,
+  .group-row:focus-within .group-count { opacity: 0; }
+  .group-row .icon { width: 22px; height: 22px; }
+  .group-row .icon:hover {
+    background: color-mix(in oklab, var(--ink) 8%, transparent);
+  }
   .group-editor {
     display: grid;
     gap: 7px;
+    margin-top: 4px;
     padding: 9px;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
-    background: var(--surface-raised);
+    background: var(--surface-solid);
   }
   .group-editor[hidden] { display: none; }
   .group-editor input {
@@ -375,8 +416,8 @@
   }
   .group-editor-actions .btn { height: 26px; padding: 0 9px; font-size: 11px; }
   .rail-hint {
-    margin: 4px 0 0;
-    padding: 9px 6px 2px;
+    margin: 6px 0 0;
+    padding: 9px 9px 2px;
     border-top: 1px solid var(--line);
     color: var(--ink-soft);
     font-size: 10.5px;
@@ -641,20 +682,137 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  .preview {
-    margin: 0;
-    max-height: 280px;
-    overflow: auto;
-    padding: 11px 13px;
+  /* A file shown as a file: numbered lines on the code paper, comments quiet.
+     The same block renders the write preview and a stored backup. */
+  .preview-block {
+    display: grid;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--code-surface);
-    color: var(--code-ink);
-    font: 11.5px/1.55 var(--font-mono);
-    white-space: pre;
-    tab-size: 4;
+    overflow: hidden;
   }
-  .preview[hidden] { display: none; }
+  .preview-block[hidden] { display: none; }
+  .preview-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-soft);
+    font-size: 11px;
+  }
+  .preview-title { font-weight: 600; }
+  .preview-meta {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .code {
+    max-height: 300px;
+    overflow: auto;
+    padding: 8px 0;
+    color: var(--code-ink);
+    font: 11.5px/1.65 var(--font-mono);
+    overscroll-behavior: contain;
+  }
+  .code-line {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 10px;
+    padding: 0 12px;
+  }
+  .code-line:hover { background: color-mix(in oklab, var(--ink) 4%, transparent); }
+  .code-number {
+    color: var(--ink-soft);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+    opacity: 0.75;
+  }
+  .code-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .code-line[data-kind="comment"] .code-text { color: var(--code-comment); }
+  .code-line[data-kind="blank"] .code-number { opacity: 0.4; }
+
+  /* Backups open over the page they belong to, one version at a time. */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    padding: 18px;
+    background: color-mix(in oklab, var(--ink) 30%, transparent);
+  }
+  .backdrop[hidden] { display: none; }
+  .sheet {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    width: min(680px, 100%);
+    max-height: 100%;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xl);
+    background: var(--surface-solid);
+    overflow: hidden;
+  }
+  .sheet-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px 10px;
+  }
+  .sheet-title {
+    margin: 0;
+    font: 600 15px/1.25 var(--font-body);
+  }
+  .sheet-head .eyebrow { margin-bottom: 3px; }
+  .backup-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 16px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .backup-choice {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
+    color: var(--ink-soft);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .backup-choice:hover { color: var(--ink); border-color: var(--ink-soft); }
+  .backup-choice[data-selected="true"] {
+    border-color: var(--accent);
+    background: color-mix(in oklab, var(--accent) 10%, var(--surface-raised));
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .backup-choice:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .sheet .code { max-height: none; min-height: 140px; }
+  .sheet-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--line);
+  }
+  .sheet-meta {
+    color: var(--ink-soft);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sheet-actions { display: flex; gap: 8px; }
 
   .loading {
     color: var(--ink-soft);
@@ -671,7 +829,14 @@
       overflow: visible;
     }
     .groups { display: flex; flex-wrap: wrap; gap: 4px; }
-    .group-row { flex: 0 0 auto; }
+    .group-row {
+      flex: 0 0 auto;
+      background: color-mix(in oklab, var(--ink) 5%, transparent);
+    }
+    .group-main { padding: 0 3px 0 10px; }
+    .group-slot { width: auto; }
+    /* No hover on a narrow screen: a chip carries its count and nothing else. */
+    .group-actions { display: none; }
     .rail-hint { display: none; }
     /* No hover on a narrow screen, so the row keeps its actions on show. */
     .row-actions { opacity: 1; }
@@ -685,6 +850,9 @@
     .toolbar { flex-wrap: wrap; }
     .search { flex-basis: 100%; }
     .foot-actions { margin-left: 0; }
+    .backdrop { padding: 10px; }
+    .sheet-foot { flex-wrap: wrap; }
+    .code-line { grid-template-columns: 32px minmax(0, 1fr); gap: 8px; }
   }
 </style>
 </head>
@@ -712,6 +880,7 @@
     <aside class="rail" aria-label="分组">
       <div class="rail-head">
         <span class="rail-title">分组</span>
+        <span id="group-total" class="rail-total"></span>
         <button id="group-add" class="icon" type="button" aria-label="新建分组" title="新建分组">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
             <path d="M8 3.5v9M3.5 8h9"></path>
@@ -784,11 +953,42 @@
           <p id="foot-line" class="foot-line"></p>
           <div class="foot-actions">
             <button id="preview-toggle" class="link" type="button">预览写入内容</button>
-            <button id="restore" class="link" type="button" hidden>恢复上一份备份</button>
+            <button id="backups-open" class="link" type="button" hidden>备份</button>
           </div>
         </div>
-        <pre id="preview" class="preview" hidden></pre>
+        <section id="preview-block" class="preview-block" hidden aria-label="写入预览">
+          <header class="preview-head">
+            <span class="preview-title">写入预览</span>
+            <span id="preview-meta" class="preview-meta"></span>
+          </header>
+          <div id="preview" class="code"></div>
+        </section>
       </section>
+    </section>
+  </div>
+
+  <div id="backups" class="backdrop" hidden>
+    <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="backups-title">
+      <header class="sheet-head">
+        <div>
+          <p class="eyebrow">备份</p>
+          <h2 id="backups-title" class="sheet-title">已保存的版本</h2>
+        </div>
+        <button id="backups-close" class="icon" type="button" aria-label="关闭备份" title="关闭">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7"></path>
+          </svg>
+        </button>
+      </header>
+      <div id="backup-choices" class="backup-choices" role="tablist" aria-label="备份版本"></div>
+      <div id="backup-text" class="code"></div>
+      <footer class="sheet-foot">
+        <span id="backup-meta" class="sheet-meta"></span>
+        <span class="sheet-actions">
+          <button id="backups-dismiss" class="btn" type="button">关闭</button>
+          <button id="backup-restore" class="btn primary" type="button">恢复这一份</button>
+        </span>
+      </footer>
     </section>
   </div>
 </main>
@@ -813,6 +1013,7 @@
     add: document.getElementById("add"),
     count: document.getElementById("count"),
     groups: document.getElementById("groups"),
+    groupTotal: document.getElementById("group-total"),
     groupAdd: document.getElementById("group-add"),
     groupEditor: document.getElementById("group-editor"),
     groupName: document.getElementById("group-name"),
@@ -833,8 +1034,17 @@
     empty: document.getElementById("empty"),
     footLine: document.getElementById("foot-line"),
     previewToggle: document.getElementById("preview-toggle"),
+    previewBlock: document.getElementById("preview-block"),
     preview: document.getElementById("preview"),
-    restore: document.getElementById("restore")
+    previewMeta: document.getElementById("preview-meta"),
+    backupsOpen: document.getElementById("backups-open"),
+    backups: document.getElementById("backups"),
+    backupsClose: document.getElementById("backups-close"),
+    backupsDismiss: document.getElementById("backups-dismiss"),
+    backupChoices: document.getElementById("backup-choices"),
+    backupText: document.getElementById("backup-text"),
+    backupMeta: document.getElementById("backup-meta"),
+    backupRestore: document.getElementById("backup-restore")
   };
 
   var pending = new Map();
@@ -853,6 +1063,11 @@
   // with every preview and apply, and the runtime replays them on the file.
   var groupEdits = [];
   var groupEditing = null;
+  // The backups sheet: the version on screen, and a token so a slow read never
+  // replaces a newer selection.
+  var backupKey = null;
+  var backupToken = 0;
+  var restoreArmed = false;
 
   // --- host channel ------------------------------------------------------
 
@@ -1015,6 +1230,23 @@
     return date.toLocaleString("zh-CN", { hour12: false });
   }
 
+  // A backup chip has room for the day and the minute, nothing more.
+  function whenShort(iso) {
+    if (!iso) return "";
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) return "";
+    return date.toLocaleString("zh-CN", {
+      month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hour12: false
+    });
+  }
+
+  function sizeLabel(bytes) {
+    if (!bytes) return "0 B";
+    if (bytes < 1024) return bytes + " B";
+    return (bytes / 1024).toFixed(bytes < 10240 ? 1 : 0) + " KB";
+  }
+
   // --- rendering ---------------------------------------------------------
 
   function matches(entry) {
@@ -1098,19 +1330,31 @@
     }
     var untagged = entries.filter(function (entry) { return !entry.group; }).length;
     els.groups.textContent = "";
-    els.groups.appendChild(groupRow(null, "全部", entries.length));
+    els.groups.appendChild(groupRow(null, "全部", entries.length, "all"));
+    // The fixed bucket keeps its own word: a file heading may well be named
+    // "未分组" itself, and two rows with one name would read as one.
     if (untagged) {
-      els.groups.appendChild(groupRow("", "未分组", untagged));
+      els.groups.appendChild(groupRow("", "无分组", untagged));
+    }
+    // The file's own headings sit below the two fixed views.
+    if (groups.length) {
+      var separator = document.createElement("div");
+      separator.className = "rail-sep";
+      els.groups.appendChild(separator);
     }
     groups.forEach(function (group) {
       els.groups.appendChild(groupRow(group.name, group.name, group.count));
     });
+    els.groupTotal.textContent = groups.length ? groups.length + " 组" : "";
   }
 
-  function groupRow(value, label, count) {
+  // One row: the name, then a fixed slot holding either the count or, while
+  // the row is hovered or focused, its rename and delete actions.
+  function groupRow(value, label, count, kind) {
     var row = document.createElement("div");
     row.className = "group-row";
     row.dataset.selected = selected === value ? "true" : "false";
+    if (kind) row.dataset.kind = kind;
 
     var main = document.createElement("button");
     main.type = "button";
@@ -1120,16 +1364,18 @@
     var name = document.createElement("span");
     name.className = "group-name";
     name.textContent = label;
+    main.appendChild(name);
+    main.addEventListener("click", function () { selectGroup(value); });
+
+    var slot = document.createElement("span");
+    slot.className = "group-slot";
     var tally = document.createElement("span");
     tally.className = "group-count";
     tally.textContent = String(count);
-    main.appendChild(name);
-    main.appendChild(tally);
-    main.addEventListener("click", function () { selectGroup(value); });
-    row.appendChild(main);
+    slot.appendChild(tally);
 
     if (value) {
-      var actions = document.createElement("div");
+      var actions = document.createElement("span");
       actions.className = "group-actions";
       actions.appendChild(groupAction("edit", "重命名分组「" + value + "」", function () {
         openGroupEditor(value);
@@ -1137,8 +1383,10 @@
       actions.appendChild(groupAction("delete", "删除分组「" + value + "」", function () {
         deleteGroup(value);
       }));
-      row.appendChild(actions);
+      slot.appendChild(actions);
     }
+    row.appendChild(main);
+    row.appendChild(slot);
     return row;
   }
 
@@ -1316,20 +1564,20 @@
     els.footLine.textContent = "";
     var parts = [snapshot ? snapshot.path : "/etc/hosts"];
     parts.push(snapshot && snapshot.needsAuthorization ? "写入时需管理员授权" : "可直接写入");
-    if (snapshot && snapshot.backups && snapshot.backups.length) {
-      parts.push("最近备份 " + when(snapshot.backups[0].at));
+    var backups = (snapshot && snapshot.backups) || [];
+    if (snapshot && snapshot.backupError) {
+      parts.push("备份暂不可用");
+    } else if (backups.length) {
+      parts.push("最近备份 " + when(backups[0].at));
     }
     parts.forEach(function (part) {
       var item = document.createElement("span");
       item.textContent = part;
       els.footLine.appendChild(item);
     });
-    var hasBackup = Boolean(snapshot && snapshot.backups && snapshot.backups.length);
-    els.restore.hidden = !hasBackup;
-    els.restore.disabled = busy || !hasBackup;
-    if (snapshot && snapshot.backupError) {
-      els.restore.hidden = true;
-    }
+    els.backupsOpen.hidden = !backups.length;
+    els.backupsOpen.textContent = backups.length ? "备份 " + backups.length : "备份";
+    els.backupsOpen.disabled = busy || !backups.length;
   }
 
   // --- editor ------------------------------------------------------------
@@ -1412,6 +1660,9 @@
   }
 
   function adopt(next, quiet) {
+    // A fresh file means the sheet's list is stale; closing it is the honest
+    // move, and the footer offers the new count straight away.
+    if (!els.backups.hidden) closeBackups();
     snapshot = next;
     entries = (next.entries || []).map(cloneEntry);
     groupEdits = [];
@@ -1470,41 +1721,145 @@
     });
   }
 
-  function restore() {
-    if (busy || !snapshot || !snapshot.backups || !snapshot.backups.length) return;
-    var newest = snapshot.backups[0];
-    confirmNotice("恢复 " + when(newest.at) + " 的备份？当前文件会先另存一份。", "恢复", function () {
-      setBusy(true);
-      request({ action: "revert", backupKey: newest.key })
-        .then(function (answer) {
-          adopt(snapshotOf(answer), true);
-          showNotice("已恢复备份。恢复前的版本也存了一份。", "success");
-        })
-        .catch(handleError)
-        .then(function () {
-          setBusy(false);
-          render();
-        });
+  // --- preview and backups -----------------------------------------------
+
+  // The file as a file: one numbered row per line, comments quiet. Nothing
+  // read from disk is ever parsed as markup.
+  function renderCode(target, text) {
+    target.textContent = "";
+    var lines = text.split("\n");
+    if (lines.length && lines[lines.length - 1] === "") lines.pop();
+    lines.forEach(function (line, index) {
+      var row = document.createElement("div");
+      row.className = "code-line";
+      row.dataset.kind = line === ""
+        ? "blank"
+        : (line.charAt(0) === "#" ? "comment" : "entry");
+      var number = document.createElement("span");
+      number.className = "code-number";
+      number.textContent = String(index + 1);
+      var body = document.createElement("span");
+      body.className = "code-text";
+      body.textContent = line;
+      row.appendChild(number);
+      row.appendChild(body);
+      target.appendChild(row);
     });
+    return lines.length;
   }
 
   function preview() {
     if (busy) return;
-    if (!els.preview.hidden) {
-      els.preview.hidden = true;
+    if (!els.previewBlock.hidden) {
+      els.previewBlock.hidden = true;
       els.previewToggle.textContent = "预览写入内容";
       return;
     }
     setBusy(true);
     request({ action: "preview", entries: workingCopy(), groups: groupEdits })
       .then(function (answer) {
-        els.preview.textContent = answer.preview || "";
-        els.preview.hidden = false;
+        var lines = renderCode(els.preview, answer.preview || "");
+        els.previewMeta.textContent = lines + " 行" + (isDirty() ? "" : " · 与当前文件相同");
+        els.previewBlock.hidden = false;
         els.previewToggle.textContent = "收起预览";
-        els.preview.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        els.previewBlock.scrollIntoView({ block: "nearest", behavior: "smooth" });
       })
       .catch(handleError)
       .then(function () { setBusy(false); });
+  }
+
+  function openBackups() {
+    if (busy || !snapshot || !snapshot.backups || !snapshot.backups.length) return;
+    els.backups.hidden = false;
+    renderBackupChoices();
+    selectBackup(snapshot.backups[0].key);
+    els.backupsClose.focus();
+  }
+
+  function closeBackups() {
+    backupToken++;
+    backupKey = null;
+    restoreArmed = false;
+    els.backupRestore.textContent = "恢复这一份";
+    els.backups.hidden = true;
+  }
+
+  function renderBackupChoices() {
+    els.backupChoices.textContent = "";
+    ((snapshot && snapshot.backups) || []).forEach(function (backup) {
+      var choice = document.createElement("button");
+      choice.type = "button";
+      choice.className = "backup-choice";
+      choice.setAttribute("role", "tab");
+      choice.dataset.key = backup.key;
+      choice.title = when(backup.at) + " · " + sizeLabel(backup.size);
+      choice.textContent = whenShort(backup.at);
+      choice.disabled = busy;
+      choice.addEventListener("click", function () { selectBackup(backup.key); });
+      els.backupChoices.appendChild(choice);
+    });
+  }
+
+  function markBackupChoice() {
+    Array.prototype.forEach.call(els.backupChoices.children, function (choice) {
+      var on = choice.dataset.key === backupKey ? "true" : "false";
+      choice.dataset.selected = on;
+      choice.setAttribute("aria-selected", on);
+    });
+  }
+
+  function selectBackup(key) {
+    backupKey = key;
+    restoreArmed = false;
+    els.backupRestore.textContent = "恢复这一份";
+    els.backupRestore.disabled = true;
+    markBackupChoice();
+    els.backupText.textContent = "";
+    els.backupMeta.textContent = "读取中…";
+    var token = ++backupToken;
+    request({ action: "backup", backupKey: key })
+      .then(function (answer) {
+        if (token !== backupToken) return;
+        if (!answer.backup) throw new Error("扩展没有返回这份备份。");
+        renderCode(els.backupText, answer.backup.text || "");
+        els.backupText.scrollTop = 0;
+        els.backupMeta.textContent = when(answer.backup.at) + " · " +
+          answer.backup.lines + " 行 · " + sizeLabel(answer.backup.size);
+        els.backupRestore.disabled = false;
+      })
+      .catch(function (error) {
+        if (token !== backupToken) return;
+        els.backupMeta.textContent = error && error.message
+          ? error.message
+          : "无法读取这份备份。";
+      });
+  }
+
+  // Restoring asks once inside the sheet: the first click arms the button,
+  // the second one writes, and the page is never left waiting on a notice
+  // hidden behind the sheet.
+  function restoreBackup() {
+    if (busy || !backupKey || els.backupRestore.disabled) return;
+    if (!restoreArmed) {
+      restoreArmed = true;
+      els.backupRestore.textContent = "确认恢复";
+      els.backupMeta.textContent = "当前文件会先另存为一份备份，再写入这份版本。";
+      return;
+    }
+    var key = backupKey;
+    els.backupRestore.disabled = true;
+    setBusy(true);
+    request({ action: "revert", backupKey: key })
+      .then(function (answer) {
+        closeBackups();
+        adopt(snapshotOf(answer), true);
+        showNotice("已恢复备份。恢复前的版本也存了一份。", "success");
+      })
+      .catch(handleError)
+      .then(function () {
+        setBusy(false);
+        render();
+      });
   }
 
   function handleError(error) {
@@ -1544,7 +1899,13 @@
   els.groupCancel.addEventListener("click", closeGroupEditor);
   els.groupEditor.addEventListener("submit", saveGroupEditor);
   els.previewToggle.addEventListener("click", preview);
-  els.restore.addEventListener("click", restore);
+  els.backupsOpen.addEventListener("click", openBackups);
+  els.backupsClose.addEventListener("click", closeBackups);
+  els.backupsDismiss.addEventListener("click", closeBackups);
+  els.backupRestore.addEventListener("click", restoreBackup);
+  els.backups.addEventListener("click", function (event) {
+    if (event.target === els.backups) closeBackups();
+  });
   els.filter.addEventListener("input", function () {
     filter = els.filter.value.trim();
     render();
@@ -1575,6 +1936,7 @@
   });
   window.addEventListener("keydown", function (event) {
     if (event.key !== "Escape") return;
+    if (!els.backups.hidden) { closeBackups(); return; }
     if (!els.editor.hidden) { closeEditor(); return; }
     if (!els.groupEditor.hidden) { closeGroupEditor(); return; }
     if (!els.notice.hidden) hideNotice();

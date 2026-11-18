@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.hosts/src/internal/hostsfile"
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.hosts/src/internal/provider"
@@ -229,6 +230,75 @@ func (m *Manager) Revert(ctx context.Context, key string) (Snapshot, error) {
 	snapshot.Changed = true
 	snapshot.Written = string(mode)
 	return snapshot, nil
+}
+
+// MaxBackupPreviewBytes caps what one stored version may show in the page. A
+// hosts file is a few kilobytes; anything far larger is not the file this
+// extension wrote, and a settings tab is no place to load it.
+const MaxBackupPreviewBytes = 256 << 10
+
+// BackupView is one stored version as the page shows it: when it was taken,
+// how big it is, and its exact text.
+type BackupView struct {
+	Key   string `json:"key"`
+	At    string `json:"at"`
+	Size  int64  `json:"size"`
+	Text  string `json:"text"`
+	Lines int    `json:"lines"`
+}
+
+// BackupText reads one stored version for the page to show. The key must be
+// one the store lists, so the page can only ever look at versions this
+// extension wrote itself.
+func (m *Manager) BackupText(ctx context.Context, key string) (BackupView, error) {
+	backups, err := m.Backups.List(ctx)
+	if err != nil {
+		return BackupView{}, failf(CodeBackup, "无法读取备份：%v", err)
+	}
+	var found *Backup
+	for index := range backups {
+		if backups[index].Key == key {
+			found = &backups[index]
+			break
+		}
+	}
+	if found == nil {
+		return BackupView{}, failf(CodeBackup, "这份备份已不存在；重新加载后再看。")
+	}
+	if found.Size > MaxBackupPreviewBytes {
+		return BackupView{}, failf(CodeBackup,
+			"这份备份有 %d KB，太大，无法在页面里预览。", found.Size/1024)
+	}
+	data, ok, err := m.Backups.Get(ctx, found.Key)
+	if err != nil {
+		return BackupView{}, failf(CodeBackup, "无法读取备份：%v", err)
+	}
+	if !ok {
+		return BackupView{}, failf(CodeBackup, "这份备份已不存在；重新加载后再看。")
+	}
+	if !utf8.Valid(data) {
+		return BackupView{}, failf(CodeBackup, "这份备份不是文本，无法预览。")
+	}
+	return BackupView{
+		Key:   found.Key,
+		At:    found.At,
+		Size:  found.Size,
+		Text:  string(data),
+		Lines: textLines(data),
+	}, nil
+}
+
+// textLines counts the lines a person sees: a trailing newline ends the last
+// line rather than starting an empty one.
+func textLines(data []byte) int {
+	if len(data) == 0 {
+		return 0
+	}
+	lines := bytes.Count(data, []byte("\n"))
+	if data[len(data)-1] != '\n' {
+		lines++
+	}
+	return lines
 }
 
 func (m *Manager) writeFailure(ctx context.Context, previous []byte, writeErr error) error {

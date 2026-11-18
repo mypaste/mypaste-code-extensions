@@ -21,7 +21,7 @@ import (
 )
 
 // Version is the extension version written into archive manifests.
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 const commandRequest = "hosts.request"
 
@@ -74,10 +74,11 @@ type request struct {
 // the page needs to tell "the file changed underneath you" from "that hostname
 // is invalid".
 type answer struct {
-	OK       bool              `json:"ok"`
-	Snapshot *manager.Snapshot `json:"snapshot,omitempty"`
-	Preview  string            `json:"preview,omitempty"`
-	Error    *failure          `json:"error,omitempty"`
+	OK       bool                `json:"ok"`
+	Snapshot *manager.Snapshot   `json:"snapshot,omitempty"`
+	Preview  string              `json:"preview,omitempty"`
+	Backup   *manager.BackupView `json:"backup,omitempty"`
+	Error    *failure            `json:"error,omitempty"`
 }
 
 func main() {
@@ -144,6 +145,14 @@ func run(ctx context.Context, client *hook.Client, call invocation) (string, err
 			return encode(failureOf(err))
 		}
 		reply.Snapshot = &snapshot
+	case "backup":
+		// Reading one stored version back is a look, not a write: the page
+		// shows it and the person decides whether to restore it.
+		view, err := hosts.BackupText(ctx, asked.BackupKey)
+		if err != nil {
+			return encode(failureOf(err))
+		}
+		reply.Backup = &view
 	default:
 		return encode(answer{OK: false, Error: &failure{
 			Code: manager.CodeInvalid, Message: "未知的操作：" + asked.Action}})

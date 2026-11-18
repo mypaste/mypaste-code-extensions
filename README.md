@@ -676,7 +676,12 @@ the write show the same file. Before writing, the
 current file goes into the package's private `storage.plugin` storage (the
 newest five are kept); a write whose base digest no longer matches is refused
 instead of overwriting a file that changed underneath the page, and "restore"
-writes a stored version back while backing up the version it replaces. Writing
+writes a stored version back while backing up the version it replaces. Each
+stored version can be opened and read in the page first: the sheet lists them,
+loads one at a time through the runtime (which refuses a key it did not list),
+and restores only from a second, armed click. The write preview and a stored
+version render through the same numbered block, so the file reads line by line
+with its comments quiet. Writing
 tries the person's own permissions first; when the file is root-owned, one
 `osascript` administrator prompt copies a staged file into place, and the file
 is read back before the write is reported. It declares `storage.plugin` for

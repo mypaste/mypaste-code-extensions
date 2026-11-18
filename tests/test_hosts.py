@@ -129,10 +129,18 @@ class PageTests(unittest.TestCase):
         # The rail is part of the page's contract with itself: these ids are
         # what the group rows and the inline editor are wired to.
         for element in ("groups", "group-add", "group-editor", "group-name",
-                        "group-error", "group-cancel", "group-save"):
+                        "group-error", "group-cancel", "group-save",
+                        "group-total"):
             self.assertIn('id="' + element + '"', PAGE)
         self.assertIn('class="rail"', PAGE)
         self.assertIn('class="shell"', PAGE)
+        # A row's count and its actions share one fixed slot, so revealing an
+        # action never moves the group name; the two fixed views sit above a
+        # hairline before the file's own headings.
+        self.assertIn('slot.className = "group-slot"', PAGE)
+        self.assertIn('separator.className = "rail-sep"', PAGE)
+        self.assertIn('.rail-sep {', PAGE)
+        self.assertIn("position: absolute;", PAGE)
         # Every edit the rail can make travels with the request that writes;
         # a group change left behind would render in the preview and never in
         # the file.
@@ -142,6 +150,36 @@ class PageTests(unittest.TestCase):
         # Deleting a group is destructive and goes through the page's own
         # confirmation bar, never window.confirm.
         self.assertIn("confirmNotice(", PAGE)
+
+    def test_backups_open_in_the_page_and_render_as_a_file(self) -> None:
+        # Every stored version can be looked at before it is restored: the
+        # sheet lists them, reads one through the runtime, and writes it only
+        # from an armed second click.
+        for element in ("backups", "backups-open", "backups-close",
+                        "backups-dismiss", "backup-choices", "backup-text",
+                        "backup-meta", "backup-restore"):
+            self.assertIn('id="' + element + '"', PAGE)
+        self.assertIn('action: "backup"', PAGE)
+        self.assertIn("backupKey: key", PAGE)
+        self.assertIn("function openBackups()", PAGE)
+        self.assertIn("function selectBackup(key)", PAGE)
+        self.assertIn("function restoreBackup()", PAGE)
+        self.assertIn("restoreArmed = true", PAGE)
+        self.assertIn('els.backupRestore.textContent = "确认恢复"', PAGE)
+        # Both the preview and a backup render through the same numbered code
+        # block, built with textContent so nothing from the file is markup.
+        self.assertIn("function renderCode(target, text)", PAGE)
+        self.assertIn("body.textContent = line", PAGE)
+        self.assertIn('row.dataset.kind = line === ""', PAGE)
+        self.assertIn("function sizeLabel(bytes)", PAGE)
+        self.assertIn("function whenShort(iso)", PAGE)
+        tags = json_tags(MANAGER_GO, "BackupView")
+        self.assertEqual(sorted(tags.values()),
+                         ["at", "key", "lines", "size", "text"])
+        for field in tags.values():
+            self.assertIn(field, PAGE, "the page ignores backup." + field)
+        # The runtime keeps its own cap on what one version may show.
+        self.assertIn("MaxBackupPreviewBytes", MANAGER_GO)
 
     def test_the_header_and_the_list_describe_the_file(self) -> None:
         # The line under the title carries the tallies, so the footer can keep

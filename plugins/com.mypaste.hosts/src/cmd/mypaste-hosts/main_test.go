@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -33,7 +34,16 @@ type replyAnswer struct {
 	OK       bool             `json:"ok"`
 	Snapshot *snapshotSummary `json:"snapshot"`
 	Preview  string           `json:"preview"`
+	Backup   *backupSummary   `json:"backup"`
 	Error    *failure         `json:"error"`
+}
+
+type backupSummary struct {
+	Key   string `json:"key"`
+	At    string `json:"at"`
+	Size  int64  `json:"size"`
+	Text  string `json:"text"`
+	Lines int    `json:"lines"`
 }
 
 type snapshotSummary struct {
@@ -196,6 +206,40 @@ func TestLoadSurvivesAStorageFailure(t *testing.T) {
 	}
 	if answer.Snapshot.Digest == "" {
 		t.Error("a broken backup store hid the file")
+	}
+}
+
+func TestBackupReadsOneStoredVersion(t *testing.T) {
+	const key = "backups/20261117T101500Z.hosts"
+	const text = "10.1.0.1 stage.local\n# 10.1.0.2 gone.local\n"
+	store := func(method string) (any, error) {
+		switch method {
+		case "list":
+			return map[string]any{"entries": []map[string]any{
+				{"key": key, "size": len(text)},
+			}, "used": 0, "quota": 1 << 26}, nil
+		case "read":
+			return map[string]any{
+				"data": base64.StdEncoding.EncodeToString([]byte(text)),
+			}, nil
+		}
+		return nil, errors.New("unexpected storage method " + method)
+	}
+	answer := invoke(t, `{"action":"backup","backupKey":"`+key+`"}`, store)
+	if !answer.OK || answer.Backup == nil {
+		t.Fatalf("answer = %+v", answer)
+	}
+	if answer.Backup.Text != text || answer.Backup.Lines != 2 ||
+		answer.Backup.Size != int64(len(text)) {
+		t.Errorf("backup = %+v", answer.Backup)
+	}
+}
+
+func TestBackupRefusesAKeyTheExtensionDidNotWrite(t *testing.T) {
+	answer := invoke(t, `{"action":"backup","backupKey":"secrets.json"}`,
+		withBackups())
+	if answer.OK || answer.Error == nil || answer.Error.Code != "backup" {
+		t.Errorf("answer = %+v", answer)
 	}
 }
 

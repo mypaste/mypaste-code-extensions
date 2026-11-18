@@ -1,6 +1,7 @@
 package manager
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -346,6 +347,65 @@ func TestRevertRefusesAnUnknownKey(t *testing.T) {
 	_, err := m.Revert(context.Background(), "backups/20261116T100000Z.hosts")
 	if code := codeOf(t, err); code != CodeBackup {
 		t.Errorf("code = %q, want %q", code, CodeBackup)
+	}
+}
+
+func TestBackupTextShowsOneStoredVersion(t *testing.T) {
+	m, _, backups := newManager(t)
+	const stored = "10.1.0.1 stage.local\n# 10.1.0.2 gone.local\n"
+	backups.files["backups/20261116T090000Z.hosts"] = []byte(stored)
+	view, err := m.BackupText(context.Background(), "backups/20261116T090000Z.hosts")
+	if err != nil {
+		t.Fatalf("BackupText: %v", err)
+	}
+	if view.Text != stored {
+		t.Errorf("text = %q", view.Text)
+	}
+	if view.Lines != 2 {
+		t.Errorf("lines = %d, want 2", view.Lines)
+	}
+	if view.Size != int64(len(stored)) {
+		t.Errorf("size = %d, want %d", view.Size, len(stored))
+	}
+	if !strings.HasPrefix(view.At, "2026-11-16T09:00:00") {
+		t.Errorf("at = %q", view.At)
+	}
+}
+
+func TestBackupTextCountsALastLineWithoutNewline(t *testing.T) {
+	m, _, backups := newManager(t)
+	backups.files["backups/20261116T090000Z.hosts"] = []byte("a\nb")
+	view, err := m.BackupText(context.Background(), "backups/20261116T090000Z.hosts")
+	if err != nil {
+		t.Fatalf("BackupText: %v", err)
+	}
+	if view.Lines != 2 {
+		t.Errorf("lines = %d, want 2", view.Lines)
+	}
+}
+
+func TestBackupTextRefusesAKeyTheStoreDoesNotList(t *testing.T) {
+	// The page names a key and the store answers: only a version the store
+	// lists is readable, so an absent key is refused before anything is read.
+	m, _, backups := newManager(t)
+	backups.files["backups/20261116T090000Z.hosts"] = []byte("old\n")
+	_, err := m.BackupText(context.Background(), "backups/20261116T100000Z.hosts")
+	if code := codeOf(t, err); code != CodeBackup {
+		t.Errorf("code = %q, want %q", code, CodeBackup)
+	}
+}
+
+func TestBackupTextRefusesABinaryOrOversizedVersion(t *testing.T) {
+	m, _, backups := newManager(t)
+	ctx := context.Background()
+	backups.files["backups/20261116T090000Z.hosts"] = []byte{0xff, 0xfe, 0x00}
+	if _, err := m.BackupText(ctx, "backups/20261116T090000Z.hosts"); codeOf(t, err) != CodeBackup {
+		t.Errorf("binary version: code = %q", codeOf(t, err))
+	}
+	backups.files["backups/20261116T100000Z.hosts"] =
+		bytes.Repeat([]byte("x"), MaxBackupPreviewBytes+1)
+	if _, err := m.BackupText(ctx, "backups/20261116T100000Z.hosts"); codeOf(t, err) != CodeBackup {
+		t.Errorf("oversized version: code = %q", codeOf(t, err))
 	}
 }
 
