@@ -65,6 +65,9 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(len(menus), 1)
         self.assertEqual(menus[0]["entry"], "panel.html")
         self.assertEqual(menus[0]["order"], 53)
+        # The system-wide chord the host registers for this menu (D-1147 in the
+        # app repository): it opens the settings window on the Hosts page.
+        self.assertEqual(menus[0]["shortcut"], "Ctrl+Alt+H")
         self.assertTrue((PACKAGE / menus[0]["entry"]).is_file())
         commands = MANIFEST["commands"]
         self.assertEqual(len(commands), 1)
