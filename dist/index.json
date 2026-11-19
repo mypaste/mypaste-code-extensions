@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-11-18",
+  "generated": "2026-11-19",
   "packages": [
     {
       "id": "mypaste.format-go",
@@ -102,6 +102,17 @@
       "repository": "https://github.com/mypaste/mypaste.format-rust"
     },
     {
+      "id": "com.mypaste.sync",
+      "name": "S3 同步",
+      "version": "1.0.4",
+      "kind": "ui",
+      "description": "把历史与资产加密后上传到自己的 S3 存储，也可以从远端恢复。归档、加密、S3 签名、凭据与自动上传计划都在扩展自己的进程里完成；数据只经宿主的只读视图读取，连接与恢复仍由宿主确认。凭据只存放在扩展的私有存储中，不进入页面、日志或宿主设置。",
+      "fileName": "com.mypaste.sync-1.0.4.mypaste-plugin",
+      "sha256": "22a29cf67571ef370bb3dded394b08952b7159b67c36b7f5c052e48116247ed4",
+      "runtimeProtocol": 2,
+      "repository": "https://github.com/mypaste/com.mypaste.sync"
+    },
+    {
       "id": "com.mypaste.sql",
       "name": "SQL Toolkit",
       "version": "5.0.0",
@@ -166,17 +177,6 @@
       "sha256": "97f214514a2bbcfdd77efa6ae7d868ea60f676dfa4599c389d57736fbcb69f3f",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.saved-searches"
-    },
-    {
-      "id": "com.mypaste.sync",
-      "name": "同步",
-      "version": "1.0.2",
-      "kind": "ui",
-      "description": "把历史与资产加密后上传到自己的 S3 存储，也可以从远端恢复。归档、加密、S3 签名、凭据与自动上传计划都在扩展自己的进程里完成；数据只经宿主的只读视图读取，连接与恢复仍由宿主确认。凭据只存放在扩展的私有存储中，不进入页面、日志或宿主设置。",
-      "fileName": "com.mypaste.sync-1.0.2.mypaste-plugin",
-      "sha256": "7763999c3720c707e3cabfb910252c26986a6fe07b9df3d206617c721d7dd2b2",
-      "runtimeProtocol": 2,
-      "repository": "https://github.com/mypaste/com.mypaste.sync"
     },
     {
       "id": "com.mypaste.response-inspector",
