@@ -62,6 +62,11 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
+  /* The root owns the frame's canvas. The host's iframe does not carry the
+     body background past the body box, so in a narrow or short frame — where
+     the page scrolls — the area under the page would show the browser's white
+     canvas instead of the surface the theme names. */
+  html { background: var(--surface-solid); }
   body {
     background: var(--surface-solid);
     color: var(--ink);
@@ -70,13 +75,15 @@
   }
   .page {
     display: grid;
-    grid-template-rows: auto auto auto auto;
-    align-content: start;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
     gap: 8px;
-    min-height: 100%;
+    height: 100%;
     max-width: 1060px;
     margin: 0 auto;
-    padding: 12px 20px 6px;
+    /* No side gutter of its own: the settings canvas already supplies one
+       (host D-1085, D-1115), and a second one would inset this dashboard
+       against every built-in panel beside it. */
+    padding: 10px 0 6px;
   }
   .head {
     display: flex;
@@ -94,14 +101,14 @@
   }
   h1 {
     margin: 0;
-    font: 600 19px/1.2 var(--font-display);
+    font: 600 18px/1.2 var(--font-display);
     letter-spacing: 0.01em;
   }
   .head-actions {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding-top: 8px;
+    padding-top: 4px;
     flex: none;
   }
   .updated {
@@ -159,7 +166,7 @@
   .kpi {
     position: relative;
     min-width: 0;
-    padding: 6px 10px 5px;
+    padding: 5px 9px 4px;
     border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--surface-raised);
@@ -178,7 +185,7 @@
   .kpi-value {
     display: block;
     margin-top: 3px;
-    font: 600 20px/1.05 var(--font-display);
+    font: 600 19px/1.05 var(--font-display);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
@@ -204,8 +211,8 @@
   .grid {
     display: grid;
     grid-template-columns: minmax(0, 1.55fr) minmax(252px, 0.8fr);
-    grid-template-rows: auto auto auto;
-    gap: 10px;
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 8px;
     min-height: 0;
   }
   .card {
@@ -213,7 +220,7 @@
     min-width: 0;
     min-height: 0;
     flex-direction: column;
-    padding: 9px 12px 8px;
+    padding: 8px 12px 7px;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface-raised);
@@ -285,8 +292,8 @@
   .plot {
     position: relative;
     flex: 1;
-    min-height: 52px;
-    margin-top: 4px;
+    min-height: 46px;
+    margin-top: 3px;
     background-image: repeating-linear-gradient(
       to top,
       transparent 0,
@@ -358,11 +365,11 @@
   .donut-wrap {
     position: relative;
     flex: none;
-    width: 96px;
-    height: 96px;
+    width: 88px;
+    height: 88px;
     margin: 0;
   }
-  .donut-wrap svg { width: 96px; height: 96px; display: block; }
+  .donut-wrap svg { width: 88px; height: 88px; display: block; }
   .donut-bg { fill: none; stroke: var(--line); stroke-width: 17; opacity: 0.55; }
   .donut-seg { fill: none; stroke-width: 17; transition: opacity 140ms ease; }
   .donut-center {
@@ -444,7 +451,7 @@
   }
   .heat-cell {
     display: block;
-    height: 8px;
+    height: 7px;
     border-radius: var(--radius-xs);
     background: var(--heat-0);
   }
@@ -512,8 +519,8 @@
 
   .detail {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px 20px;
+    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+    gap: 4px 18px;
   }
   .detail-row { min-width: 0; }
   .detail-top {
@@ -570,7 +577,7 @@
   }
 
   @media (max-width: 760px) {
-    .page { height: auto; min-height: 100%; padding: 16px 16px 20px; }
+    .page { height: auto; min-height: 100%; padding: 16px 0 20px; }
     .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
     .card-chart, .card-donut, .card-heat, .card-sources, .card-wide {
@@ -581,9 +588,10 @@
     .head { flex-direction: column; gap: 4px; }
     .head-actions { padding-top: 0; }
   }
-  /* A very short window keeps the report readable by letting the page scroll
-     instead of squeezing every card below its content. */
-  @media (max-height: 620px) {
+  /* Below a 580px frame the cards can no longer give up height without
+     clipping their own content, so the page scrolls instead of squeezing
+     further. 579 keeps the fitted layout at exactly 580. */
+  @media (max-height: 579px) {
     .page { height: auto; min-height: 100%; }
   }
 </style>
@@ -758,7 +766,10 @@
     });
   }
 
+  var themed = false;
+
   function applyTheme(message) {
+    themed = true;
     root.dataset.scheme = message.scheme === "dark" ? "dark" : "light";
     var tokens = message.tokens || {};
     Object.keys(tokens).forEach(function (name) {
@@ -1110,7 +1121,21 @@
   }
 
   refresh.addEventListener("click", function () { load(); });
-  parent.postMessage({ v: 1, type: "ready" }, "*");
+
+  // The host answers `ready` with the theme. A page that mounts while the host
+  // is still setting the frame up can miss that one answer, and until a theme
+  // lands the page falls back to its own white base — which reads as a white
+  // slab on the host's surface. Announcing again is idempotent for the host
+  // (it re-sends the theme it cached), so keep asking until one arrives.
+  (function announceUntilThemed() {
+    var attempts = 0;
+    function announce() {
+      parent.postMessage({ v: 1, type: "ready" }, "*");
+      attempts += 1;
+      if (!themed && attempts < 10) setTimeout(announce, 200);
+    }
+    announce();
+  })();
   load();
 })();
 </script>
