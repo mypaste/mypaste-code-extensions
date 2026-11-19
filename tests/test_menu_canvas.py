@@ -70,7 +70,7 @@ class MenuCanvasTests(unittest.TestCase):
 
     def test_pages_keep_their_vertical_rhythm(self) -> None:
         expected = {
-            "com.mypaste.sync": ["24px 0", "20px 0", "18px 0 20px"],
+            "com.mypaste.sync": ["24px 0", "12px 0", "18px 0 20px"],
             "com.mypaste.data-settings": ["22px 0 28px"],
             "com.mypaste.data-stats": ["10px 0 6px", "16px 0 20px"],
             "com.mypaste.logs": ["22px 0 26px"],
