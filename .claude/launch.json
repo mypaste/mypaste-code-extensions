@@ -1,0 +1,41 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "sql-workspace",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8765",
+        "--directory",
+        "plugins/com.mypaste.sql"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "httpstat",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8766",
+        "--directory",
+        "plugins/com.mypaste.httpstat"
+      ],
+      "port": 8766
+    },
+    {
+      "name": "hosts",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8767",
+        "--directory",
+        "plugins/com.mypaste.hosts"
+      ],
+      "port": 8767
+    }
+  ]
+}

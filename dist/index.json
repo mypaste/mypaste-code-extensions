@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-11-19",
+  "generated": "2026-11-20",
   "packages": [
     {
       "id": "mypaste.format-go",
@@ -16,11 +16,11 @@
     {
       "id": "com.mypaste.hosts",
       "name": "Hosts",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "kind": "ui",
       "description": "在设置窗口里管理 /etc/hosts：按文件里的注释分组查看条目，启用或停用、新增与删除地址和主机名，写入前自动保留上一份，每次写入的版本都能在页面里翻看并恢复。读取、解析与拼回都在扩展自己的进程里完成；写入先用你的权限，系统不允许时由 macOS 弹出一次管理员授权，文件始终是本机这一份，不经过网络。",
-      "fileName": "com.mypaste.hosts-1.2.0.mypaste-plugin",
-      "sha256": "b87d051b1ae1da2d6f40416078c245515e3ea180328367ead5feee982c74d2bb",
+      "fileName": "com.mypaste.hosts-1.3.0.mypaste-plugin",
+      "sha256": "82c1daca1c5d18c8a734d0f8db77aa8d03e3997c24912c34f8c8f883c7e1a953",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.hosts"
     },
@@ -104,11 +104,11 @@
     {
       "id": "com.mypaste.sync",
       "name": "S3 同步",
-      "version": "1.0.6",
+      "version": "1.0.10",
       "kind": "ui",
       "description": "把历史与资产加密后上传到自己的 S3 存储，也可以从远端恢复。归档、加密、S3 签名、凭据与自动上传计划都在扩展自己的进程里完成；数据只经宿主的只读视图读取，连接与恢复仍由宿主确认。凭据只存放在扩展的私有存储中，不进入页面、日志或宿主设置。",
-      "fileName": "com.mypaste.sync-1.0.6.mypaste-plugin",
-      "sha256": "4fb060bfdc0f387b82bbec1775cca618e21403e2ceda49aae6fa19735aee5254",
+      "fileName": "com.mypaste.sync-1.0.10.mypaste-plugin",
+      "sha256": "bd3ee13794b562ada678ebdf98ffbb532d1f039e8dea095329e979b71e0eedfb",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.sync"
     },
@@ -203,33 +203,33 @@
     {
       "id": "com.mypaste.data-stats",
       "name": "数据统计",
-      "version": "1.0.4",
+      "version": "1.0.5",
       "kind": "ui",
       "description": "按内容类型、来源与时间统计当前数据；页面只读取宿主聚合后的计数，不读取条目正文。",
-      "fileName": "com.mypaste.data-stats-1.0.4.mypaste-plugin",
-      "sha256": "a128ace15dfa399d05474e02b6ee70ee07edeb7bfccb215221124bc8c49c6200",
+      "fileName": "com.mypaste.data-stats-1.0.5.mypaste-plugin",
+      "sha256": "f13efa0a3995cf286cd7ed632bd62763993560d2eaf9cddfbf08c5f065604b21",
       "runtimeProtocol": 0,
       "repository": "https://github.com/mypaste/com.mypaste.data-stats"
     },
     {
       "id": "com.mypaste.data-settings",
       "name": "数据设置",
-      "version": "1.0.3",
+      "version": "1.0.4",
       "kind": "ui",
       "description": "备份与恢复、历史导入导出、设置文件与诊断；界面由随包扩展提供，文件选择、校验与写入仍由宿主完成。",
-      "fileName": "com.mypaste.data-settings-1.0.3.mypaste-plugin",
-      "sha256": "2f01b6468f53d9437ba7434e013dcee496f7763ef623550e28047cc75de1b840",
+      "fileName": "com.mypaste.data-settings-1.0.4.mypaste-plugin",
+      "sha256": "2c609070f16d80a18f854e66430d84ee80c93ac5d3ec9f0b372a7cb53dd14990",
       "runtimeProtocol": 0,
       "repository": "https://github.com/mypaste/com.mypaste.data-settings"
     },
     {
       "id": "com.mypaste.logs",
       "name": "日志",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "ui",
       "description": "本次运行的操作日志：查看、筛选、清空并切换 Info / Debug 记录级别。只有安装并启用这个扩展时宿主才记录；扩展停用后缓冲随即清空。",
-      "fileName": "com.mypaste.logs-1.0.1.mypaste-plugin",
-      "sha256": "60b9d62f40fbcd3bb20e8527f50bcac61712f5275058b41e3ca0a1b27e24493c",
+      "fileName": "com.mypaste.logs-1.0.2.mypaste-plugin",
+      "sha256": "cfd1416292e641b0bb4139929cb5272c2984cdb92bb3b61d4d9675afcccfe82f",
       "runtimeProtocol": 0,
       "repository": "https://github.com/mypaste/com.mypaste.logs"
     },
