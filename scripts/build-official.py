@@ -149,7 +149,14 @@ def stage_package(plugin_id: str, spec: dict, staging: Path) -> dict:
         document = manifest.get("surface", {}).get("entry", "")
         if not document:
             fail(f"{plugin_id}: spec declares a surface but the manifest has none")
-        build_surface(plugin_id, staging / document)
+        # A surface usually has its own bundled template. A package that shares
+        # one hand-written document between a menu tab and its surface ships
+        # that document verbatim, exactly as the menu half does.
+        template = source / "src" / "preview.html"
+        if template.is_file():
+            build_surface(plugin_id, staging / document)
+        else:
+            copy_asset(source, staging, document, document)
     if spec.get("menus"):
         # A settings-window menu page's own path comes from the manifest for
         # the same reason a surface's does: the host serves the page `entry`

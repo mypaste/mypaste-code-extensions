@@ -26,23 +26,30 @@ PAGES = {
 }
 
 
+def rule_blocks(css: str, selector: str) -> list[str]:
+    """Every rule whose selector is exactly this one, media overrides included.
+
+    A mode-scoped rule such as ``body[data-mode="preview"] .page`` is a
+    different rule: it draws on the surface canvas, which the host gives no
+    padding of its own.
+    """
+    pattern = r"(?:^|[{};])\s*" + re.escape(selector) + r"\s*\{([^}]*)\}"
+    return re.findall(pattern, css, re.S)
+
+
 def declarations(css: str, selector: str) -> list[str]:
     """Every padding declaration a selector carries, media overrides included."""
-    blocks = re.findall(
-        re.escape(selector) + r"\s*\{([^}]*)\}", css, re.S)
     found = []
-    for block in blocks:
+    for block in rule_blocks(css, selector):
         for value in re.findall(r"(?:^|;)\s*padding\s*:\s*([^;]+);", block):
             found.append(value.strip())
     return found
 
 
 def side_declarations(css: str, selector: str) -> list[str]:
-    blocks = re.findall(
-        re.escape(selector) + r"\s*\{([^}]*)\}", css, re.S)
     return [
         value.strip()
-        for block in blocks
+        for block in rule_blocks(css, selector)
         for value in re.findall(
             r"(?:^|;)\s*padding-(?:left|right)\s*:\s*([^;]+);", block)
     ]

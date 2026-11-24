@@ -32,8 +32,8 @@
   `scripts/build-official.py` 构建。
 - **设置页包**（`plugins/com.mypaste.sync`、`plugins/com.mypaste.hosts`、
   `plugins/com.mypaste.data-settings`、`plugins/com.mypaste.data-stats`、
-  `plugins/com.mypaste.extract`）——手写 `panel.html`，sync 与 hosts
-  另加编译后的 Go runtime，由 `scripts/build-official.py` 构建。
+  `plugins/com.mypaste.extract`）——手写 `panel.html`，sync、hosts 与
+  extract 另加编译后的 Go runtime，由 `scripts/build-official.py` 构建。
 - **表面包**（`plugins/com.mypaste.calculator`、
   `plugins/com.mypaste.code-card`、`plugins/com.mypaste.code-edit`、
   `plugins/com.mypaste.diff-view`、`plugins/com.mypaste.httpstat`、
@@ -581,15 +581,23 @@ manifest、打进脚本的页面和 `response-inspector` 二进制，manifest �
 页面只经 `settings.data` 与宿主往来；选文件、检查归档与所有写入都在宿主侧
 完成。页面字节就是应用内嵌的那份，所以从扩展市场安装后它仍是随包扩展。
 
-`com.mypaste.extract`——设置窗口的「解析」页——是没有 runtime、也没有能力的
-菜单包：`extract.panel`（顺序 54）指名一份手写 `panel.html`，识别全部在这
-一页里完成。它没有条目可读，也不打开网络；除 `ready` 与 `close` 外只发
-`copy`，所以一个值只有在读者点击时才进入剪贴板。九个模板分五组——手机号、
-邮箱、收货地址、身份证号、银行卡号、链接、IPv4、日期与金额——高亮粘贴进来
-的文字，并按唯一值列出次数。页面补上了形状本身回答不了的校验：身份证的
+`com.mypaste.extract`——设置窗口的「解析」页（2.0.0）——是规则住在自己 Go
+runtime 里的 UI 包：`extract.panel`（顺序 54）指名一份手写 `panel.html`，页面
+向 `extract.scan` 要每一处高亮、向 `extract.templates` 读写读者自己的模板，
+本身不保留匹配器。同一份文档也是包的预览表面（`surface.role: "preview"`，
+forms 为 `text` 与 `link`），所以在剪切坞的预览里选中条目后也能选用本扩展：
+页面收起粘贴区，改读宿主送来的 `item` 文字。第三个命令 `extract.keyinfo` 是
+卡片上的快捷操作「提取关键信息」：它用已保存的模板扫描条目，再经 runtime 的
+`copy` 效果请宿主把「名称：值」摘要写进剪贴板。十条内置规则分六组——手机号、
+邮箱、收货地址、身份证号、银行卡号、链接、IPv4、日期、金额与验证码——加上
+读者自己的模板（最多 20 个，每个最多 12 个正则字段）高亮文字并按唯一值列出
+次数；验证码必须挨着它的关键词、且是 4–8 位数字，所以「验证码」后面跟着的
+手机号不会被当成验证码。runtime 补上了形状本身回答不了的校验：身份证的
 校验位与出生日期、银行卡的 Luhn、真实存在的日历日与 IPv4 各段，所以一长串
 数字或一个不存在的日期不会被当成命中。地址识别只按收货地址共同的形状提问
 （可选的省 / 市 / 区链、街道词与门牌号），它是有意的提示，不是地理编码器。
+它不打开网络；值只经宿主的 `copy` 路径进入剪贴板，模板保存在包的私有目录，
+随卸载删除。
 
 `com.mypaste.sql`——SQL 工具包扩展（5.0.0）——是纯表面包：归档里只有
 manifest 与一份 `preview.html`，不运行任何进程。manifest 的 `match` 同时是

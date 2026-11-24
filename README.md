@@ -36,7 +36,8 @@ This repository holds:
 - **Settings-page packages** (`plugins/com.mypaste.sync`,
   `plugins/com.mypaste.hosts`, `plugins/com.mypaste.data-settings`,
   `plugins/com.mypaste.data-stats`, `plugins/com.mypaste.extract`) — a
-  hand-written `panel.html`, plus a compiled Go runtime for sync and hosts;
+  hand-written `panel.html`, plus a compiled Go runtime for sync, hosts and
+  extract;
   built by `scripts/build-official.py`.
 - **Run-script bridge packages** (`plugins/com.mypaste.boards`,
   `plugins/com.mypaste.saved-searches`, `plugins/com.mypaste.backup-scheduler`)
@@ -760,20 +761,30 @@ so the host computes every aggregate from its own SQLite connection and sends
 counts plus its form labels; item bodies, titles, asset bytes and paths never
 enter the page (host D-1121).
 
-`com.mypaste.extract` — the recognition tab of the settings window — is a menu
-page with no runtime and no capability: `extract.panel` (order 54) names a
-hand-written `panel.html`, and all recognition happens in that page. There is
-no item to read and no network to open; the only host message it sends besides
-`ready` and `close` is `copy`, so a value reaches the clipboard only when the
-reader clicks it. Nine templates in five groups — phone, email, shipping
-address, identity number, bank card, URL, IPv4, date and amount — highlight
-the pasted text and list each unique value with its count. The page validates
-what a shape alone cannot: the identity checksum and birth date, the Luhn
-check on cards, real calendar days and IPv4 octets, so a long number or an
-impossible date is not presented as a hit. Address recognition asks for the
-shape shipping addresses share (an optional province / city / district chain,
-a street word and a house number) and is deliberately a hint, not a
-geocoder.
+`com.mypaste.extract` — the recognition tab of the settings window (2.0.0) —
+is a UI package whose rules live in its own Go runtime. `extract.panel`
+(order 54) names a hand-written `panel.html`; the page asks `extract.scan`
+for every highlight and `extract.templates` to read or save the reader's own
+templates, and it holds no matcher of its own. The same document is the
+package's preview surface (`surface.role: "preview"`, forms `text` and
+`link`), so the extension also appears in the dock's preview picker: the page
+hides its paste half and reads the host's `item` text instead. The third
+command, `extract.keyinfo`, is the card action 「提取关键信息」: it scans the
+entry with the stored templates and asks the host to copy a `名称：值`
+summary through the runtime's `copy` effect. Ten built-in rules in six groups
+— phone, email, shipping address, identity number, bank card, URL, IPv4,
+date, amount and verification code — and the reader's templates (up to 20,
+each with up to 12 regular-expression fields) highlight the text and list
+each unique value with its count; a code must sit beside its keyword and be
+4–8 digits, so a phone number after 验证码 is not a code. The runtime
+validates what a shape alone cannot: the identity checksum and birth date,
+the Luhn check on cards, real calendar days and IPv4 octets, so a long number
+or an impossible date is not presented as a hit. Address recognition asks for
+the shape shipping addresses share (an optional province / city / district
+chain, a street word and a house number) and is deliberately a hint, not a
+geocoder. No network is opened; a value reaches the clipboard only through
+the host's `copy` path, and templates stay in the package's private storage,
+removed with the package.
 
 `com.mypaste.sql` — the SQL toolkit extension (5.0.0) — is surface-only: the
 archive is its manifest and one `preview.html`, and no process runs. The

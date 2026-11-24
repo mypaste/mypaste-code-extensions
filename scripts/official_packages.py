@@ -18,7 +18,10 @@ A surface-only package's spec is `{"surface": True}`: the archive holds the
 manifest and the one page `surface.entry` names, and no process runs at all.
 A settings-window menu package with no runtime of its own is
 `{"menus": True}`: the archive holds the manifest and the pages that
-`menus[].entry` names, copied verbatim. Either shape's `assets` may be a list
+`menus[].entry` names, copied verbatim. A menu package may also name a
+`surface` and share the same hand-written page with it; when the package has
+no `src/preview.html`, `build-official.py` stages `surface.entry` verbatim
+instead of calling the surface bundler. Either shape's `assets` may be a list
 (copied at the same relative path) or a mapping from source path to archive
 path (private files that should not ship under `src/`).
 """
@@ -101,10 +104,21 @@ OFFICIAL = {
         "surface": True,
     },
     "com.mypaste.extract": {
-        # A settings-window menu page with no runtime: the recognition rules
-        # run in the page, and the only host service it reaches is the copy
-        # path. Nothing here reads an item or opens the network.
+        # A settings-window menu page and a preview surface sharing one
+        # hand-written document, and a Go runtime that owns every rule: the
+        # page, the dock preview and the card action all scan through
+        # extract.scan, and the reader's templates live in the package's
+        # private storage. Nothing here opens the network.
+        # `build-official.py` copies the page verbatim because the package has
+        # no src/preview.html.
         "menus": True,
+        "surface": True,
+        "module": "plugins/com.mypaste.extract/src",
+        "entrypoint": "extract",
+        "package": "./cmd/mypaste-extract",
+        "assets": [],
+        "goos": "darwin",
+        "goarch": "arm64",
     },
     "com.mypaste.logs": {
         # A settings-window menu page with no runtime: the page reaches the

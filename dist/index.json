@@ -181,12 +181,12 @@
     {
       "id": "com.mypaste.extract",
       "name": "内容解析",
-      "version": "1.0.0",
+      "version": "2.0.0",
       "kind": "ui",
-      "description": "在设置窗口里粘贴任意文本，按内置模板识别手机号、邮箱、收货地址、身份证号、银行卡号、链接、IPv4、日期与金额，按分组高亮原文并列出可复制的值。识别全部在页面内完成，不读取条目、不联网；只有点击某个值时才经宿主写入剪贴板。",
-      "fileName": "com.mypaste.extract-1.0.0.mypaste-plugin",
-      "sha256": "9e10d39b858308376f86780cb8c1be9c25598a3b4849419d62daba676a3f9eba",
-      "runtimeProtocol": 0,
+      "description": "按内置规则与自定义模板识别手机号、邮箱、收货地址、身份证号、银行卡号、链接、IPv4、日期、金额与验证码，按分组高亮原文并列出可复制的值。设置窗口里粘贴一段文字即可解析，剪切坞的预览里也能对选中条目选用本扩展；卡片上的「提取关键信息」用同一套规则把识别到的值复制到剪贴板。模板可以自己增删，只保存在扩展私有目录；识别全部在扩展自己的进程里完成，不联网。",
+      "fileName": "com.mypaste.extract-2.0.0.mypaste-plugin",
+      "sha256": "e90b813d738674ae0b38acf1d177dc0c32b0c0dbc87a00acf698ecc61baa3483",
+      "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.extract"
     },
     {
