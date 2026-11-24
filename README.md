@@ -768,7 +768,11 @@ for every highlight and `extract.templates` to read or save the reader's own
 templates, and it holds no matcher of its own. The same document is the
 package's preview surface (`surface.role: "preview"`, forms `text` and
 `link`), so the extension also appears in the dock's preview picker: the page
-hides its paste half and reads the host's `item` text instead. The third
+hides its paste half and reads the host's `item` text instead. Since host
+2026.1124.02 the panel shortcut 「扩展预览条目」 (⌘⇧E by default, rebindable and
+unbindable in 快捷键) hands the selected card to this preview in one step: when
+this package is the only preview surface claiming the entry, the sheet opens
+on it directly, and a picker appears only when several claim it. The third
 command, `extract.keyinfo`, is the card action 「提取关键信息」: it scans the
 entry with the stored templates and asks the host to copy a `名称：值`
 summary through the runtime's `copy` effect. Ten built-in rules in six groups
