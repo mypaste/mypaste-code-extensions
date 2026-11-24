@@ -35,9 +35,9 @@ This repository holds:
   `scripts/build-official.py`.
 - **Settings-page packages** (`plugins/com.mypaste.sync`,
   `plugins/com.mypaste.hosts`, `plugins/com.mypaste.data-settings`,
-  `plugins/com.mypaste.data-stats`) — a hand-written `panel.html`, plus a
-  compiled Go runtime for sync and hosts; built by
-  `scripts/build-official.py`.
+  `plugins/com.mypaste.data-stats`, `plugins/com.mypaste.extract`) — a
+  hand-written `panel.html`, plus a compiled Go runtime for sync and hosts;
+  built by `scripts/build-official.py`.
 - **Run-script bridge packages** (`plugins/com.mypaste.boards`,
   `plugins/com.mypaste.saved-searches`, `plugins/com.mypaste.backup-scheduler`)
   — a manifest and a shell entrypoint that forwards one closed host call; the
@@ -759,6 +759,21 @@ the weekday/hour heatmap and the source bars. It declares only `stats.read`,
 so the host computes every aggregate from its own SQLite connection and sends
 counts plus its form labels; item bodies, titles, asset bytes and paths never
 enter the page (host D-1121).
+
+`com.mypaste.extract` — the recognition tab of the settings window — is a menu
+page with no runtime and no capability: `extract.panel` (order 54) names a
+hand-written `panel.html`, and all recognition happens in that page. There is
+no item to read and no network to open; the only host message it sends besides
+`ready` and `close` is `copy`, so a value reaches the clipboard only when the
+reader clicks it. Nine templates in five groups — phone, email, shipping
+address, identity number, bank card, URL, IPv4, date and amount — highlight
+the pasted text and list each unique value with its count. The page validates
+what a shape alone cannot: the identity checksum and birth date, the Luhn
+check on cards, real calendar days and IPv4 octets, so a long number or an
+impossible date is not presented as a hit. Address recognition asks for the
+shape shipping addresses share (an optional province / city / district chain,
+a street word and a house number) and is deliberately a hint, not a
+geocoder.
 
 `com.mypaste.sql` — the SQL toolkit extension (5.0.0) — is surface-only: the
 archive is its manifest and one `preview.html`, and no process runs. The

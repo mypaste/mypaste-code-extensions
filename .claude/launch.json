@@ -36,6 +36,18 @@
         "plugins/com.mypaste.hosts"
       ],
       "port": 8767
+    },
+    {
+      "name": "extract",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8768",
+        "--directory",
+        "plugins/com.mypaste.extract"
+      ],
+      "port": 8768
     }
   ]
 }

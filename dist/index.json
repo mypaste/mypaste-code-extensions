@@ -179,6 +179,17 @@
       "repository": "https://github.com/mypaste/com.mypaste.saved-searches"
     },
     {
+      "id": "com.mypaste.extract",
+      "name": "内容解析",
+      "version": "1.0.0",
+      "kind": "ui",
+      "description": "在设置窗口里粘贴任意文本，按内置模板识别手机号、邮箱、收货地址、身份证号、银行卡号、链接、IPv4、日期与金额，按分组高亮原文并列出可复制的值。识别全部在页面内完成，不读取条目、不联网；只有点击某个值时才经宿主写入剪贴板。",
+      "fileName": "com.mypaste.extract-1.0.0.mypaste-plugin",
+      "sha256": "9e10d39b858308376f86780cb8c1be9c25598a3b4849419d62daba676a3f9eba",
+      "runtimeProtocol": 0,
+      "repository": "https://github.com/mypaste/com.mypaste.extract"
+    },
+    {
       "id": "com.mypaste.response-inspector",
       "name": "响应头与证书",
       "version": "1.0.2",

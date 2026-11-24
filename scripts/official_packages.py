@@ -100,6 +100,12 @@ OFFICIAL = {
     "com.mypaste.diff-view": {
         "surface": True,
     },
+    "com.mypaste.extract": {
+        # A settings-window menu page with no runtime: the recognition rules
+        # run in the page, and the only host service it reaches is the copy
+        # path. Nothing here reads an item or opens the network.
+        "menus": True,
+    },
     "com.mypaste.logs": {
         # A settings-window menu page with no runtime: the page reaches the
         # host only through the four closed logs methods, and the host keeps

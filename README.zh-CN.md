@@ -31,7 +31,8 @@
   `plugins/com.mypaste.link-mime`）——编译后的 Go 程序，由
   `scripts/build-official.py` 构建。
 - **设置页包**（`plugins/com.mypaste.sync`、`plugins/com.mypaste.hosts`、
-  `plugins/com.mypaste.data-settings`）——手写 `panel.html`，sync 与 hosts
+  `plugins/com.mypaste.data-settings`、`plugins/com.mypaste.data-stats`、
+  `plugins/com.mypaste.extract`）——手写 `panel.html`，sync 与 hosts
   另加编译后的 Go runtime，由 `scripts/build-official.py` 构建。
 - **表面包**（`plugins/com.mypaste.calculator`、
   `plugins/com.mypaste.code-card`、`plugins/com.mypaste.code-edit`、
@@ -579,6 +580,16 @@ manifest、打进脚本的页面和 `response-inspector` 二进制，manifest �
 包：归档里只有 manifest 和 `data.panel`（顺序 51）指名的手写 `panel.html`。
 页面只经 `settings.data` 与宿主往来；选文件、检查归档与所有写入都在宿主侧
 完成。页面字节就是应用内嵌的那份，所以从扩展市场安装后它仍是随包扩展。
+
+`com.mypaste.extract`——设置窗口的「解析」页——是没有 runtime、也没有能力的
+菜单包：`extract.panel`（顺序 54）指名一份手写 `panel.html`，识别全部在这
+一页里完成。它没有条目可读，也不打开网络；除 `ready` 与 `close` 外只发
+`copy`，所以一个值只有在读者点击时才进入剪贴板。九个模板分五组——手机号、
+邮箱、收货地址、身份证号、银行卡号、链接、IPv4、日期与金额——高亮粘贴进来
+的文字，并按唯一值列出次数。页面补上了形状本身回答不了的校验：身份证的
+校验位与出生日期、银行卡的 Luhn、真实存在的日历日与 IPv4 各段，所以一长串
+数字或一个不存在的日期不会被当成命中。地址识别只按收货地址共同的形状提问
+（可选的省 / 市 / 区链、街道词与门牌号），它是有意的提示，不是地理编码器。
 
 `com.mypaste.sql`——SQL 工具包扩展（5.0.0）——是纯表面包：归档里只有
 manifest 与一份 `preview.html`，不运行任何进程。manifest 的 `match` 同时是
