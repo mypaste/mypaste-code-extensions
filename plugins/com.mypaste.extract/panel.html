@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>内容解析</title>
+<script>
+  // The host answers `ready` with its resolved theme, which is the only
+  // authority here; until that answer arrives the system appearance is the
+  // best guess, so a dark host does not flash a white page first.
+  (function () {
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.scheme = "dark";
+      }
+    } catch (error) {}
+  })();
+</script>
 <style>
   :root {
     --surface-solid: #ffffff;
@@ -11,7 +23,9 @@
     --ink: #1d1d1f;
     --ink-soft: #6b6b70;
     --line: #deded9;
-    --line-strong: #c9c9c3;
+    /* The host sends `line` but no stronger line, so the page derives one from
+       the values it is given instead of keeping a second palette. */
+    --line-strong: color-mix(in srgb, var(--line) 70%, var(--ink-soft));
     --accent: #2f6fed;
     --accent-ink: #ffffff;
     --danger: #c0392b;
@@ -43,7 +57,6 @@
     --ink: #f2f2f4;
     --ink-soft: #a1a1a6;
     --line: #3a3a3d;
-    --line-strong: #4e4e52;
     --accent: #6f9dff;
     --accent-ink: #101014;
     --danger: #ff7b6f;
@@ -69,16 +82,19 @@
     color: var(--ink);
     font: 13px/1.5 var(--font-body);
     /* The settings canvas owns the side gutter (host D-1085, D-1115); this
-       page only keeps its own vertical rhythm. */
-    overflow: auto;
+       page only keeps its own vertical rhythm. The page fills whatever frame
+       the host gives it — the menu canvas and the dock stage are both the
+       host's to size — and every pane scrolls inside itself, so the page
+       itself never grows past that frame. */
+    overflow: hidden;
   }
   .page {
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 10px;
     height: 100%;
-    min-height: 100%;
-    padding: 10px 0 18px;
+    min-height: 0;
+    padding: 10px 0 12px;
   }
   .head {
     display: flex;
@@ -158,9 +174,9 @@
 
   .workspace {
     display: grid;
-    flex: 1;
-    gap: 11px;
-    min-height: 330px;
+    flex: 1 1 auto;
+    gap: 10px;
+    min-height: 0;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.85fr);
     grid-template-areas:
@@ -202,6 +218,15 @@
       grid-template-rows: minmax(0, 1.2fr) minmax(0, 0.8fr);
       grid-template-areas: "preview" "groups";
     }
+  }
+  /* A frame shorter than the workspace needs (a deeply narrowed settings
+     window) drops the lede and scrolls the page, instead of squeezing both
+     panes to an unusable height. The preview surface keeps its own layout. */
+  @media (max-height: 480px) {
+    body:not([data-mode="preview"]) { overflow: auto; }
+    body:not([data-mode="preview"]) .page { min-height: 420px; }
+    body:not([data-mode="preview"]) .lede { display: none; }
+    body:not([data-mode="preview"]) .workspace { min-height: 280px; }
   }
   .pane-head {
     display: flex;
@@ -1167,7 +1192,7 @@
 
   document.addEventListener("keydown", function (event) {
     if (event.key !== "Escape" || editor.open) return;
-    post({ type: "close" });
+    post({ v: 1, type: "close" });
   });
 
   // The host answers `ready` with the theme. A page mounted while the host is
@@ -1175,7 +1200,9 @@
   // until the first theme arrives.
   function announce(attempts) {
     if (themed) return;
-    post({ type: "ready" });
+    // The host accepts `ready` only with its protocol version and no other
+    // key; without it the frame ignores the message and the theme never comes.
+    post({ v: 1, type: "ready" });
     if (!themed && attempts < 10) {
       setTimeout(function () { announce(attempts + 1); }, 200);
     }

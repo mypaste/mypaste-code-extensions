@@ -761,7 +761,7 @@ so the host computes every aggregate from its own SQLite connection and sends
 counts plus its form labels; item bodies, titles, asset bytes and paths never
 enter the page (host D-1121).
 
-`com.mypaste.extract` — the recognition tab of the settings window (2.0.0) —
+`com.mypaste.extract` — the recognition tab of the settings window (2.0.1) —
 is a UI package whose rules live in its own Go runtime. `extract.panel`
 (order 54) names a hand-written `panel.html`; the page asks `extract.scan`
 for every highlight and `extract.templates` to read or save the reader's own
@@ -784,7 +784,13 @@ the shape shipping addresses share (an optional province / city / district
 chain, a street word and a house number) and is deliberately a hint, not a
 geocoder. No network is opened; a value reaches the clipboard only through
 the host's `copy` path, and templates stay in the package's private storage,
-removed with the package.
+removed with the package. The page follows the host rather than carrying a
+look of its own: it sends `{v: 1, type: "ready"}`, takes the menu channel's
+`theme` answer (scheme plus the host's colour and font tokens) as its palette,
+and keeps no derived token of its own where the host sends one. It also fills
+whatever frame the host gives it — the settings menu canvas and the dock
+stage are both the host's to size — so its panes scroll inside themselves and
+the page only scrolls when the window is shorter than the workspace needs.
 
 `com.mypaste.sql` — the SQL toolkit extension (5.0.0) — is surface-only: the
 archive is its manifest and one `preview.html`, and no process runs. The

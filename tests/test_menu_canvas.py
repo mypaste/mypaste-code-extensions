@@ -81,7 +81,7 @@ class MenuCanvasTests(unittest.TestCase):
             "com.mypaste.sync": ["24px 0", "12px 0", "18px 0 20px"],
             "com.mypaste.data-settings": ["22px 0 28px"],
             "com.mypaste.data-stats": ["10px 0 6px", "16px 0 20px"],
-            "com.mypaste.extract": ["10px 0 18px"],
+            "com.mypaste.extract": ["10px 0 12px"],
             "com.mypaste.logs": ["22px 0 26px"],
         }
         for package, values in expected.items():

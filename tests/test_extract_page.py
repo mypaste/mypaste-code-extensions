@@ -162,6 +162,36 @@ class ExtractPageTests(unittest.TestCase):
         self.assertNotIn('type: "call"', page)
         self.assertNotIn('type: "save"', page)
 
+    def test_ready_and_close_carry_the_protocol_version(self) -> None:
+        # Both host frames accept `ready` and `close` only as exactly
+        # {v: 1, type}; a message without the version is dropped, and a
+        # dropped `ready` means the theme never arrives.
+        page = PAGE.read_text(encoding="utf-8")
+        self.assertIn('post({ v: 1, type: "ready" });', page)
+        self.assertIn('post({ v: 1, type: "close" });', page)
+        self.assertNotIn('post({ type: "ready" })', page)
+        self.assertNotIn('post({ type: "close" })', page)
+
+    def test_page_fills_the_frame_the_host_gives_it(self) -> None:
+        # The host sizes the settings menu canvas and the dock stage; a fixed
+        # workspace floor makes the page overflow a 500x380pt menu window.
+        page = PAGE.read_text(encoding="utf-8")
+        self.assertNotIn("min-height: 330px", page)
+        self.assertIn("min-height: 0;", page)
+        self.assertIn("@media (max-height: 480px)", page)
+
+    def test_page_takes_its_palette_from_the_host(self) -> None:
+        page = PAGE.read_text(encoding="utf-8")
+        # `line-strong` is not a host token, so the page derives it from the
+        # ones it is given; a literal per scheme would be a second palette.
+        self.assertIn(
+            "--line-strong: color-mix(in srgb, var(--line) 70%, var(--ink-soft));",
+            page)
+        # The first frame guesses the system appearance; the host's theme
+        # message remains the authority once it arrives.
+        self.assertIn("prefers-color-scheme: dark", page)
+        self.assertIn('root.dataset.scheme = message.scheme === "dark"', page)
+
     def test_packaging_stages_the_runtime_beside_the_page(self) -> None:
         specs = SPECS.read_text(encoding="utf-8")
         block = specs[specs.index('"com.mypaste.extract"'):]
