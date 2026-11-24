@@ -48,6 +48,18 @@
         "plugins/com.mypaste.extract"
       ],
       "port": 8768
+    },
+    {
+      "name": "hoppscotch",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8769",
+        "--directory",
+        "plugins/com.mypaste.hoppscotch"
+      ],
+      "port": 8769
     }
   ]
 }

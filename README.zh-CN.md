@@ -32,8 +32,9 @@
   `scripts/build-official.py` 构建。
 - **设置页包**（`plugins/com.mypaste.sync`、`plugins/com.mypaste.hosts`、
   `plugins/com.mypaste.data-settings`、`plugins/com.mypaste.data-stats`、
-  `plugins/com.mypaste.extract`）——手写 `panel.html`，sync、hosts 与
-  extract 另加编译后的 Go runtime，由 `scripts/build-official.py` 构建。
+  `plugins/com.mypaste.extract`、`plugins/com.mypaste.hoppscotch`）——手写
+  `panel.html`，sync、hosts、extract 与 hoppscotch 另加编译后的 Go runtime，
+  由 `scripts/build-official.py` 构建。
 - **表面包**（`plugins/com.mypaste.calculator`、
   `plugins/com.mypaste.code-card`、`plugins/com.mypaste.code-edit`、
   `plugins/com.mypaste.diff-view`、`plugins/com.mypaste.httpstat`、
@@ -575,6 +576,43 @@ manifest、打进脚本的页面和 `response-inspector` 二进制，manifest �
 请求作为管道文字交给命令，宿主只放行声明了它的命令——runtime 从不调用实体
 服务：没有网络、没有剪贴板、没有历史。Go 源码在
 `plugins/com.mypaste.hosts/src/`（独立 `go.mod`）。
+
+`com.mypaste.hoppscotch`——设置窗口的「Hoppscotch」页——是有自己 runtime 的
+菜单包：Hoppscotch 请求工作台的本机版本。菜单框是沙箱，网络请求按宿主的边界
+留在 Go 里，所以页面只负责拼请求——方法、地址与查询参数行、请求头行、带内容
+类型的请求体、Bearer 或 Basic 认证，以及当前环境的 `{{名称}}` 变量——交给内部
+命令 `hoppscotch.call`。编译后的 `hoppscotch` binary 用 Go 自己的 HTTP 客户端
+发出：只走 `http` 与 `https`，最多十次重定向，单次发送 30 秒上限，回给页面
+状态、响应头、耗时、大小与最多 256 KiB 的正文；二进制响应只报告，不在页面里
+渲染。整个工作区——集合、最近 100 次发送、环境与当前选中的环境——是一份存在
+包私有 `storage.plugin` 存储里的 JSON，写入前由 runtime 校验。manifest 另声明
+`entity.read`，只因宿主要求菜单页交出文本输入前必须声明它；runtime 只调用
+`storage.plugin`，从不读取宿主的实体。历史保存未展开
+的请求，所以环境里的值不会被复制到第二个地方；地址、请求头与正文都不写日志。
+包不代理任何请求，也没有 Hoppscotch Cloud、账号、工作区或同步功能。
+`hoppscotch.panel`（顺序 55）是手写的 `panel.html`，读取宿主的表面令牌与圆角
+阶梯，因此跟随应用的浅色或深色外观与调色板；工作区按 Hoppscotch 的
+方式排成树：集合与文件夹就地折叠，请求带彩色的方法标签，打开的请求用强调色
+标出，侧栏搜索同时过滤集合与历史。响应可以留成示例，和请求一起存进工作区：
+每条请求最多三个、正文按 16 KiB 截断，响应头部的选择器在实时响应与示例之间
+切换。集合可以从 Postman Collection v2/v2.1 导入：文件只在页面里读，嵌套文件夹
+拍平成「父 / 子」，Bearer、Basic、urlencoded 正文与查询参数落进本包的模型，
+form-data、集合变量与说明文字不导入，并在结果里逐条说明。同一个对话框也接受
+粘贴的 `curl` 命令：页面自己切分 shell 词，读出方法、地址、请求头、`-u`、`-d` /
+`--data-urlencode`、`-G` 与 `--json`，把结果载入编辑器（没能带上的选项逐条说明），
+再交给「保存」放进集合。
+
+`WS` 是自己的方法：runtime 打开一次 WebSocket 会话（RFC 6455，`ws` 或 `wss`，
+用标准库手写的客户端），按顺序发送请求里的消息、每条之间留一小段间隔，再按页面
+选择的收集窗口（1、3 或 10 秒）继续接收，随后关闭并返回整段记录——状态与握手
+响应头、每帧的方向、类型、时间与大小、关闭码、字节数与如实的截断说明。它刻意是
+一次性的：命令 runtime 每次调用只有一行回答，没有实时流。一次会话的上限是 50 条
+消息、每条 64 KiB、合计 256 KiB，记录最多 200 帧与 128 KiB 文本，整段最多
+60 秒。「代码」把同一个请求写成 cURL、Python、Go、Node.js 或 PHP；会话的示例用
+websocket-client、gorilla/websocket、`ws` 与 Ratchet，cURL 只给出它真能完成的
+握手。代码由页面用「发送」同一个请求形状生成。侧栏只显示整块的集合数，不再逐集合
+记数；每个控件与按钮共用 30px 高度，带框按钮用于提交，文字按钮只用于在面板里
+移动。Go 源码在 `plugins/com.mypaste.hoppscotch/src/`（独立 `go.mod`）。
 
 `com.mypaste.data-settings`——设置窗口的「数据」页——是没有 runtime 的菜单
 包：归档里只有 manifest 和 `data.panel`（顺序 51）指名的手写 `panel.html`。

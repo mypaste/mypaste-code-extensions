@@ -35,9 +35,9 @@ This repository holds:
   `scripts/build-official.py`.
 - **Settings-page packages** (`plugins/com.mypaste.sync`,
   `plugins/com.mypaste.hosts`, `plugins/com.mypaste.data-settings`,
-  `plugins/com.mypaste.data-stats`, `plugins/com.mypaste.extract`) — a
-  hand-written `panel.html`, plus a compiled Go runtime for sync, hosts and
-  extract;
+  `plugins/com.mypaste.data-stats`, `plugins/com.mypaste.extract`,
+  `plugins/com.mypaste.hoppscotch`) — a hand-written `panel.html`, plus a
+  compiled Go runtime for sync, hosts, extract and hoppscotch;
   built by `scripts/build-official.py`.
 - **Run-script bridge packages** (`plugins/com.mypaste.boards`,
   `plugins/com.mypaste.saved-searches`, `plugins/com.mypaste.backup-scheduler`)
@@ -745,6 +745,60 @@ those backups and `entity.read` because the page hands its request to the
 command as pipe text, which the host only accepts from a command declaring it;
 the runtime never calls an entity service — no network, no clipboard, no
 history. Go source lives in `plugins/com.mypaste.hosts/src/` (own `go.mod`).
+
+`com.mypaste.hoppscotch` — the Hoppscotch tab of the settings window — is a
+menu package with a runtime of its own: a local-only reading of Hoppscotch's
+request workbench. The menu frame is sandboxed and the host keeps every
+network exchange in Go, so the page builds the request — method, URL and query
+rows, header rows, body with a content type, Bearer or Basic auth, and
+`{{name}}` variables from the chosen environment — and hands it to the
+internal `hoppscotch.call` command. The compiled `hoppscotch` binary performs
+the exchange with Go's own HTTP client: only `http` and `https`, at most ten
+redirects, a 30-second limit per send, and status, headers, duration, size and
+at most 256 KiB of body back to the page; a binary body is reported, never
+rendered. The whole workspace — collections, the last 100 sends, environments
+and which one is active — is one JSON document in the package's private
+`storage.plugin` storage, validated by the runtime before it is written. The
+package also declares `entity.read` because the host refuses text pipe input
+from a menu page without it; the runtime calls only `storage.plugin` and never
+reads host entities. The history keeps the unexpanded request, so an environment's values are never
+copied into a second place, and no URL, header or body is logged. Nothing is
+proxied and no Hoppscotch Cloud, account, workspace or sync feature exists in
+the package. `hoppscotch.panel` (order 55) is the hand-written `panel.html`; it
+reads the host's surface tokens and radius ladder, so it takes the app's light
+or dark appearance and palette, and lays the workspace out as a
+Hoppscotch-style tree: collections and their folders fold in place,
+requests carry a coloured method, the open request is marked with the accent,
+and the rail's search narrows collections and history together. A response can be
+kept as an example on the request it came from — up to three per request, each
+body cut at 16 KiB — and the response head switches between the live answer and
+a saved example. A collection can be imported from Postman Collection v2/v2.1:
+the file is read in the page, nested folders flatten to `parent / child`,
+Bearer, Basic, urlencoded bodies and query rows land in this package's model,
+while form-data, collection variables and descriptions are left behind with a
+note in the result. The same dialog accepts a pasted `curl` command: the page
+tokenizes the shell words, reads the method, URL, headers, `-u`, `-d` /
+`--data-urlencode`, `-G` and `--json`, and loads the result into the editor —
+with a note for every flag it had to leave behind — so it can then be saved
+into a collection.
+
+`WS` is a method of its own: the runtime opens one WebSocket session (RFC 6455,
+`ws` or `wss`, a hand-rolled client over the standard library), sends the
+request's messages in order with a short gap between them, listens for a
+collection window the page offers (1, 3 or 10 seconds), then closes and returns
+the whole transcript — status and handshake headers, each frame with direction,
+kind, time and size, the close code, byte counts and an honest truncation note.
+It is deliberately one-shot: the command runtime carries one answer line per
+call, so there is no live stream. One session is bounded at 50 messages of
+64 KiB each, 256 KiB sent in total, 200 frames and 128 KiB of transcript text,
+with a 60-second ceiling. A code action writes the same request as cURL,
+Python, Go, Node.js or PHP; a session's snippets use websocket-client,
+gorilla/websocket, `ws` and Ratchet, and cURL gets the handshake it can actually
+perform. Snippets are generated in the page from the same shape the send button
+uses. The rail shows one total for the section instead of a count per
+collection, every control and button shares one 30px height, framed buttons
+commit and quiet text buttons only move around the panel. Go source lives in
+`plugins/com.mypaste.hoppscotch/src/` (own `go.mod`).
 
 `com.mypaste.data-settings` — the data tab of the settings window — is a menu
 page with no runtime at all: the archive holds the manifest and the

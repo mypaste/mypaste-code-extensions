@@ -57,6 +57,21 @@ OFFICIAL = {
         ],
         "assets": {"panel.html": "panel.html"},
     },
+    "com.mypaste.hoppscotch": {
+        # A settings-window menu package with a runtime of its own: the page is
+        # the request builder and the workspace, and the binary is the only
+        # thing that dials a URL and the only thing that touches the saved
+        # document. It declares longRunning because one send may wait on a slow
+        # endpoint; the page caps a send at the API's own timeout.
+        "module": "plugins/com.mypaste.hoppscotch/src",
+        "entrypoint": "hoppscotch",
+        "package": "./cmd/mypaste-hoppscotch",
+        "targets": [
+            {"goos": "darwin", "goarch": "arm64"},
+            {"goos": "darwin", "goarch": "amd64"},
+        ],
+        "assets": {"panel.html": "panel.html"},
+    },
     "com.mypaste.code-edit": {
         # A UI package with a runtime of its own: the page plus the Go
         # formatter that runs in process. Only this package's surface can
