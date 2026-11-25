@@ -32,9 +32,11 @@
   `scripts/build-official.py` 构建。
 - **设置页包**（`plugins/com.mypaste.sync`、`plugins/com.mypaste.hosts`、
   `plugins/com.mypaste.data-settings`、`plugins/com.mypaste.data-stats`、
-  `plugins/com.mypaste.extract`、`plugins/com.mypaste.hoppscotch`）——手写
-  `panel.html`，sync、hosts、extract 与 hoppscotch 另加编译后的 Go runtime，
-  由 `scripts/build-official.py` 构建。
+  `plugins/com.mypaste.extract`、`plugins/com.mypaste.hoppscotch`）——一份
+  `panel.html`，sync、hosts、extract 与 hoppscotch 另加编译后的 Go runtime；
+  hoppscotch 的页面写在 `src/panel.html`，由 `scripts/build-surfaces.mjs`
+  压缩成 `panel.html` 后（菜单页上限 256 KiB）再由
+  `scripts/build-official.py` 打包。
 - **表面包**（`plugins/com.mypaste.calculator`、
   `plugins/com.mypaste.code-card`、`plugins/com.mypaste.code-edit`、
   `plugins/com.mypaste.diff-view`、`plugins/com.mypaste.httpstat`、
@@ -587,13 +589,17 @@ Go 源码在 `plugins/com.mypaste.sync/src/`（独立 `go.mod`）。
 发出：只走 `http` 与 `https`，最多十次重定向，单次发送 30 秒上限，回给页面
 状态、响应头、耗时、大小与最多 256 KiB 的正文；二进制响应只报告，不在页面里
 渲染——图片例外，以 base64 回给页面、上限 384 KiB，整条回答仍在宿主 1 MiB 的
-单行之內。整个工作区——集合、最近 100 次发送、环境与当前选中的环境——是一份存在
+单行之內。`multipart/form-data` 与 `application/x-www-form-urlencoded` 正文
+也是一张字段表，行尾的回形针把它改成文件行、填一条路径（`/…` 或 `~/…`）：
+runtime 自己打开文件并写入分段，文件字节不经过页面桥——整张表单与单个文件
+各 32 MiB，最多 200 个字段。整个工作区——集合、最近 100 次发送、环境与当前选中的环境——是一份存在
 包私有 `storage.plugin` 存储里的 JSON，写入前由 runtime 校验。manifest 另声明
 `entity.read`，只因宿主要求菜单页交出文本输入前必须声明它；runtime 只调用
 `storage.plugin`，从不读取宿主的实体。历史保存未展开
 的请求，所以环境里的值不会被复制到第二个地方；地址、请求头与正文都不写日志。
 包不代理任何请求，也没有 Hoppscotch Cloud、账号、工作区或同步功能。
-`hoppscotch.panel`（顺序 55）是手写的 `panel.html`，读取宿主的表面令牌与圆角
+`hoppscotch.panel`（顺序 55）是写在 `src/panel.html`、压缩后随包发出的
+`panel.html`，读取宿主的表面令牌与圆角
 阶梯，因此跟随应用的浅色或深色外观与调色板；工作区按 Hoppscotch 的
 方式排成树：集合与文件夹就地折叠，请求带彩色的方法标签，打开的请求用强调色
 标出，侧栏搜索同时过滤集合与历史；点进搜索框只是那条发丝线变成强调色，不再叠一圈
@@ -643,7 +649,12 @@ websocket-client、gorilla/websocket、`ws` 与 Ratchet，cURL 只给出它真�
 行，「复制」一次复制全文，「返回」或 Esc 回到编辑器，请求仍在原处。响应同理：
 「响应体 / 响应头 / 预览」三个标签，加上一个展开控件，让响应铺满整个工作区，
 再按「收起」回到编辑器。文档以纯文本复制，粘到任何 Markdown 编辑器或 wiki
-都能用。「预览」画的是答案本身而不是它的字节：HTML 放进带内容安全策略的沙箱
+都能用。三处代码都上色——响应体（按内容类型或其首字符）、生成的片段（按所在
+标签）与文档里的围栏（按围栏标签）——同一张词法表覆盖注释、键、字符串、数字、
+关键字、字面量、变量、标签与属性，浅色与深色各一套配色；超过 120 KiB 的正文
+保持素色。画出来的文档按渲染后 README 的样子排：前两级标题带一条线，引用站在
+左侧的竖线上，表格有发丝边框与带底色的表头，代码块落在代码纸面上并自带一条
+细边。「预览」画的是答案本身而不是它的字节：HTML 放进带内容安全策略的沙箱
 框里，不允许脚本也不允许联网；图片用 runtime 回传的 base64 直接显示；JSON 展开
 成可逐层折叠的树，行数有上限。不是图片的二进制、或超过预览上限的正文会说明
 原因，而不是留下一张空框。发送失败是一份报告而不是一句话：响应区写明 runtime

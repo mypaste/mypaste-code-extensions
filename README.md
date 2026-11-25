@@ -36,9 +36,11 @@ This repository holds:
 - **Settings-page packages** (`plugins/com.mypaste.sync`,
   `plugins/com.mypaste.hosts`, `plugins/com.mypaste.data-settings`,
   `plugins/com.mypaste.data-stats`, `plugins/com.mypaste.extract`,
-  `plugins/com.mypaste.hoppscotch`) — a hand-written `panel.html`, plus a
-  compiled Go runtime for sync, hosts, extract and hoppscotch;
-  built by `scripts/build-official.py`.
+  `plugins/com.mypaste.hoppscotch`) — a `panel.html` written as
+  `src/panel.html` and shipped minified (the host reads a menu page under
+  256 KiB), plus a compiled Go runtime for sync, hosts, extract and
+  hoppscotch; built by `scripts/build-official.py` after
+  `scripts/build-surfaces.mjs`.
 - **Run-script bridge packages** (`plugins/com.mypaste.boards`,
   `plugins/com.mypaste.saved-searches`, `plugins/com.mypaste.backup-scheduler`)
   — a manifest and a shell entrypoint that forwards one closed host call; the
@@ -763,7 +765,11 @@ redirects, a 30-second limit per send, and status, headers, duration, size and
 at most 256 KiB of body back to the page; a binary body is reported, never
 rendered, except an image, which comes back as base64 under a 384 KiB budget so
 the page can show it — small enough that the whole answer still fits the host's
-1 MiB line. The whole workspace — collections, the last 100 sends, environments
+1 MiB line. A `multipart/form-data` or `application/x-www-form-urlencoded` body
+is a field table like the query and header tables, and a row can be turned into
+a file row that carries a path (`/…` or `~/…`): the runtime opens the file and
+writes the part, so a file's bytes never cross the page bridge — 32 MiB per
+form and per file, 200 fields. The whole workspace — collections, the last 100 sends, environments
 and which one is active — is one JSON document in the package's private
 `storage.plugin` storage, validated by the runtime before it is written. The
 package also declares `entity.read` because the host refuses text pipe input
@@ -771,7 +777,8 @@ from a menu page without it; the runtime calls only `storage.plugin` and never
 reads host entities. The history keeps the unexpanded request, so an environment's values are never
 copied into a second place, and no URL, header or body is logged. Nothing is
 proxied and no Hoppscotch Cloud, account, workspace or sync feature exists in
-the package. `hoppscotch.panel` (order 55) is the hand-written `panel.html`; it
+the package. `hoppscotch.panel` (order 55) is the panel — written in
+`src/panel.html`, shipped minified as `panel.html`; it
 reads the host's surface tokens and radius ladder, so it takes the app's light
 or dark appearance and palette, and lays the workspace out as a
 Hoppscotch-style tree: collections and their folders fold in place,
@@ -849,7 +856,15 @@ text, and 返回 or Escape gives the editor back with the request still open. Th
 response does the same: a 响应体 / 响应头 / 预览 row of tabs, and an expand
 control that lets the answer take the whole workspace and folds back to the
 editor with 收起. The response body is also copied as plain text, and a
-document pastes into any Markdown editor or wiki. `预览` renders the answer
+document pastes into any Markdown editor or wiki. Code is drawn coloured in
+all three places — the response body (from its content type or its opening
+character), the generated snippets (from their tab) and a document's fenced
+blocks (from the fence's label) — from one token table covering comments, keys,
+strings, numbers, keywords, literals, variables, tags and attributes, with a
+palette for each appearance; a body over 120 KiB stays plain. The drawn
+document reads like a rendered README: the first two heading levels carry a
+rule, quotes stand on a left rule, tables have bordered cells and a tinted
+header, and code sits on the code paper with its own hairline. `预览` renders the answer
 rather than its bytes: an HTML page in a sandboxed frame with a policy that
 allows no scripts and no network, an image from the runtime's base64, and JSON
 as a tree that unfolds a level at a time under a row cap. A binary answer that
