@@ -113,17 +113,23 @@
     font-size: 12.5px;
   }
   .actions { display: flex; gap: 8px; flex: none; }
+  /* Host form system (D-1098): a quiet action is a 30px control with no
+     outline, ink-soft at rest, and a filled hover — the header's three
+     actions read as one family, not three boxes. */
   .quiet {
-    height: 28px;
-    padding: 0 11px;
-    border: 1px solid var(--line-strong);
+    height: 30px;
+    padding: 0 13px;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
-    color: var(--ink);
-    font: 600 12px/1 var(--font-body);
+    color: var(--ink-soft);
+    font: 600 11px/1 var(--font-body);
     cursor: pointer;
   }
-  .quiet:hover { background: var(--surface-raised); }
+  .quiet:hover {
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-raised));
+    color: var(--ink);
+  }
   .quiet:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .templates {
@@ -443,14 +449,14 @@
     align-items: center;
   }
   .editor input {
-    height: 28px;
+    height: 30px;
     min-width: 0;
-    padding: 0 8px;
+    padding: 0 10px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: var(--surface-solid);
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-raised));
     color: var(--ink);
-    font: 12px/1 var(--font-body);
+    font: 500 11.5px/1.2 var(--font-body);
   }
   .editor input::placeholder { color: var(--ink-soft); }
   .editor input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -461,16 +467,19 @@
   }
   .fine {
     flex: none;
-    height: 28px;
-    padding: 0 6px;
+    height: 30px;
+    padding: 0 8px;
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink-soft);
-    font: 600 11.5px/1 var(--font-body);
+    font: 600 11px/1 var(--font-body);
     cursor: pointer;
   }
-  .fine:hover { background: var(--surface-solid); color: var(--ink); }
+  .fine:hover {
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-raised));
+    color: var(--ink);
+  }
   .fine:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .fine:disabled { opacity: 0.45; cursor: default; }
   .tpl-add-field { align-self: flex-start; margin-left: -6px; }
@@ -479,15 +488,16 @@
   .editor-foot { display: flex; align-items: center; gap: 8px; }
   .editor-foot .spacer { flex: 1; }
   .editor-foot .primary {
-    height: 28px;
-    padding: 0 14px;
+    height: 30px;
+    padding: 0 13px;
     border: 0;
     border-radius: var(--radius-sm);
     background: var(--accent);
     color: var(--accent-ink);
-    font: 600 12px/1 var(--font-body);
+    font: 600 11px/1 var(--font-body);
     cursor: pointer;
   }
+  .editor-foot .primary:hover:not(:disabled) { filter: brightness(1.06); }
   .editor-foot .primary:disabled { opacity: 0.55; cursor: default; }
   .editor-foot .primary:focus-visible {
     outline: 2px solid var(--accent);
@@ -495,6 +505,11 @@
   }
 
   @media (max-width: 760px) {
+    /* Stacked panes are taller than a narrow frame (the pinned standalone
+       menu window, D-1220), so the page itself scrolls instead of clipping
+       the last pane. The preview surface keeps its frame; the host card
+       owns the scroll there. */
+    body:not([data-mode="preview"]) { overflow: auto; }
     .page { height: auto; }
     .workspace {
       display: flex;

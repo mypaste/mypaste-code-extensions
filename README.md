@@ -708,7 +708,12 @@ passphrase live only in the package's private `storage.plugin` directory
 saved schedule every 15 minutes; failures back off from 15 minutes up to 24
 hours. Both darwin binaries ship under `bin/<goos>/<goarch>/` (host D-1057),
 and the archive is the host's `.mypaste-backup` format unchanged, so either
-side can restore the other. Go source lives in `plugins/com.mypaste.sync/src/`
+side can restore the other. The page takes the host's surface tokens and radius
+ladder — the system appearance for its first frame, the host's `theme` answer
+from then on — draws its fields and its action row in the host's form system
+(D-1098: 30px controls, 11px labels, no outlines), and reflows from two columns
+to one when the menu window narrows. Go source lives in
+`plugins/com.mypaste.sync/src/`
 (own `go.mod`).
 
 `com.mypaste.hosts` — the hosts tab of the settings window — is a menu package
@@ -813,9 +818,12 @@ a menu page with no runtime: `stats.panel` (order 52) names a hand-written
 the weekday/hour heatmap and the source bars. It declares only `stats.read`,
 so the host computes every aggregate from its own SQLite connection and sends
 counts plus its form labels; item bodies, titles, asset bytes and paths never
-enter the page (host D-1121).
+enter the page (host D-1121). The page takes the host's surface tokens and its
+first frame follows the system appearance until the host's `theme` answer
+arrives, and its refresh control is the host's quiet 30px button rather than an
+outlined one of its own.
 
-`com.mypaste.extract` — the recognition tab of the settings window (2.0.1) —
+`com.mypaste.extract` — the recognition tab of the settings window (2.0.2) —
 is a UI package whose rules live in its own Go runtime. `extract.panel`
 (order 54) names a hand-written `panel.html`; the page asks `extract.scan`
 for every highlight and `extract.templates` to read or save the reader's own
@@ -845,10 +853,14 @@ the host's `copy` path, and templates stay in the package's private storage,
 removed with the package. The page follows the host rather than carrying a
 look of its own: it sends `{v: 1, type: "ready"}`, takes the menu channel's
 `theme` answer (scheme plus the host's colour and font tokens) as its palette,
-and keeps no derived token of its own where the host sends one. It also fills
-whatever frame the host gives it — the settings menu canvas and the dock
-stage are both the host's to size — so its panes scroll inside themselves and
-the page only scrolls when the window is shorter than the workspace needs.
+and keeps no derived token of its own where the host sends one. Its controls
+are the host's form metrics (D-1098: 30px fields, buttons and actions, 11px
+labels), so a row of actions reads as one family. It also fills whatever frame
+the host gives it — the settings menu canvas and the dock stage are both the
+host's to size — so its panes scroll inside themselves and the page only
+scrolls when the window is shorter than the workspace needs or too narrow for
+its two columns, where the panes stack and the page scrolls rather than clipping
+the last one.
 
 `com.mypaste.sql` — the SQL toolkit extension (5.0.0) — is surface-only: the
 archive is its manifest and one `preview.html`, and no process runs. The
