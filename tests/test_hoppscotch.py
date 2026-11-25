@@ -412,30 +412,76 @@ class PageTests(unittest.TestCase):
         self.assertIn(".response-bar { flex-wrap: wrap; }", PAGE)
 
     def test_a_key_value_table_draws_its_own_edges(self) -> None:
-        # 参数 / 请求头 / 环境变量 are tables: one frame, a header strip, a rule
-        # between rows, a rule between the columns, and a strip that says which
-        # pane the lit tab owns. An empty table says so inside its frame.
+        # 参数 / 请求头 / 表单 / 环境变量 are tables: one square hairline frame,
+        # a header strip, a rule between rows and a rule between the columns.
         self.assertIn('el("div", "kv-table")', PAGE)
         table = PAGE.index(".kv-table {")
-        self.assertIn("border: 1px solid var(--line-strong);",
-                      PAGE[table:PAGE.index("}", table)])
+        block = PAGE[table:PAGE.index("}", table)]
+        self.assertIn("border: 1px solid var(--line);", block)
+        self.assertNotIn("border-radius", block)
         head = PAGE.index(".kv-head {")
         self.assertIn("border-bottom: 1px solid var(--line);",
                       PAGE[head:PAGE.index("}", head)])
         # The header and the rows draw the one column rule in the same place.
-        self.assertIn(".kv-head-value { border-left: 1px solid var(--line); }", PAGE)
-        self.assertIn('el("span", "kv-head-value", "值")', PAGE)
+        self.assertIn(".kv-head span + span { border-left: 1px solid var(--line); }", PAGE)
+        self.assertIn('el("span", "", "键")', PAGE)
+        self.assertIn('el("span", "", "值")', PAGE)
         self.assertIn('el("div", "kv-cell")', PAGE)
-        cell = PAGE.index(".kv-cell {")
-        self.assertIn("border-left: 1px solid var(--line);",
-                      PAGE[cell:PAGE.index("}", cell)])
-        self.assertIn(".kv-empty {", PAGE)
-        self.assertIn('"还没有" + label + "。点「" + addLabel + "」加一行。"', PAGE)
+        self.assertIn(".kv-cell + .kv-cell { border-left: 1px solid var(--line); }", PAGE)
+        # The frame does not eat the focus ring: the focused cell draws the
+        # accent inside its own edges, so neighbouring cells keep their rule.
+        self.assertIn(".kv-row input[type=\"text\"]:focus { background: var(--surface-raised); box-shadow: inset 0 0 0 1.5px var(--accent); }", PAGE)
         tabs = PAGE.index(".tabs {")
         self.assertIn("border-bottom: 1px solid var(--line);",
                       PAGE[tabs:PAGE.index("}", tabs)])
         # The tab pairs inside another header do not own that edge.
         self.assertIn(".sheet-views, .code-tabs { border-bottom: 0; }", PAGE)
+
+    def test_a_table_grows_from_its_blank_row(self) -> None:
+        # Bruno's way: the list always ends with a blank row, and the first
+        # keystroke turns it into a row and leaves a new blank one behind. No
+        # add button, no empty-state row, no second way to add a row.
+        self.assertIn('el("div", "kv-row is-draft")', PAGE)
+        self.assertIn("function enterToDraft(input)", PAGE)
+        self.assertIn("draftKey.focus();", PAGE)
+        self.assertIn("list.push({ key: draftState.key, value: draftState.value, enabled: true });", PAGE)
+        self.assertIn("function renderKVInto(container, list, options)", PAGE)
+        for gone in ('"add-row"', '"kv-empty"', "添加参数", "添加请求头", "env-var-add"):
+            self.assertNotIn(gone, PAGE)
+        # Enter in a row hands off to the draft, the way a table takes a new line.
+        self.assertIn("function enterToDraft(input)", PAGE)
+        # The env dialog shares the one renderer instead of drawing its own table.
+        self.assertIn("renderKVInto(box, env.vars, {", PAGE)
+        self.assertIn("checkable: false,", PAGE)
+
+    def test_a_form_body_is_a_field_table(self) -> None:
+        # POST form bodies (表单 / 表单编码) are edited as the same key/value
+        # table and composed at send time; the textarea only holds the other
+        # body types.
+        self.assertIn('var FORM_TYPES = ["multipart/form-data", "application/x-www-form-urlencoded"];', PAGE)
+        self.assertIn("function isFormBody(type)", PAGE)
+        self.assertIn("function composeBody()", PAGE)
+        self.assertIn("function paintBody()", PAGE)
+        # The mode strip switches between the table and the textarea.
+        for mode in ("application/json", "multipart/form-data",
+                     "application/x-www-form-urlencoded", "text/plain", "application/xml"):
+            self.assertIn(f'data-body-mode="{mode}"', PAGE)
+        self.assertIn('id="body-fields"', PAGE)
+        self.assertIn('$("body-fields").hidden = !form;', PAGE)
+        self.assertIn('$("body-text").hidden = form;', PAGE)
+        self.assertNotIn('id="content-type"', PAGE)
+        # urlencoded escapes key and value; multipart writes one text/plain
+        # part per field under a fresh boundary and owns the Content-Type.
+        self.assertIn('encodeURIComponent(substitute(row.key)) + "=" +', PAGE)
+        self.assertIn("var boundary = \"----MyPasteForm\" + uid();", PAGE)
+        self.assertIn("'Content-Disposition: form-data; name=\"' +", PAGE)
+        self.assertIn('contentType: "multipart/form-data; boundary=" + boundary', PAGE)
+        self.assertIn("var composed = composeBody();", PAGE)
+        self.assertIn("headers.push({ name: \"Content-Type\", value: composed.contentType, enabled: true });", PAGE)
+        # A form body survives saving, snapshotting and the byte counter.
+        self.assertEqual(PAGE.count("bodyFields: clone(current.bodyFields),"), 2)
+        self.assertIn("request.bodyFields = normalizeRows(raw.bodyFields);", PAGE)
+        self.assertIn("var size = byteLength(composeBody().body);", PAGE)
 
     def test_a_long_response_line_wraps_instead_of_scrolling_sideways(self) -> None:
         # A token, a URL or a base64 run in the body wraps inside the pane; the
@@ -468,6 +514,13 @@ class PageTests(unittest.TestCase):
         self.assertIn("params.push({", PAGE)
         self.assertIn("result.contentType = \"application/x-www-form-urlencoded\";", PAGE)
         self.assertIn("truncateBytes(result.text, MAX_BODY)", PAGE)
+        # urlencoded and formdata arrive as a field table; only file rows are
+        # dropped, and the form body owns its Content-Type.
+        self.assertIn("result.fields = postmanFields(raw.urlencoded);", PAGE)
+        self.assertIn("result.fields = postmanFields(raw.formdata.filter(function (row) {", PAGE)
+        self.assertIn('note(notes, "form-data 里的文件字段没有导入，本扩展只发送文本字段。");', PAGE)
+        self.assertIn("bodyFields: body.fields,", PAGE)
+        self.assertIn("headers = headers.filter(function (row) {", PAGE)
         for node in ("collection-import", "dialog-import", "import-file", "import-confirm"):
             self.assertIn(f'id="{node}"', PAGE)
 
