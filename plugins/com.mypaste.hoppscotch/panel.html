@@ -1233,7 +1233,8 @@
           <span class="count" id="collection-total">0</span>
           <span class="spacer"></span>
           <button class="quiet" id="collection-fold" type="button" title="收起全部集合与文件夹">收起</button>
-          <button class="quiet" id="collection-import" type="button" title="从 Postman 集合导入">导入</button>
+          <button class="quiet" id="collection-import" type="button" title="从 Postman 集合或工作区备份导入">导入</button>
+          <button class="quiet" id="collection-export" type="button" title="把全部集合、环境与历史导出为一份工作区备份，复制到剪贴板">导出</button>
           <button class="quiet" id="collection-add" type="button">新建</button>
         </div>
         <div class="rail-pick" id="rail-pick" hidden>
@@ -1523,11 +1524,12 @@
       </button>
     </header>
     <div class="dialog-body">
-      <p class="import-lead" id="import-lead">选择 Postman 导出的集合 JSON（Collection v2 或 v2.1），也可以把 JSON 或一条 curl 命令粘贴到下面。集合会新建为一个集合；curl 命令会载入当前编辑器。</p>
+      <p class="import-lead" id="import-lead">选择 Postman 导出的集合 JSON（Collection v2 或 v2.1），或本扩展「导出」复制的工作区备份，也可以把 JSON 或一条 curl 命令粘贴到下面。集合会新建为一个集合；工作区备份按 ID 并回当前工作区，已有的跳过；curl 命令会载入当前编辑器。</p>
       <label class="field" id="import-file-field"><span>文件</span><input type="file" id="import-file" accept=".json,.sh,.txt,application/json,text/plain"></label>
       <label class="field" id="import-text-field"><span>或粘贴 JSON / curl</span>
         <textarea class="import-text" id="import-text" spellcheck="false" placeholder='{"info": {"name": "我的集合"}, "item": [ … ]}
-或：curl https://api.example.com/users -H "Accept: application/json"' aria-label="集合 JSON 或 curl 命令"></textarea>
+或：本扩展「导出」复制的工作区备份
+或：curl https://api.example.com/users -H "Accept: application/json"' aria-label="集合 JSON、工作区备份或 curl 命令"></textarea>
       </label>
       <p class="dialog-error" id="import-error" hidden></p>
       <p class="import-result" id="import-result" hidden></p>
@@ -1619,6 +1621,13 @@
   var HOLD_CHOICES = [1000, 3000, 10000];
 
   var state = blankState();
+  // The page opens blank and asks for the saved workspace; the runtime is a
+  // separate process, so that answer can take a moment. Nothing is written
+  // before it arrives — a save in that window would store the blank page over
+  // the workspace — and a local change made meanwhile is merged with what
+  // arrives instead of being replaced by it.
+  var loadPending = true;
+  var stateTouched = false;
   var current = blankRequest();
   var source = null;
   var responseText = "";
@@ -1967,11 +1976,14 @@
 
   function scheduleSave() {
     clearTimeout(saveTimer);
+    stateTouched = true;
+    if (loadPending) return;
     setSaveState("saving");
     saveTimer = setTimeout(flushSave, 500);
   }
 
   function flushSave() {
+    if (loadPending) { stateTouched = true; return; }
     if (saving) { saveAgain = true; return; }
     saving = true;
     saveAgain = false;
@@ -1993,29 +2005,47 @@
   }
 
   function loadWorkspace() {
+    loadPending = true;
+    setSaveState("saving", "正在载入本机工作区…");
     invoke({ action: "load" }).then(function (answer) {
+      loadPending = false;
       if (answer && answer.ok === true && answer.state) {
-        state = normalizeState(answer.state);
-        foldWholeTree();
-        renderEnvironmentSelect();
-        renderCollections();
-        renderHistory();
-        setSaveState("");
+        var loaded = normalizeState(answer.state);
+        if (stateTouched) {
+          // Something was created or changed before the answer arrived. The
+          // saved workspace joins it by ID; nothing local is replaced, and
+          // the arriving collections stay folded like the rest of a workspace.
+          var local = {};
+          state.collections.forEach(function (collection) { local[collection.id] = true; });
+          mergeWorkspaceState(loaded);
+          state.collections.forEach(function (collection) {
+            if (local[collection.id]) return;
+            collapsed[collection.id] = true;
+            collection.folders.forEach(function (folder) { collapsed[folder.id] = true; });
+          });
+        } else {
+          state = loaded;
+          foldWholeTree();
+        }
       } else {
         if (answer && answer.error && answer.error.message) {
           notify(answer.error.message, "error");
         }
-        state = blankState();
-        renderEnvironmentSelect();
-        renderCollections();
-        renderHistory();
-        setSaveState("");
+        if (!stateTouched) state = blankState();
       }
+      renderEnvironmentSelect();
+      renderCollections();
+      renderHistory();
+      setSaveState("");
       syncForm();
       updateSourceHint();
+      refreshSource();
+      if (stateTouched) scheduleSave();
     }).catch(function (error) {
+      loadPending = false;
       setSaveState("error", "读取失败：" + (error.message || ""));
       notify("无法读取本机工作区，本次从空白开始", "error");
+      if (stateTouched) scheduleSave();
     });
   }
 
@@ -4173,8 +4203,157 @@
   }
 
   var IMPORT_LEAD = "选择 Postman 导出的集合 JSON（Collection v2 或 v2.1），" +
-    "也可以把 JSON 或一条 curl 命令粘贴到下面。集合会新建为一个集合；" +
+    "或本扩展「导出」复制的工作区备份，也可以把 JSON 或一条 curl 命令粘贴到下面。" +
+    "集合会新建为一个集合；工作区备份按 ID 并回当前工作区，已有的跳过；" +
     "curl 命令会载入当前编辑器。";
+
+  // --- export and restore ------------------------------------------------
+
+  // The whole workspace leaves as one document: the page's own saved shape
+  // with a marker around it. A backup is readable in an editor and loads back
+  // through the same normalizer that guards the stored file.
+  var BACKUP_FORMAT = "mypaste.hoppscotch.workspace";
+  var COPY_LIMIT = 1 << 20; // the host refuses a longer copy line
+
+  function workspaceBackup() {
+    var body = clone(state);
+    var dropped = 0;
+    function build() {
+      return JSON.stringify({
+        format: BACKUP_FORMAT,
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        workspace: body
+      }, null, 2);
+    }
+    var raw = build();
+    // The saved workspace already fits 256 KiB, so this only bites when the
+    // page holds more than it has saved yet; the oldest sends go first.
+    while (raw.length > COPY_LIMIT && body.history.length) {
+      body.history.pop();
+      dropped++;
+      raw = build();
+    }
+    var requests = 0;
+    body.collections.forEach(function (collection) {
+      requests += collection.requests.length;
+    });
+    return {
+      text: raw,
+      collections: body.collections.length,
+      requests: requests,
+      environments: body.environments.length,
+      history: body.history.length,
+      dropped: dropped
+    };
+  }
+
+  function exportWorkspace() {
+    var backup = workspaceBackup();
+    if (backup.text.length > COPY_LIMIT) {
+      notify("工作区超过 1 MiB，无法一次复制；请先删减集合里的内容。", "error");
+      return;
+    }
+    copyText(backup.text);
+    notify("已复制工作区备份：" + backup.collections + " 个集合、" +
+      backup.requests + " 条请求、" + backup.environments + " 个环境、" +
+      backup.history + " 条历史，" + formatBytes(byteLength(backup.text)) +
+      (backup.dropped ? "；为放进剪贴板省略了 " + backup.dropped + " 条较旧的历史" : ""));
+  }
+
+  // The workspace a backup carries, or null. The wrapped document is the one
+  // 导出 writes; a bare saved file (collections and environments, no Postman
+  // markers) restores too, so a copy of the stored workspace is a backup.
+  function backupWorkspaceOf(value) {
+    if (!value || typeof value !== "object") return null;
+    if (value.format === BACKUP_FORMAT) {
+      return value.workspace && typeof value.workspace === "object" ? value.workspace : null;
+    }
+    if (!("info" in value) && !("item" in value) &&
+        Array.isArray(value.collections) && Array.isArray(value.environments)) {
+      return value;
+    }
+    return null;
+  }
+
+  // A restore merges by ID: nothing already in the workspace is replaced or
+  // removed, and importing the same backup twice adds nothing the second
+  // time. The caps the page saves under still hold after the merge. The same
+  // merge takes the saved workspace that answers a slow load.
+  function mergeWorkspaceState(incoming) {
+    var added = { collections: 0, requests: 0, environments: 0, history: 0 };
+    var known = 0;
+    incoming.collections.forEach(function (collection) {
+      var exists = state.collections.some(function (current) {
+        return current.id === collection.id;
+      });
+      if (exists || state.collections.length >= 200) { known++; return; }
+      state.collections.push(collection);
+      added.collections++;
+      added.requests += collection.requests.length;
+    });
+    incoming.environments.forEach(function (environment) {
+      var exists = state.environments.some(function (current) {
+        return current.id === environment.id;
+      });
+      if (exists || state.environments.length >= 50) { known++; return; }
+      state.environments.push(environment);
+      added.environments++;
+    });
+    var seen = {};
+    state.history.forEach(function (entry) { seen[entry.id] = true; });
+    incoming.history.forEach(function (entry) {
+      if (seen[entry.id]) { known++; return; }
+      seen[entry.id] = true;
+      state.history.push(entry);
+      added.history++;
+    });
+    state.history.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); });
+    state.history = state.history.slice(0, 100);
+    if (!activeEnvironment() && incoming.activeEnvironment &&
+        state.environments.some(function (env) {
+          return env.id === incoming.activeEnvironment;
+        })) {
+      state.activeEnvironment = incoming.activeEnvironment;
+    }
+    return { added: added, known: known };
+  }
+
+  function restoreWorkspace(raw) {
+    var outcome = mergeWorkspaceState(normalizeState(raw));
+    trimForStorage();
+    renderEnvironmentSelect();
+    renderCollections();
+    renderHistory();
+    updateSourceHint();
+    scheduleSave();
+    return outcome;
+  }
+
+  function runBackupRestore(raw) {
+    var outcome = restoreWorkspace(raw);
+    var added = outcome.added;
+    importDone = true;
+    $("import-confirm").textContent = "完成";
+    $("import-cancel").hidden = true;
+    $("import-error").hidden = true;
+    $("import-file-field").hidden = true;
+    $("import-text-field").hidden = true;
+    $("import-lead").textContent = "工作区备份已并回当前工作区，点「完成」回到工作区。";
+    var lines = [];
+    if (added.collections || added.environments || added.history) {
+      lines.push("已恢复 " + added.collections + " 个集合（" + added.requests +
+        " 条请求）、" + added.environments + " 个环境、" + added.history + " 条历史。");
+    } else {
+      lines.push("这个备份里的内容都已在工作区里，没有新增。");
+    }
+    if (outcome.known) {
+      lines.push("另有 " + outcome.known + " 项已存在或超过上限，跳过。");
+    }
+    var result = $("import-result");
+    result.textContent = lines.join("\n");
+    result.hidden = false;
+  }
 
   function openImportDialog() {
     importFileText = "";
@@ -4228,6 +4407,17 @@
     }
     if (looksLikeCurl(source)) {
       runCurlImport(source);
+      return;
+    }
+    var candidate = null;
+    try {
+      candidate = JSON.parse(source);
+    } catch (error) {
+      candidate = null;
+    }
+    var backup = backupWorkspaceOf(candidate);
+    if (backup) {
+      runBackupRestore(backup);
       return;
     }
     if (state.collections.length >= 200) {
@@ -6236,6 +6426,7 @@
       selectExample(this.value);
     });
     $("collection-import").addEventListener("click", openImportDialog);
+    $("collection-export").addEventListener("click", exportWorkspace);
     $("import-close").addEventListener("click", closeDialogs);
     $("import-cancel").addEventListener("click", closeDialogs);
     $("import-confirm").addEventListener("click", function () {

@@ -807,6 +807,18 @@ tokenizes the shell words, reads the method, URL, headers, `-u`, `-d` /
 with a note for every flag it had to leave behind — so it can then be saved
 into a collection.
 
+The whole workspace leaves and comes back through the same dialog. An 导出
+action copies one JSON document — marked `mypaste.hoppscotch.workspace`, with
+every collection, its folders, requests and saved examples, every environment
+and the last 100 sends — to the clipboard, since a menu page cannot write a
+file; the toast names the counts and the size. 导入 reads that document back,
+wrapped or bare, and merges it by ID: nothing already in the workspace is
+replaced or removed, importing the same backup twice adds nothing, and a
+restored environment becomes active only when none is chosen. A backup stays
+under the page's own save budget, and if it ever grew past the host's 1 MiB
+copy line the oldest sends would be left out with a note rather than breaking
+the copy.
+
 `WS` is a method of its own: the runtime opens one WebSocket session (RFC 6455,
 `ws` or `wss`, a hand-rolled client over the standard library), sends the
 request's messages in order with a short gap between them, listens for a

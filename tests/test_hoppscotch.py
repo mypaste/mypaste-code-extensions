@@ -295,7 +295,8 @@ class PageTests(unittest.TestCase):
         # workspace starts with every collection and folder folded, and the
         # reader opens what they are working in.
         self.assertIn("function foldWholeTree()", PAGE)
-        self.assertIn("state = normalizeState(answer.state);\n        foldWholeTree();", PAGE)
+        self.assertIn("var loaded = normalizeState(answer.state);", PAGE)
+        self.assertIn("state = loaded;\n          foldWholeTree();", PAGE)
         self.assertIn("if (treeHasCollapsed()) collapsed = {};\n    else foldWholeTree();", PAGE)
         self.assertIn("collapsed[collection.id] = true;", PAGE)
         self.assertIn("collapsed[folder.id] = true;", PAGE)
@@ -396,6 +397,51 @@ class PageTests(unittest.TestCase):
                      'case "--data-raw":', 'case "--data-urlencode":',
                      'case "-u":', 'case "-G":', 'case "-I":', 'case "--json":'):
             self.assertIn(flag, PAGE)
+
+    def test_the_whole_workspace_exports_and_restores(self) -> None:
+        # 导出 copies one marked document — every collection, example,
+        # environment and send — and 导入 reads it back by ID, so a restored
+        # workspace never loses what it already had and a second restore adds
+        # nothing.
+        self.assertIn('id="collection-export"', PAGE)
+        self.assertIn('$("collection-export").addEventListener("click", exportWorkspace);', PAGE)
+        self.assertIn('var BACKUP_FORMAT = "mypaste.hoppscotch.workspace";', PAGE)
+        self.assertIn("var COPY_LIMIT = 1 << 20;", PAGE)
+        for function in ("workspaceBackup()", "exportWorkspace()",
+                         "backupWorkspaceOf(value)", "restoreWorkspace(raw)",
+                         "runBackupRestore(raw)"):
+            self.assertIn(f"function {function}", PAGE)
+        self.assertIn("format: BACKUP_FORMAT,", PAGE)
+        self.assertIn("exportedAt: new Date().toISOString(),", PAGE)
+        self.assertIn("workspace: body", PAGE)
+        # A copy of the stored document restores too, and nothing that a
+        # Postman collection would carry is mistaken for one.
+        self.assertIn('!(\"info\" in value) && !(\"item\" in value)', PAGE)
+        # The merge keys on IDs and keeps the page's own caps.
+        self.assertIn("return current.id === collection.id;", PAGE)
+        self.assertIn("return current.id === environment.id;", PAGE)
+        self.assertIn("state.history.sort(", PAGE)
+        self.assertIn("state.history.slice(0, 100)", PAGE)
+        self.assertIn("state.collections.length >= 200", PAGE)
+        self.assertIn("state.environments.length >= 50", PAGE)
+        self.assertIn("trimForStorage();\n    renderEnvironmentSelect();", PAGE)
+        self.assertIn("var backup = backupWorkspaceOf(candidate);", PAGE)
+        self.assertIn("工作区备份", PAGE)
+
+    def test_a_slow_load_never_drops_a_local_change(self) -> None:
+        # The workspace comes from a separate runtime process, so the answer
+        # can arrive after the reader has already made something. Nothing is
+        # written before that answer — it would store the blank page over the
+        # workspace — and what did get made is merged, not replaced.
+        self.assertIn("var loadPending = true;", PAGE)
+        self.assertIn("var stateTouched = false;", PAGE)
+        self.assertIn("if (loadPending) return;", PAGE)
+        self.assertIn("if (loadPending) { stateTouched = true; return; }", PAGE)
+        self.assertIn("function mergeWorkspaceState(incoming)", PAGE)
+        self.assertIn("mergeWorkspaceState(loaded);", PAGE)
+        self.assertIn("if (stateTouched) scheduleSave();", PAGE)
+        # The arriving collections stay folded, like the rest of a workspace.
+        self.assertIn("collapsed[collection.id] = true;", PAGE)
 
     def test_the_page_generates_the_request_as_code(self) -> None:
         # Postman's code action: the shape the send button would use, written
