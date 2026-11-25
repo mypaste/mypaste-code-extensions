@@ -20,7 +20,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.0.0"
+const Version = "1.0.1"
 
 const (
 	commandCall = "hoppscotch.call"

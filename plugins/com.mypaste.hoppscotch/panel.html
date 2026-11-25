@@ -166,9 +166,12 @@
     background: var(--surface-raised);
     color: var(--ink-soft);
   }
+  /* Focus here is the hairline turning accent, nothing more: the field already
+     sits on its own surface, and a tinted ring around it reads as a filled
+     rounded slab laid over the tree. */
   .rail-search:focus-within {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-tint);
+    color: var(--accent);
   }
   .rail-search svg { flex: none; width: 12px; height: 12px; }
   /* The control rule further down paints every text field; the rail's search
@@ -183,7 +186,11 @@
     color: var(--ink);
     font-size: 12px;
     outline: none;
+    box-shadow: none;
   }
+  /* The control rule paints a ring on every focused text field; inside the
+     search this input is borderless, so the ring would draw a second box. */
+  .rail-search input[type="text"]:focus { box-shadow: none; }
   .rail-search input::placeholder { color: var(--ink-soft); }
 
   .rail-body {
@@ -301,6 +308,66 @@
     color: var(--ink-soft);
     font-size: 11px;
   }
+  /* Dragging: the row that moves fades, and the row under the pointer says
+     where it would land — a hairline between two rows, or the target row
+     tinted for a folder or collection that takes it in. */
+  .tree-row { cursor: pointer; user-select: none; }
+  .tree-row.is-dragging { opacity: 0.4; }
+  .tree-row.drop-into { background: var(--accent-tint); }
+  .tree-row.drop-before::after,
+  .tree-row.drop-after::after {
+    content: "";
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    height: 2px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    pointer-events: none;
+  }
+  .tree-row.drop-before::after { top: -1px; }
+  .tree-row.drop-after::after { bottom: -1px; }
+  body.is-tree-dragging,
+  body.is-tree-dragging .tree-row { cursor: grabbing; }
+  .tree-ghost {
+    position: fixed;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 240px;
+    padding: 5px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.18);
+    color: var(--ink);
+    font-size: 12.5px;
+    pointer-events: none;
+  }
+  .tree-ghost-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Picking: a batch of rows that moves together. The mark sits in the row's
+     action strip so the row keeps its rhythm, and a picked row keeps that
+     strip visible with the check drawn in it. A batch moving over the tree
+     tints the row it would land on, like a single row already does. */
+  .tree-row.is-picked { background: var(--control-fill); }
+  .tree-row.is-picked .tree-actions { opacity: 1; }
+  .tree-check .tick { opacity: 0; }
+  .tree-row.is-picked .tree-check { color: var(--accent); }
+  .tree-row.is-picked .tree-check .tick { opacity: 1; }
+  .rail-pick {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 8px;
+    color: var(--ink-soft);
+    font-size: 11.5px;
+  }
+  .rail-pick .spacer { flex: 1; }
 
   .method {
     flex: none;
@@ -522,6 +589,9 @@
   .crumb.is-current { color: var(--ink); font-weight: 600; }
   .crumb-sep { flex: none; width: 9px; height: 9px; opacity: 0.7; }
   .work-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  /* The rail is a column above 760px; narrower windows hide it behind a
+     drawer button so the pane in use keeps the whole width. */
+  .rail-toggle { display: none; flex: none; }
   .source {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -846,6 +916,90 @@
   .header-name { color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; }
   .header-value { word-break: break-all; }
 
+  /* A failed request is a report, not one sentence: the reason, the request
+     it was about, and what to check next. */
+  .failure {
+    align-self: center;
+    width: 100%;
+    max-width: 560px;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid color-mix(in srgb, var(--danger) 34%, transparent);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+  }
+  .failure-head { display: flex; align-items: baseline; gap: 8px; }
+  .failure-code {
+    flex: none;
+    padding: 1px 6px;
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+    border-radius: var(--radius-xs);
+    color: var(--danger);
+    font: 600 10px/1.5 var(--font-mono);
+    letter-spacing: 0.04em;
+  }
+  .failure-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .failure-message {
+    margin: 0;
+    color: var(--ink);
+    font: 12px/1.6 var(--font-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .failure-rows {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 12px;
+    margin: 0;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--line);
+    font-size: 11.5px;
+  }
+  .failure-rows dt { color: var(--ink-soft); white-space: nowrap; }
+  .failure-rows dd { margin: 0; font-family: var(--font-mono); overflow-wrap: anywhere; }
+  .failure-hint { margin: 0; color: var(--ink-soft); font-size: 11.5px; line-height: 1.6; }
+  .failure-actions { display: flex; }
+
+  /* The preview draws what the body cannot print: a page, an image, a JSON
+     tree. A page renders in a sandbox with no scripts and no network. */
+  .preview { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .preview-frame {
+    flex: 1;
+    min-height: 320px;
+    width: 100%;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: #fff;
+  }
+  .preview-image-wrap {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    place-items: center;
+    overflow: auto;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-solid);
+  }
+  .preview-image { max-width: 100%; max-height: 100%; border-radius: var(--radius-sm); }
+  .json-tree {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+    background: var(--code-surface);
+    color: var(--code-ink);
+    font: 11.5px/1.7 var(--font-mono);
+    overflow: auto;
+  }
+  .json-tree details { margin-left: 14px; }
+  .json-tree summary { cursor: pointer; }
+  .json-key { color: color-mix(in srgb, var(--code-ink) 60%, transparent); }
+  .json-empty { color: color-mix(in srgb, var(--code-ink) 55%, transparent); }
+
   /* --- dialogs --------------------------------------------------------- */
 
   /* No scrim: the workbench stays readable while a dialog is open, so the
@@ -897,9 +1051,37 @@
   .dialog-foot .spacer { flex: 1; }
   .dialog-error { margin: 4px 0 0; color: var(--danger); font-size: 11.5px; }
 
-  /* The generated snippet takes the dialog's remaining height; its own
-     scroll keeps a long request readable without growing the frame. */
-  #dialog-code .dialog-body { display: flex; flex-direction: column; padding-top: 10px; }
+  /* --- sheet ----------------------------------------------------------- */
+
+  /* Generated code and documents open in place: the workspace hands the page
+     to one sheet, so reading a snippet never covers the request it came from.
+     The response's expand uses the same one-column arrangement. */
+  .workspace.is-sheet, .workspace.is-response { grid-template-rows: minmax(0, 1fr); }
+  .workspace.is-sheet > :not(.sheet) { display: none; }
+  .workspace.is-response > :not(.response) { display: none; }
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--surface-raised);
+  }
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 42px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sheet-views { flex: none; padding: 0; }
+  .sheet-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 18px 18px;
+  }
   .code-tabs { flex: none; padding: 0; margin-bottom: 10px; }
   .code-snippet {
     flex: 1;
@@ -914,7 +1096,29 @@
     font: 11.5px/1.65 var(--font-mono);
     white-space: pre;
   }
-  #dialog-code .hint { flex: none; margin-top: 8px; }
+  /* A document is prose: it wraps at the page width instead of scrolling
+     sideways like a code snippet. */
+  #sheet-snippet.is-doc { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sheet-body .hint { flex: none; margin-top: 8px; }
+  .doc-scope {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    color: var(--ink-soft);
+    font-size: 11.5px;
+  }
+  .doc-scope .select-wrap { min-width: 220px; }
+  #dialog-move .dialog-body { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }
+  .move-target {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-soft);
+    font-size: 11.5px;
+  }
+  .move-target .select-wrap { flex: 1; min-width: 0; }
 
   .env-layout { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 14px; height: 100%; }
   .env-list-col { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); padding-right: 12px; }
@@ -959,6 +1163,46 @@
     .app { grid-template-columns: 236px minmax(0, 1fr); }
     .source { display: none; }
   }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .rail {
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 40;
+      width: min(300px, 86vw);
+      transform: translateX(-102%);
+      transition: transform 0.18s ease;
+      box-shadow: 0 0 0 1px var(--line), 14px 0 34px rgba(0, 0, 0, 0.18);
+    }
+    .app.is-drawer .rail { transform: none; }
+    .rail-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      background: color-mix(in srgb, var(--ink) 18%, transparent);
+    }
+    .rail-toggle { display: inline-flex; }
+    .work-head { padding: 0 12px; gap: 8px; }
+    .request-bar { flex-wrap: wrap; padding: 10px 12px 6px; }
+    .request-bar .url { flex: 1 1 180px; }
+    .request-meta { padding: 2px 12px 10px; flex-wrap: wrap; }
+    .tabs { overflow-x: auto; }
+    .response-tabs { padding: 0 12px; }
+    .response-head { padding: 10px 12px 4px; }
+    .response-body, .sheet-body { padding-left: 12px; padding-right: 12px; }
+    .sheet-head { padding: 0 12px; }
+    .code-tabs { overflow-x: auto; }
+  }
+  @media (max-width: 560px) {
+    .work-actions { gap: 4px; }
+    .work-actions .quiet { padding: 0 5px; }
+    .request-meta .resolved { flex-basis: 100%; overflow-wrap: anywhere; }
+    .response-head .metrics { flex-basis: 100%; }
+    .response-actions { width: 100%; justify-content: flex-end; }
+    .failure { padding: 12px; }
+  }
 </style>
 </head>
 <body>
@@ -988,8 +1232,15 @@
           <span>集合</span>
           <span class="count" id="collection-total">0</span>
           <span class="spacer"></span>
+          <button class="quiet" id="collection-fold" type="button" title="收起全部集合与文件夹">收起</button>
           <button class="quiet" id="collection-import" type="button" title="从 Postman 集合导入">导入</button>
           <button class="quiet" id="collection-add" type="button">新建</button>
+        </div>
+        <div class="rail-pick" id="rail-pick" hidden>
+          <span id="rail-pick-count">已选 0 项</span>
+          <span class="spacer"></span>
+          <button class="quiet" id="rail-pick-move" type="button" title="把选中的请求、文件夹或集合移到另一个集合">移动…</button>
+          <button class="quiet" id="rail-pick-clear" type="button">取消</button>
         </div>
         <form class="inline-form" id="collection-form" hidden>
           <input type="text" id="collection-name" placeholder="集合名称" aria-label="集合名称" maxlength="60">
@@ -1022,9 +1273,13 @@
       <span id="save-state">数据只保存在本机</span>
     </div>
   </aside>
+  <div class="rail-scrim" id="rail-scrim" hidden></div>
 
   <main class="workspace">
     <header class="work-head">
+      <button class="icon-button rail-toggle" id="rail-toggle" type="button" title="打开侧栏" aria-label="打开侧栏" aria-expanded="false" aria-controls="rail-collections">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
       <div class="crumbs">
         <span class="crumb" id="crumb-collection">工作区</span>
         <svg class="crumb-sep" id="crumb-sep" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.4 2L6.6 5l-3.2 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1033,6 +1288,7 @@
       <div class="work-actions">
         <span class="source" id="source" hidden></span>
         <button class="quiet" id="generate-code" type="button" title="把当前请求生成 cURL、Python、Go、Node.js 或 PHP 代码">代码</button>
+        <button class="quiet" id="generate-doc" type="button" title="把当前请求或集合生成 Markdown 文档">文档</button>
         <button class="quiet" id="new-request" type="button">新请求</button>
       </div>
     </header>
@@ -1136,17 +1392,60 @@
           <button class="quiet danger-link" id="example-delete" type="button" hidden>删除示例</button>
           <button class="ghost" id="copy-response" type="button" hidden>复制响应</button>
           <button class="ghost" id="save-example" type="button" hidden>保存响应</button>
+          <button class="ghost" id="response-expand" type="button" title="把响应展开到整个页面">展开</button>
         </span>
       </header>
       <div class="tabs response-tabs" role="tablist" aria-label="响应">
         <button class="tab is-active" data-rtab="body" role="tab" aria-selected="true">响应体</button>
+        <button class="tab" data-rtab="preview" role="tab" aria-selected="false">预览</button>
         <button class="tab" data-rtab="headers" role="tab" aria-selected="false">响应头 <span class="count" id="count-resheaders">0</span></button>
       </div>
       <div class="response-body">
         <div class="code" id="response-text" hidden><pre class="code-lines" aria-hidden="true"></pre><pre class="code-text"></pre></div>
+        <div class="preview" id="response-preview" hidden></div>
         <div class="frames" id="response-frames" hidden></div>
         <div class="header-table" id="response-headers" hidden></div>
+        <div class="failure" id="response-failure" hidden>
+          <div class="failure-head">
+            <span class="failure-code" id="failure-code"></span>
+            <span class="failure-title" id="failure-title"></span>
+          </div>
+          <pre class="failure-message" id="failure-message"></pre>
+          <dl class="failure-rows" id="failure-rows"></dl>
+          <p class="failure-hint" id="failure-hint"></p>
+          <div class="failure-actions">
+            <button class="ghost" id="failure-copy" type="button">复制详情</button>
+          </div>
+        </div>
         <div class="note" id="response-note">还没有响应。填写地址后按 ⌘↩ 发送。</div>
+      </div>
+    </section>
+    <section class="sheet" id="sheet" hidden aria-label="生成内容">
+      <header class="sheet-head">
+        <div class="tabs sheet-views" role="tablist" aria-label="生成内容">
+          <button class="tab is-active" data-sheet="code" role="tab" aria-selected="true">代码</button>
+          <button class="tab" data-sheet="doc" role="tab" aria-selected="false">文档</button>
+        </div>
+        <span class="spacer"></span>
+        <button class="ghost" id="sheet-copy" type="button">复制代码</button>
+        <button class="primary" id="sheet-back" type="button">返回</button>
+      </header>
+      <div class="sheet-body">
+        <div class="tabs code-tabs" id="sheet-langs" role="tablist" aria-label="语言">
+          <button class="tab is-active" data-clang="curl" role="tab" aria-selected="true">cURL</button>
+          <button class="tab" data-clang="python" role="tab" aria-selected="false">Python</button>
+          <button class="tab" data-clang="go" role="tab" aria-selected="false">Go</button>
+          <button class="tab" data-clang="node" role="tab" aria-selected="false">Node.js</button>
+          <button class="tab" data-clang="php" role="tab" aria-selected="false">PHP</button>
+        </div>
+        <label class="doc-scope" id="sheet-scopes" hidden>范围
+          <span class="select-wrap">
+            <select id="doc-scope" aria-label="文档范围"></select>
+            <span class="select-caret" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M2 3.6L5 6.6l3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          </span>
+        </label>
+        <pre class="code-snippet" id="sheet-snippet"></pre>
+        <p class="hint" id="sheet-note"></p>
       </div>
     </section>
   </main>
@@ -1240,28 +1539,26 @@
     </footer>
   </div>
 
-  <div class="dialog wide" id="dialog-code" role="dialog" aria-modal="true" aria-labelledby="code-title" hidden>
+  <div class="dialog" id="dialog-move" role="dialog" aria-modal="true" aria-labelledby="move-title" hidden>
     <header class="dialog-head">
-      <h2 id="code-title">生成代码</h2>
-      <button class="icon-button" id="code-close" type="button" title="关闭" aria-label="关闭">
+      <h2 id="move-title">移动</h2>
+      <button class="icon-button" id="move-close" type="button" title="关闭" aria-label="关闭">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
     </header>
     <div class="dialog-body">
-      <div class="tabs code-tabs" role="tablist" aria-label="语言">
-        <button class="tab is-active" data-clang="curl" role="tab" aria-selected="true">cURL</button>
-        <button class="tab" data-clang="python" role="tab" aria-selected="false">Python</button>
-        <button class="tab" data-clang="go" role="tab" aria-selected="false">Go</button>
-        <button class="tab" data-clang="node" role="tab" aria-selected="false">Node.js</button>
-        <button class="tab" data-clang="php" role="tab" aria-selected="false">PHP</button>
-      </div>
-      <pre class="code-snippet" id="code-snippet"></pre>
-      <p class="hint" id="code-note"></p>
+      <label class="move-target">目标
+        <span class="select-wrap">
+          <select id="move-target" aria-label="目标集合"></select>
+          <span class="select-caret" aria-hidden="true"><svg viewBox="0 0 10 10"><path d="M2 3.6L5 6.6l3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </span>
+      </label>
+      <p class="hint" id="move-note"></p>
     </div>
     <footer class="dialog-foot">
       <span class="spacer"></span>
-      <button class="ghost" id="code-copy" type="button">复制</button>
-      <button class="primary" id="code-done" type="button">完成</button>
+      <button class="ghost" id="move-cancel" type="button">取消</button>
+      <button class="primary" id="move-confirm" type="button">移动</button>
     </footer>
   </div>
 </div>
@@ -1340,7 +1637,10 @@
   var dialogReturnFocus = null;
   var sideReturnFocus = null;
   var noteVisible = false;
+  var failureVisible = false;
   var lastResponse = null;
+  // The request the last send was about; a failure report names it.
+  var lastAttempt = null;
   var exampleId = "";
   var pendingExample = false;
   var importFileText = "";
@@ -1348,8 +1648,12 @@
   // The rail is a tree the reader folds; the filter is only a view.
   var railFilter = "";
   var collapsed = {};
+  // A batch of rows picked to move together, by id, and the row a range
+  // starts from.
+  var picked = {};
+  var pickAnchor = null;
 
-  var MAIN_DIALOGS = ["dialog-save", "dialog-env", "dialog-import", "dialog-code"];
+  var MAIN_DIALOGS = ["dialog-save", "dialog-env", "dialog-import", "dialog-move"];
   var SIDE_DIALOGS = ["dialog-prompt", "dialog-confirm"];
 
   // --- host channel ------------------------------------------------------
@@ -1692,6 +1996,7 @@
     invoke({ action: "load" }).then(function (answer) {
       if (answer && answer.ok === true && answer.state) {
         state = normalizeState(answer.state);
+        foldWholeTree();
         renderEnvironmentSelect();
         renderCollections();
         renderHistory();
@@ -1717,8 +2022,8 @@
   // --- request building --------------------------------------------------
 
   // Query rows go before the fragment, never after it.
-  function mergeQuery(base) {
-    var params = current.params.filter(function (row) {
+  function mergeQuery(base, request) {
+    var params = (request || current).params.filter(function (row) {
       return row.enabled && row.key.trim();
     }).map(function (row) {
       return encodeURIComponent(substitute(row.key).trim()) + "=" +
@@ -1734,10 +2039,11 @@
 
   // The auth tab owns Authorization; an explicit row with the same name is
   // replaced by it, never sent twice.
-  function composeHeaders() {
+  function composeHeaders(request) {
+    var shape = request || current;
     var headers = [];
-    var auth = current.auth || { type: "none" };
-    current.headers.forEach(function (row) {
+    var auth = shape.auth || { type: "none" };
+    shape.headers.forEach(function (row) {
       if (!row.enabled || !row.key.trim()) return;
       var name = substitute(row.key).trim();
       if (!name) return;
@@ -1842,21 +2148,45 @@
     };
   }
 
-  // --- code generation ---------------------------------------------------
+  // --- the sheet ---------------------------------------------------------
   //
-  // Postman's idea, sized to this workbench: the request the send button
-  // would use, written for a terminal or another language. Nothing here runs.
+  // Generated code and the document open in place: the workspace hands the
+  // page to one sheet, and 返回 gives the request editor back. Nothing here
+  // is stored — both are rendered from the request shape the send button
+  // would use.
 
   var codeShape = null;
   var codeLanguage = "curl";
+  var sheetMode = "code";
 
-  function openCodeDialog() {
-    var built = current.method === "WS" ? buildSession() : buildOutgoing();
-    if (!built) return;
-    codeShape = built.request ? built : { session: built };
-    codeLanguage = "curl";
-    paintCode();
-    openDialog("dialog-code");
+  function openSheet(mode) {
+    if (mode === "code") {
+      var built = current.method === "WS" ? buildSession() : buildOutgoing();
+      if (!built) return;
+      codeShape = built.request ? built : { session: built };
+      codeLanguage = "curl";
+    } else {
+      docScope = source ? "collection:" + source.collectionId : "request";
+    }
+    sheetMode = mode;
+    setWorkspaceView("sheet");
+    paintSheet();
+  }
+
+  function paintSheet() {
+    var views = document.querySelectorAll("[data-sheet]");
+    for (var index = 0; index < views.length; index++) {
+      var activeView = views[index].dataset.sheet === sheetMode;
+      views[index].classList.toggle("is-active", activeView);
+      views[index].setAttribute("aria-selected", activeView ? "true" : "false");
+    }
+    var isDoc = sheetMode === "doc";
+    $("sheet-langs").hidden = isDoc;
+    $("sheet-scopes").hidden = !isDoc;
+    $("sheet-copy").textContent = isDoc ? "复制 Markdown" : "复制代码";
+    $("sheet-snippet").classList.toggle("is-doc", isDoc);
+    if (isDoc) paintDocScopes();
+    else paintCode();
   }
 
   function paintCode() {
@@ -1867,11 +2197,252 @@
       tabs[index].setAttribute("aria-selected", active ? "true" : "false");
     }
     if (!codeShape) return;
-    $("code-snippet").textContent = generateSnippet(codeShape, codeLanguage);
-    $("code-note").textContent = codeShape.session
+    $("sheet-snippet").textContent = generateSnippet(codeShape, codeLanguage);
+    $("sheet-note").textContent = codeShape.session
       ? "一次性会话：连接后按顺序发送 " + codeShape.session.messages.length +
         " 条消息，等收集窗口结束后关闭，与「连接」的行为一致。"
       : "与「发送」使用同一个请求，环境变量已替换为当前值。";
+  }
+
+  // The sheet and the expanded response both take the whole workspace; each
+  // gives the other up, and 返回 (or Escape) puts the editor back.
+  function setWorkspaceView(view) {
+    var workspace = document.querySelector("main.workspace");
+    workspace.classList.toggle("is-sheet", view === "sheet");
+    workspace.classList.toggle("is-response", view === "response");
+    $("sheet").hidden = view !== "sheet";
+    var expanded = view === "response";
+    $("response-expand").textContent = expanded ? "收起" : "展开";
+    $("response-expand").title = expanded
+      ? "把响应放回下方" : "把响应展开到整个页面";
+  }
+
+  function closeSheet() {
+    setWorkspaceView("");
+  }
+
+  function toggleResponseExpand() {
+    var workspace = document.querySelector("main.workspace");
+    setWorkspaceView(workspace.classList.contains("is-response") ? "" : "response");
+  }
+
+  // --- rail drawer -------------------------------------------------------
+  //
+  // Below 760px the rail is a drawer: it opens over the pane, closes on the
+  // scrim or Escape, and gives way as soon as the window is wide again.
+
+  function setDrawer(open) {
+    document.querySelector(".app").classList.toggle("is-drawer", !!open);
+    $("rail-scrim").hidden = !open;
+    $("rail-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      var active = document.querySelector(".rail-tab.is-active");
+      if (active && active.focus) active.focus();
+    }
+  }
+
+  // --- documentation -----------------------------------------------------
+  //
+  // A document is generated, never stored: the page reads the same request
+  // shape the send button uses and writes Markdown for one request, one
+  // collection or the whole workspace. Variables are resolved through the
+  // active environment; an Authorization value is the one thing left out,
+  // because a document is usually handed to someone else.
+
+  var docScope = "request";
+
+  function docHashes(level) {
+    var marks = "";
+    for (var index = 0; index < level; index++) marks += "#";
+    return marks;
+  }
+
+  function docCell(value) {
+    return String(value == null ? "" : value)
+      .replace(/\|/g, "\\|")
+      .replace(/\r?\n/g, " ");
+  }
+
+  function docFence(body) {
+    var fence = body.indexOf("```") >= 0 ? "````" : "```";
+    return fence + "\n" + body.replace(/\s+$/, "") + "\n" + fence;
+  }
+
+  function docScopeOptions() {
+    var options = [{ value: "request", label: "当前请求" }];
+    state.collections.forEach(function (collection) {
+      options.push({
+        value: "collection:" + collection.id,
+        label: "集合：" + collection.name
+      });
+    });
+    if (state.collections.length) {
+      options.push({ value: "workspace", label: "整个工作区" });
+    }
+    return options;
+  }
+
+  function paintDocScopes() {
+    var select = $("doc-scope");
+    var options = docScopeOptions();
+    if (!options.some(function (option) { return option.value === docScope; })) {
+      docScope = options[0].value;
+    }
+    select.textContent = "";
+    options.forEach(function (option) {
+      var node = document.createElement("option");
+      node.value = option.value;
+      node.textContent = option.label;
+      select.appendChild(node);
+    });
+    select.value = docScope;
+    paintDoc();
+  }
+
+  function paintDoc() {
+    var built = buildDoc(docScope);
+    $("sheet-snippet").textContent = built.text;
+    $("sheet-note").textContent = built.note;
+  }
+
+  function buildDoc(scope) {
+    var env = activeEnvironment();
+    var parts = [];
+    var note;
+    if (scope === "workspace") {
+      parts.push("# API 文档");
+      parts.push("");
+      state.collections.forEach(function (collection) {
+        parts.push(collectionDoc(collection, 2));
+        parts.push("");
+      });
+      note = env
+        ? "取已保存的请求，变量按环境「" + env.name + "」替换。"
+        : "取已保存的请求。";
+    } else if (scope.indexOf("collection:") === 0) {
+      var collection = findCollection(scope.slice("collection:".length));
+      if (!collection) return { text: "", note: "这个集合已经不存在。" };
+      parts.push(collectionDoc(collection, 1));
+      note = env
+        ? "取已保存的请求，变量按环境「" + env.name + "」替换。"
+        : "取已保存的请求。";
+    } else {
+      parts.push("# " + (current.name || "未命名请求"));
+      parts.push("");
+      parts.push(docRequestBody(current));
+      note = env
+        ? "包含尚未保存的修改，变量按环境「" + env.name + "」替换。"
+        : "包含尚未保存的修改。";
+    }
+    var doc = parts.join("\n").replace(/\s+$/, "") + "\n";
+    var cut = truncateBytes(doc, 128 * 1024);
+    if (cut.cut) doc = cut.text + "\n\n> 文档超过 128 KiB，后面的内容已截断。\n";
+    return { text: doc, note: note };
+  }
+
+  function collectionDoc(collection, level) {
+    var env = activeEnvironment();
+    var summary = collection.requests.length + " 个请求";
+    if (collection.folders.length) {
+      summary += " · " + collection.folders.length + " 个文件夹";
+    }
+    if (env) summary += " · 环境：" + env.name;
+    var lines = [docHashes(level) + " " + collection.name, "", "> " + summary, ""];
+    collection.folders.forEach(function (folder) {
+      var requests = collection.requests.filter(function (request) {
+        return request.folderId === folder.id;
+      });
+      if (!requests.length) return;
+      lines.push(docHashes(level + 1) + " " + folder.name, "");
+      requests.forEach(function (request) {
+        lines.push(docRequestSection(request, level + 2), "");
+      });
+    });
+    var loose = collection.requests.filter(function (request) {
+      return folderPlace(collection, request.folderId) < 0;
+    });
+    if (loose.length) {
+      if (collection.folders.length) {
+        lines.push(docHashes(level + 1) + " 其他", "");
+      }
+      loose.forEach(function (request) {
+        lines.push(docRequestSection(request, level + 2), "");
+      });
+    }
+    if (!collection.requests.length) lines.push("还没有保存的请求。", "");
+    return lines.join("\n");
+  }
+
+  function docRequestSection(request, level) {
+    return docHashes(level) + " " + (request.name || "未命名请求") + "\n\n" +
+      docRequestBody(request);
+  }
+
+  function docRequestBody(request) {
+    var lines = [];
+    var method = (request.method || "GET").toUpperCase();
+    var address = substitute(text(request.url).trim());
+    lines.push("`" + method + "` `" + (address || "（未填写地址）") + "`", "");
+
+    var params = (request.params || []).filter(function (row) {
+      return row.enabled && row.key && row.key.trim();
+    });
+    if (params.length) {
+      lines.push("**查询参数**", "", "| 名称 | 值 |", "| --- | --- |");
+      params.forEach(function (row) {
+        lines.push("| " + docCell(substitute(row.key).trim()) + " | " +
+          docCell(substitute(row.value)) + " |");
+      });
+      lines.push("");
+    }
+
+    var headers = composeHeaders(request);
+    if (headers.length) {
+      lines.push("**请求头**", "", "| 名称 | 值 |", "| --- | --- |");
+      headers.forEach(function (row) {
+        var value = row.name.toLowerCase() === "authorization" ? "••••" : row.value;
+        lines.push("| " + docCell(row.name) + " | " + docCell(value) + " |");
+      });
+      lines.push("");
+    }
+
+    var auth = request.auth || { type: "none" };
+    if (auth.type === "bearer") {
+      lines.push("**认证**：Bearer 令牌（值不写入文档）", "");
+    } else if (auth.type === "basic") {
+      var user = substitute(auth.user || "").trim();
+      lines.push("**认证**：Basic" +
+        (user ? "（用户名 " + docCell(user) + "，密码不写入文档）" : "（值不写入文档）"), "");
+    }
+
+    if (method === "WS") {
+      var messages = text(request.messages).split(/\r?\n/).filter(function (line) {
+        return line.trim() !== "";
+      }).map(function (line) {
+        return substitute(line);
+      });
+      if (messages.length) {
+        var hold = Math.round((Number(request.holdMs) || 3000) / 100) / 10;
+        lines.push("**发送消息**：连接后按顺序发送 " + messages.length +
+          " 条，收集 " + hold + " 秒后关闭。", "");
+        lines.push(docFence(messages.join("\n")), "");
+      }
+    } else if (text(request.body)) {
+      lines.push("**请求体**（" + (request.contentType || "text/plain") + "）", "");
+      lines.push(docFence(substitute(request.body)), "");
+    }
+
+    (request.examples || []).forEach(function (example) {
+      if (!example || !text(example.body)) return;
+      var meta = [example.name, example.status ? String(example.status) : "",
+        example.contentType || ""].filter(function (part) {
+        return part;
+      }).join(" · ");
+      lines.push("**响应示例**" + (meta ? "（" + meta + "）" : ""), "");
+      lines.push(docFence(example.body), "");
+    });
+
+    return lines.join("\n").replace(/\s+$/, "");
   }
 
   function shellQuote(value) {
@@ -2243,6 +2814,12 @@
     var serial = ++requestSerial;
     var snapshot = snapshotRequest();
     var environment = state.activeEnvironment;
+    lastAttempt = {
+      at: Date.now(),
+      method: outgoing.request.method,
+      url: outgoing.request.url,
+      environment: environment
+    };
     setSending(true);
     showPending();
     invoke({ action: "send", request: outgoing.request }).then(function (answer) {
@@ -2276,6 +2853,12 @@
     var serial = ++requestSerial;
     var snapshot = snapshotRequest();
     var environment = state.activeEnvironment;
+    lastAttempt = {
+      at: Date.now(),
+      method: "WS",
+      url: session.url,
+      environment: environment
+    };
     setSending(true);
     showPending("正在连接并收集帧…");
     invoke({ action: "ws", session: session }).then(function (answer) {
@@ -2329,6 +2912,8 @@
     $("copy-response").hidden = true;
     $("save-example").hidden = true;
     $("response-frames").textContent = "";
+    resetFailure();
+    renderPreview(null);
     $("response-note").hidden = false;
     $("response-note").textContent = current.method === "WS"
       ? "还没有会话。填写 ws:// 或 wss:// 地址后按 ⌘↩ 连接。"
@@ -2349,6 +2934,8 @@
     $("save-example").hidden = true;
     $("count-resheaders").textContent = "0";
     $("response-frames").textContent = "";
+    resetFailure();
+    renderPreview(null);
     noteVisible = true;
     $("response-note").hidden = false;
     $("response-note").textContent = note || "正在等待响应…";
@@ -2372,6 +2959,7 @@
       return;
     }
     $("response-frames").textContent = "";
+    resetFailure();
     var tone = resp.status >= 500 ? "server" :
       resp.status >= 400 ? "client" :
       resp.status >= 300 ? "redirect" : "ok";
@@ -2383,9 +2971,18 @@
       responseText = "";
       setCode("");
       $("response-note").hidden = false;
-      $("response-note").textContent = "这是一个二进制响应（" +
-        (resp.contentType || "未知类型") + "，共 " + formatBytes(resp.sizeBytes) +
-        "），不在页面里显示正文。";
+      var type = String(resp.contentType || "").toLowerCase();
+      if (type.indexOf("image/") === 0 && resp.bodyBase64) {
+        $("response-note").textContent = "这是一个图片响应（" + resp.contentType +
+          "，共 " + formatBytes(resp.sizeBytes) + "），在「预览」里查看。";
+      } else if (type.indexOf("image/") === 0) {
+        $("response-note").textContent = "这张图片超过预览上限（384 KiB，共 " +
+          formatBytes(resp.sizeBytes) + "），不在页面里显示。";
+      } else {
+        $("response-note").textContent = "这是一个二进制响应（" +
+          (resp.contentType || "未知类型") + "，共 " + formatBytes(resp.sizeBytes) +
+          "），不在页面里显示正文。";
+      }
     } else {
       responseText = pretty(resp.body, resp.contentType);
       setCode(responseText);
@@ -2393,6 +2990,7 @@
     }
     renderResponseHeaders(resp.headers || []);
     $("copy-response").hidden = !responseText;
+    renderPreview(resp);
     switchResponseTab("body");
   }
 
@@ -2438,6 +3036,8 @@
     $("metrics").textContent = metrics;
     responseText = transcriptText(session);
     setCode("");
+    resetFailure();
+    renderPreview({ session: session });
     renderFrames(frames);
     renderResponseHeaders(session.headers || []);
     $("copy-response").hidden = !responseText;
@@ -2491,6 +3091,50 @@
     return lines.join("\n");
   }
 
+  // --- failure -----------------------------------------------------------
+  //
+  // The runtime answers failures with a closed code and a sentence. A report
+  // adds the request it was about and what to check, so a failed send says
+  // more than "请求失败".
+
+  var FAILURE_WORDS = {
+    network: {
+      code: "NETWORK",
+      title: "网络请求没有完成",
+      hint: "检查地址、主机名与端口是否正确，目标服务是否已启动，证书是否有效。"
+    },
+    timeout: {
+      code: "TIMEOUT",
+      title: "等待响应超时",
+      hint: "服务器在时限内没有回应；确认网络与服务器状态后再试。"
+    },
+    request: {
+      code: "REQUEST",
+      title: "请求没有发出去",
+      hint: "检查地址格式、请求头与请求体是否符合 HTTP 规则。"
+    },
+    storage: {
+      code: "STORAGE",
+      title: "本地保存失败",
+      hint: "检查磁盘空间与数据目录权限后再试。"
+    },
+    runtime: {
+      code: "RUNTIME",
+      title: "扩展运行时出错",
+      hint: "可以重试；若持续出现，请在扩展日志里查看详细记录。"
+    }
+  };
+
+  function resetFailure() {
+    failureVisible = false;
+    $("response-failure").hidden = true;
+    $("failure-code").textContent = "";
+    $("failure-title").textContent = "";
+    $("failure-message").textContent = "";
+    $("failure-rows").textContent = "";
+    $("failure-hint").textContent = "";
+  }
+
   function showFailure(failure) {
     lastResponse = null;
     exampleId = "";
@@ -2504,11 +3148,228 @@
     $("response-frames").textContent = "";
     $("copy-response").hidden = true;
     $("save-example").hidden = true;
-    noteVisible = true;
-    $("response-note").hidden = false;
-    $("response-note").textContent = (failure && failure.message) || "请求失败";
+    renderPreview(null);
+    noteVisible = false;
+    $("response-note").hidden = true;
+    paintFailure(failure || {});
     renderExamplePicker();
     switchResponseTab("body");
+  }
+
+  function paintFailure(failure) {
+    var words = FAILURE_WORDS[failure.code] || null;
+    var row = $("failure-rows");
+    row.textContent = "";
+    failureVisible = true;
+    $("response-failure").hidden = false;
+    $("failure-code").textContent = String(failure.code || "FAILED").toUpperCase();
+    $("failure-title").textContent = words ? words.title : "请求失败";
+    $("failure-message").textContent = failure.message || "扩展没有说明原因。";
+    var attempt = lastAttempt || {};
+    addFailureRow(row, "时间", attempt.at ? clockLabel(attempt.at) : "—");
+    addFailureRow(row, "方法", attempt.method || current.method || "—");
+    addFailureRow(row, "地址", attempt.url || $("url").value || "—");
+    addFailureRow(row, "环境", environmentName(attempt.environment));
+    addFailureRow(row, "耗时", attempt.at ? (Date.now() - attempt.at) + " ms" : "—");
+    $("failure-hint").textContent = words ? words.hint : "";
+    $("failure-hint").hidden = !words;
+  }
+
+  function addFailureRow(list, label, value) {
+    list.appendChild(el("dt", "", label));
+    list.appendChild(el("dd", "", value));
+  }
+
+  function environmentName(id) {
+    for (var index = 0; index < state.environments.length; index++) {
+      if (state.environments[index].id === id) return state.environments[index].name;
+    }
+    return "未选择";
+  }
+
+  function clockLabel(at) {
+    var date = new Date(at);
+    return [date.getHours(), date.getMinutes(), date.getSeconds()].map(function (part) {
+      return String(part).padStart(2, "0");
+    }).join(":");
+  }
+
+  // The copy button takes the report as text, so a failure can travel to a
+  // teammate or an issue without a screenshot.
+  function failureReport() {
+    var lines = [
+      $("failure-code").textContent + " " + $("failure-title").textContent,
+      $("failure-message").textContent
+    ];
+    var rows = $("failure-rows").children;
+    for (var index = 0; index + 1 < rows.length; index += 2) {
+      lines.push(rows[index].textContent + "：" + rows[index + 1].textContent);
+    }
+    if (!$("failure-hint").hidden && $("failure-hint").textContent) {
+      lines.push("建议：" + $("failure-hint").textContent);
+    }
+    return lines.join("\n");
+  }
+
+  // --- preview -----------------------------------------------------------
+  //
+  // The preview draws what the body cannot print. A page renders in a sandbox
+  // with no scripts and no network; an image comes from the runtime's base64;
+  // JSON gets a bounded tree. Everything else says so and points at 响应体.
+
+  function renderPreview(resp) {
+    var box = $("response-preview");
+    box.textContent = "";
+    if (!resp) {
+      box.appendChild(el("div", "note", "还没有可预览的响应。"));
+      return;
+    }
+    if (resp.session) {
+      box.appendChild(el("div", "note", "会话是一段帧的转录，没有可渲染的页面。"));
+      return;
+    }
+    var type = String(resp.contentType || "").toLowerCase();
+    if (resp.binary) {
+      if (type.indexOf("image/") === 0 && resp.bodyBase64) {
+        var wrap = el("div", "preview-image-wrap");
+        var image = document.createElement("img");
+        image.className = "preview-image";
+        image.alt = "响应图片";
+        image.src = "data:" + resp.contentType + ";base64," + resp.bodyBase64;
+        wrap.appendChild(image);
+        box.appendChild(wrap);
+        return;
+      }
+      box.appendChild(el("div", "note", type.indexOf("image/") === 0
+        ? "这张图片超过预览上限（384 KiB），没有可渲染的内容。"
+        : "这个二进制响应（" + (resp.contentType || "未知类型") + "）没有可渲染的外观。"));
+      return;
+    }
+    if (isHtmlType(type)) {
+      var frame = document.createElement("iframe");
+      frame.className = "preview-frame";
+      frame.setAttribute("sandbox", "");
+      frame.setAttribute("referrerpolicy", "no-referrer");
+      frame.title = "响应页面预览";
+      frame.srcdoc = previewDocument(resp.body || "");
+      box.appendChild(frame);
+      return;
+    }
+    var parsed = parseJsonBody(resp.body || "");
+    if (isJsonType(type) || (!type && jsonLooking(resp.body))) {
+      if (!parsed.ok) {
+        box.appendChild(el("div", "note", "响应标注为 JSON，但正文没有解析成功；切到「响应体」查看。"));
+        return;
+      }
+      box.appendChild(jsonPreview(parsed.value));
+      return;
+    }
+    box.appendChild(el("div", "note", "纯文本没有可渲染的外观，切到「响应体」查看原文。"));
+  }
+
+  function isHtmlType(type) {
+    return type === "text/html" || type === "application/xhtml+xml";
+  }
+
+  function isJsonType(type) {
+    return type === "application/json" || type === "text/json" ||
+      type === "application/x-ndjson" || /[+/]json$/.test(type);
+  }
+
+  function jsonLooking(body) {
+    var head = String(body || "").trim().slice(0, 1);
+    return head === "{" || head === "[";
+  }
+
+  function parseJsonBody(body) {
+    if (!body || body.length > 512 * 1024) return { ok: false };
+    try {
+      return { ok: true, value: JSON.parse(body) };
+    } catch (error) {
+      return { ok: false };
+    }
+  }
+
+  // A page keeps its own markup; only a restrictive policy and a readable
+  // base style are added. The sandbox already blocks scripts and navigation.
+  function previewDocument(body) {
+    var head = "<meta charset=\"utf-8\">" +
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; " +
+      "img-src data:; style-src 'unsafe-inline'; font-src data:\">" +
+      "<style>html{color-scheme:light dark}body{margin:14px;" +
+      "font:13px/1.6 ui-sans-serif,system-ui,-apple-system,sans-serif}</style>";
+    if (/<head[^>]*>/i.test(body)) {
+      return body.replace(/<head[^>]*>/i, function (tag) { return tag + head; });
+    }
+    if (/<html[^>]*>/i.test(body)) {
+      return body.replace(/<html[^>]*>/i, function (tag) {
+        return tag + "<head>" + head + "</head>";
+      });
+    }
+    return "<!doctype html><html><head>" + head + "</head><body>" + body + "</body></html>";
+  }
+
+  var JSON_ROW_CAP = 600;
+
+  function jsonPreview(value) {
+    var box = el("div", "json-tree");
+    var rows = { used: 0 };
+    appendJson(box, value, "", 0, rows);
+    if (!rows.used) box.appendChild(el("div", "json-empty", "空响应"));
+    else if (rows.used >= JSON_ROW_CAP) {
+      box.appendChild(el("div", "json-empty", "只显示前 " + JSON_ROW_CAP + " 行"));
+    }
+    return box;
+  }
+
+  function appendJson(box, value, key, depth, rows) {
+    if (rows.used >= JSON_ROW_CAP) return;
+    if (depth > 8) {
+      rows.used++;
+      box.appendChild(jsonLeaf(key, "…"));
+      return;
+    }
+    if (Array.isArray(value) || (value && typeof value === "object")) {
+      var isArray = Array.isArray(value);
+      var entries = isArray
+        ? value.map(function (item, index) { return [String(index), item]; })
+        : Object.keys(value).map(function (name) { return [name, value[name]]; });
+      rows.used++;
+      var details = document.createElement("details");
+      if (depth < 2) details.open = true;
+      var summary = document.createElement("summary");
+      summary.appendChild(jsonKey(key));
+      summary.appendChild(document.createTextNode(
+        (isArray ? "[" : "{") + entries.length + (isArray ? "]" : "}")));
+      details.appendChild(summary);
+      entries.forEach(function (entry) {
+        appendJson(details, entry[1], entry[0], depth + 1, rows);
+      });
+      box.appendChild(details);
+      return;
+    }
+    rows.used++;
+    box.appendChild(jsonLeaf(key, jsonText(value)));
+  }
+
+  function jsonKey(key) {
+    if (key === "" || key === null || key === undefined) {
+      return document.createDocumentFragment();
+    }
+    return el("span", "json-key", key + ": ");
+  }
+
+  function jsonLeaf(key, value) {
+    var row = el("div", "json-leaf");
+    row.appendChild(jsonKey(key));
+    row.appendChild(document.createTextNode(value));
+    return row;
+  }
+
+  function jsonText(value) {
+    if (typeof value === "string") return "\"" + value + "\"";
+    if (value === null) return "null";
+    return String(value);
   }
 
   // --- saved responses ---------------------------------------------------
@@ -3642,6 +4503,46 @@
     box.hidden = state.collections.length === 0;
     $("collections-empty").hidden = state.collections.length > 0;
     $("collection-total").textContent = String(state.collections.length);
+    paintTreeAll();
+    paintPicks();
+  }
+
+  // A workspace opens folded: the rail first answers "which collections are
+  // there", and a row the reader opens stays open until they close it.
+  function foldWholeTree() {
+    collapsed = {};
+    state.collections.forEach(function (collection) {
+      collapsed[collection.id] = true;
+      collection.folders.forEach(function (folder) {
+        collapsed[folder.id] = true;
+      });
+    });
+  }
+
+  // One control for the whole tree: while anything is folded it reads 展开 and
+  // opens every collection and folder; with the tree fully open it reads 收起
+  // and folds them all. A filtered tree is drawn open, so the control waits.
+  function treeHasCollapsed() {
+    var ids = [];
+    state.collections.forEach(function (collection) {
+      ids.push(collection.id);
+      collection.folders.forEach(function (folder) { ids.push(folder.id); });
+    });
+    return ids.some(function (id) { return !!collapsed[id]; });
+  }
+
+  function toggleTreeAll() {
+    if (treeHasCollapsed()) collapsed = {};
+    else foldWholeTree();
+    renderCollections();
+  }
+
+  function paintTreeAll() {
+    var button = $("collection-fold");
+    var folded = treeHasCollapsed();
+    button.textContent = folded ? "展开" : "收起";
+    button.title = folded ? "展开全部集合与文件夹" : "收起全部集合与文件夹";
+    button.disabled = state.collections.length === 0 || railFilter.trim() !== "";
   }
 
   // The filter is a view: a collection or folder whose own name matches shows
@@ -3688,19 +4589,108 @@
     return count;
   }
 
+  // --- moving nodes ------------------------------------------------------
+  //
+  // A collection keeps its folders and its requests in two flat lists; a
+  // request's place under a folder is its `folderId` plus its index in that
+  // list. Every drag therefore ends as a splice on those lists — the view
+  // holds no order of its own.
+
+  function folderPlace(collection, folderId) {
+    for (var index = 0; index < collection.folders.length; index++) {
+      if (collection.folders[index].id === folderId) return index;
+    }
+    return -1;
+  }
+
+  // A request whose folder is gone reads as a root request, the same way the
+  // tree draws it, so a drop after it lands back at the root.
+  function requestHome(collection, request) {
+    var folderId = request.folderId || "";
+    return folderPlace(collection, folderId) < 0 ? "" : folderId;
+  }
+
+  function insertRequest(collection, request, folderId, anchorId, after) {
+    var at = collection.requests.length;
+    if (anchorId) {
+      for (var index = 0; index < collection.requests.length; index++) {
+        if (collection.requests[index].id === anchorId) {
+          at = after ? index + 1 : index;
+          break;
+        }
+      }
+    }
+    request.folderId = folderId || "";
+    collection.requests.splice(at, 0, request);
+  }
+
+  function moveRequest(request, from, to, folderId, anchorId, after) {
+    var index = from.requests.indexOf(request);
+    if (index < 0) return false;
+    from.requests.splice(index, 1);
+    insertRequest(to, request, folderId, anchorId, after);
+    return true;
+  }
+
+  // A folder takes its requests with it, so a request never points at a
+  // folder in another collection.
+  function moveFolder(folder, from, to, anchorId, after) {
+    var index = from.folders.indexOf(folder);
+    if (index < 0) return false;
+    from.folders.splice(index, 1);
+    if (from !== to) {
+      var carried = [];
+      from.requests = from.requests.filter(function (request) {
+        if (request.folderId !== folder.id) return true;
+        carried.push(request);
+        return false;
+      });
+      to.requests = to.requests.concat(carried);
+    }
+    var at = to.folders.length;
+    if (anchorId) {
+      for (var place = 0; place < to.folders.length; place++) {
+        if (to.folders[place].id === anchorId) {
+          at = after ? place + 1 : place;
+          break;
+        }
+      }
+    }
+    to.folders.splice(at, 0, folder);
+    return true;
+  }
+
+  function moveCollection(collection, anchorId, after) {
+    var index = state.collections.indexOf(collection);
+    if (index < 0) return false;
+    state.collections.splice(index, 1);
+    var at = state.collections.length;
+    for (var place = 0; place < state.collections.length; place++) {
+      if (state.collections[place].id === anchorId) {
+        at = after ? place + 1 : place;
+        break;
+      }
+    }
+    state.collections.splice(at, 0, collection);
+    return true;
+  }
+
   function collectionNode(collection, view, filtering) {
     var group = el("div", "tree-group");
     group.classList.toggle("is-collapsed",
       !!collapsed[collection.id] && !filtering);
     var row = el("div", "tree-row tree-collection");
+    row.dataset.kind = "collection";
+    row.dataset.id = collection.id;
     row.appendChild(treeToggle(collection.id, group));
     row.appendChild(treeIcon("collection"));
     var name = el("button", "tree-name", collection.name);
     name.type = "button";
-    name.title = "点击收起，双击重命名";
+    name.title = "拖动排序，点击收起，双击重命名";
     name.addEventListener("click", function () {
       group.classList.toggle("is-collapsed");
       collapsed[collection.id] = group.classList.contains("is-collapsed");
+      paintTreeAll();
     });
     name.addEventListener("dblclick", function (event) {
       event.preventDefault();
@@ -3708,6 +4698,7 @@
     });
     row.appendChild(name);
     var actions = el("div", "tree-actions");
+    actions.appendChild(treeCheck(collection.id));
     actions.appendChild(iconButton("folder-plus", "新建文件夹", function () {
       addFolder(collection);
     }));
@@ -3743,14 +4734,18 @@
     var group = el("div", "tree-group");
     group.classList.toggle("is-collapsed", !!collapsed[folder.id] && !filtering);
     var row = el("div", "tree-row tree-folder");
+    row.dataset.kind = "folder";
+    row.dataset.id = folder.id;
+    row.dataset.collection = collection.id;
     row.appendChild(treeToggle(folder.id, group));
     row.appendChild(treeIcon("folder"));
     var name = el("button", "tree-name", folder.name);
     name.type = "button";
-    name.title = "点击收起，双击重命名";
+    name.title = "拖动移动，点击收起，双击重命名";
     name.addEventListener("click", function () {
       group.classList.toggle("is-collapsed");
       collapsed[folder.id] = group.classList.contains("is-collapsed");
+      paintTreeAll();
     });
     name.addEventListener("dblclick", function (event) {
       event.preventDefault();
@@ -3758,6 +4753,7 @@
     });
     row.appendChild(name);
     var actions = el("div", "tree-actions");
+    actions.appendChild(treeCheck(folder.id));
     actions.appendChild(iconButton("pencil", "重命名文件夹", function () {
       renameFolder(collection, folder);
     }));
@@ -3780,6 +4776,9 @@
 
   function requestNode(collection, request) {
     var row = el("div", "tree-row tree-request");
+    row.dataset.kind = "request";
+    row.dataset.id = request.id;
+    row.dataset.collection = collection.id;
     if (source && source.collectionId === collection.id &&
         source.requestId === request.id) {
       row.classList.add("is-active");
@@ -3787,12 +4786,13 @@
     row.appendChild(methodLabel(request.method));
     var name = el("button", "tree-name", request.name || "未命名请求");
     name.type = "button";
-    name.title = displayURL(request);
+    name.title = displayURL(request) + "\n拖动可排序或移动";
     name.addEventListener("click", function () {
       openSavedRequest(collection, request);
     });
     row.appendChild(name);
     var actions = el("div", "tree-actions");
+    actions.appendChild(treeCheck(request.id));
     actions.appendChild(iconButton("trash", "删除请求", function () {
       deleteRequest(collection, request);
     }));
@@ -3809,6 +4809,7 @@
       event.stopPropagation();
       group.classList.toggle("is-collapsed");
       collapsed[id] = group.classList.contains("is-collapsed");
+      paintTreeAll();
     });
     return toggle;
   }
@@ -3817,6 +4818,496 @@
     var node = el("span", "tree-icon");
     node.innerHTML = icon(name);
     return node;
+  }
+
+  // --- dragging tree rows ------------------------------------------------
+  //
+  // Pointer events, not HTML5 drag events: the panel already owns its pointer
+  // behaviour, a native drag carries a ghost the panel cannot style, and a
+  // four-pixel threshold keeps a click on a row a click. The tree is drawn
+  // from the model, so a drop is one splice, a re-render and a save.
+
+  var treeDrag = null;
+  var swallowTreeClickUntil = 0;
+
+  function treeRowAt(node) {
+    if (!node || !node.closest || !node.closest("#collections")) return null;
+    return node.closest(".tree-row");
+  }
+
+  function treeDragLabel(row) {
+    if (treeDrag && treeDrag.multi) return treeDrag.multi.length + " 项";
+    var name = row.querySelector(".tree-name");
+    var method = row.querySelector(".method");
+    return (method ? method.textContent + " " : "") +
+      (name ? name.textContent : "");
+  }
+
+  function startTreeDrag(event) {
+    if (treeDrag || event.button !== 0) return;
+    // A filtered tree shows a subset, so a drop between two visible rows
+    // would not say where it lands; dragging waits until the filter is clear.
+    if (railFilter.trim() !== "") return;
+    var row = treeRowAt(event.target);
+    if (!row || !row.dataset.kind) return;
+    if (event.target.closest(".tree-toggle, .tree-actions")) return;
+    treeDrag = {
+      row: row,
+      kind: row.dataset.kind,
+      id: row.dataset.id,
+      collectionId: row.dataset.collection || "",
+      // Pressing a picked row with more than one row picked carries the whole
+      // batch; pressing a row outside it carries only that row.
+      multi: picked[row.dataset.id] && pickedCount() > 1 ?
+        Object.keys(picked) : null,
+      x: event.clientX,
+      y: event.clientY,
+      active: false,
+      ghost: null,
+      target: null
+    };
+    document.addEventListener("pointermove", moveTreeDrag);
+    document.addEventListener("pointerup", endTreeDrag);
+    document.addEventListener("pointercancel", cancelTreeDrag);
+    document.addEventListener("keydown", treeDragKey);
+  }
+
+  function moveTreeDrag(event) {
+    if (!treeDrag) return;
+    if (!treeDrag.active) {
+      if (Math.abs(event.clientX - treeDrag.x) < 4 &&
+          Math.abs(event.clientY - treeDrag.y) < 4) return;
+      activateTreeDrag();
+    }
+    treeDrag.ghost.style.left = (event.clientX + 14) + "px";
+    treeDrag.ghost.style.top = (event.clientY + 12) + "px";
+    paintTreeTarget(treeDropAt(event.clientX, event.clientY));
+  }
+
+  function activateTreeDrag() {
+    treeDrag.active = true;
+    treeDrag.row.classList.add("is-dragging");
+    document.body.classList.add("is-tree-dragging");
+    var ghost = el("div", "tree-ghost");
+    ghost.appendChild(el("span", "tree-ghost-name", treeDragLabel(treeDrag.row)));
+    document.body.appendChild(ghost);
+    treeDrag.ghost = ghost;
+  }
+
+  // What a row would accept: a collection takes another collection (before or
+  // after) and any node dropped on it joins the collection; a folder takes a
+  // request or another folder; a request takes another request, next to it.
+  function treeDropAt(x, y) {
+    var row = treeRowAt(document.elementFromPoint(x, y));
+    if (!row || row === treeDrag.row) return null;
+    var kind = row.dataset.kind;
+    if (kind !== "collection" && kind !== "folder" && kind !== "request") {
+      return null;
+    }
+    // A batch has one landing place: the collection under the pointer. Every
+    // row of the batch itself is out of bounds.
+    if (treeDrag.multi) {
+      if (picked[row.dataset.id]) return null;
+      return {
+        row: row,
+        kind: kind,
+        id: row.dataset.id,
+        collectionId: row.dataset.collection || "",
+        mode: "into"
+      };
+    }
+    var rect = row.getBoundingClientRect();
+    var after = y > rect.top + rect.height / 2;
+    var mode = "before";
+    if (treeDrag.kind === "collection") {
+      if (kind !== "collection") return null;
+      mode = after ? "after" : "before";
+    } else if (treeDrag.kind === "folder") {
+      if (kind === "request") return null;
+      mode = kind === "collection" ? "into" : (after ? "after" : "before");
+    } else if (kind === "request") {
+      mode = after ? "after" : "before";
+    } else {
+      mode = "into";
+    }
+    return {
+      row: row,
+      kind: kind,
+      id: row.dataset.id,
+      collectionId: row.dataset.collection || "",
+      mode: mode
+    };
+  }
+
+  function paintTreeTarget(target) {
+    var current = treeDrag.target;
+    if (current &&
+        (!target || current.row !== target.row || current.mode !== target.mode)) {
+      current.row.classList.remove("drop-before", "drop-after", "drop-into");
+    }
+    treeDrag.target = target;
+    if (target) target.row.classList.add("drop-" + target.mode);
+  }
+
+  function endTreeDrag() {
+    finishTreeDrag(true);
+  }
+
+  function cancelTreeDrag() {
+    finishTreeDrag(false);
+  }
+
+  function treeDragKey(event) {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    finishTreeDrag(false);
+  }
+
+  function finishTreeDrag(apply) {
+    var drag = treeDrag;
+    treeDrag = null;
+    document.removeEventListener("pointermove", moveTreeDrag);
+    document.removeEventListener("pointerup", endTreeDrag);
+    document.removeEventListener("pointercancel", cancelTreeDrag);
+    document.removeEventListener("keydown", treeDragKey);
+    if (!drag) return;
+    drag.row.classList.remove("is-dragging");
+    if (drag.target) {
+      drag.target.row.classList.remove("drop-before", "drop-after", "drop-into");
+    }
+    if (drag.ghost && drag.ghost.parentNode) {
+      drag.ghost.parentNode.removeChild(drag.ghost);
+    }
+    document.body.classList.remove("is-tree-dragging");
+    if (!drag.active) return;
+    // The release that ends a drag is followed by a click on the same row;
+    // that click must not also open or collapse it.
+    swallowTreeClickUntil = Date.now() + 300;
+    if (!apply || !drag.target) return;
+    if (!applyTreeDrop(drag, drag.target)) return;
+    renderCollections();
+    scheduleSave();
+  }
+
+  function swallowTreeClick(event) {
+    if (Date.now() >= swallowTreeClickUntil) return;
+    swallowTreeClickUntil = 0;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function applyTreeDrop(drag, target) {
+    if (drag.multi) return applyMultiDrop(drag, target);
+    if (drag.kind === "collection") {
+      var moved = findCollection(drag.id);
+      if (!moved || target.id === drag.id) return false;
+      return moveCollection(moved, target.id, target.mode === "after");
+    }
+    var from = findCollection(drag.collectionId);
+    if (!from) return false;
+    if (drag.kind === "folder") {
+      var place = folderPlace(from, drag.id);
+      if (place < 0) return false;
+      var folder = from.folders[place];
+      if (target.kind === "folder" && target.id === folder.id) return false;
+      var into = findCollection(
+        target.kind === "collection" ? target.id : target.collectionId);
+      if (!into) return false;
+      collapsed[into.id] = false;
+      if (target.kind === "collection") {
+        return moveFolder(folder, from, into, "", false);
+      }
+      collapsed[target.id] = false;
+      return moveFolder(folder, from, into, target.id, target.mode === "after");
+    }
+    var request = findRequest(from, drag.id);
+    if (!request) return false;
+    if (target.kind === "request") {
+      if (target.id === drag.id) return false;
+      var to = findCollection(target.collectionId);
+      var anchor = to ? findRequest(to, target.id) : null;
+      if (!to || !anchor) return false;
+      return moveRequest(request, from, to, requestHome(to, anchor), anchor.id,
+        target.mode === "after");
+    }
+    if (target.kind === "folder") {
+      var folderTo = findCollection(target.collectionId);
+      if (!folderTo || folderPlace(folderTo, target.id) < 0) return false;
+      collapsed[folderTo.id] = false;
+      collapsed[target.id] = false;
+      return moveRequest(request, from, folderTo, target.id, "", false);
+    }
+    var collectionTo = findCollection(target.id);
+    if (!collectionTo) return false;
+    collapsed[collectionTo.id] = false;
+    return moveRequest(request, from, collectionTo, "", "", false);
+  }
+
+  // A batch lands in the collection the pointer is over — whichever kind of
+  // row it is over — and joins that collection's loose list. Merging a whole
+  // collection away is asked about first, because the shell does not return.
+  function applyMultiDrop(drag, target) {
+    var destination = findCollection(
+      target.kind === "collection" ? target.id : target.collectionId);
+    if (!destination || picked[destination.id]) return false;
+    var shell = pickedItems().filter(function (item) {
+      return item.kind === "collection";
+    }).length;
+    if (shell) {
+      askConfirm("并入集合",
+        "选中的 " + shell + " 个集合会并入「" + destination.name +
+        "」，原集合不再保留。", "并入").then(function (ok) {
+        if (ok) movePicked(destination);
+      });
+      return true;
+    }
+    movePicked(destination);
+    return true;
+  }
+
+  // --- picking rows to move together --------------------------------------
+  //
+  // Command-click adds one row to a batch, Shift-click extends from the last
+  // one through the rows on screen, and the check in a row's action strip
+  // does the same without a modifier. A batch moves as one: drag any picked
+  // row over the tree, or use 移动… to name the collection it lands in.
+
+  function pickedCount() {
+    return Object.keys(picked).length;
+  }
+
+  function prunePicks() {
+    var live = {};
+    state.collections.forEach(function (collection) {
+      live[collection.id] = true;
+      collection.folders.forEach(function (folder) { live[folder.id] = true; });
+      collection.requests.forEach(function (request) { live[request.id] = true; });
+    });
+    Object.keys(picked).forEach(function (id) {
+      if (!live[id]) delete picked[id];
+    });
+    if (pickAnchor && !live[pickAnchor]) pickAnchor = null;
+  }
+
+  function paintPicks() {
+    prunePicks();
+    var rows = $("collections").querySelectorAll(".tree-row[data-id]");
+    for (var index = 0; index < rows.length; index++) {
+      rows[index].classList.toggle("is-picked",
+        !!picked[rows[index].dataset.id]);
+    }
+    var count = pickedCount();
+    $("rail-pick").hidden = count === 0;
+    $("rail-pick-count").textContent = "已选 " + count + " 项";
+  }
+
+  function clearPicks() {
+    picked = {};
+    pickAnchor = null;
+    paintPicks();
+  }
+
+  function togglePick(id) {
+    if (picked[id]) delete picked[id];
+    else picked[id] = true;
+    pickAnchor = id;
+    paintPicks();
+  }
+
+  // Only the rows the tree is showing take part in a Shift range.
+  function treeRowIds() {
+    var rows = $("collections").querySelectorAll(".tree-row[data-id]");
+    var ids = [];
+    for (var index = 0; index < rows.length; index++) {
+      if (rows[index].closest(".tree-group.is-collapsed")) continue;
+      ids.push(rows[index].dataset.id);
+    }
+    return ids;
+  }
+
+  function extendPicks(id) {
+    var ids = treeRowIds();
+    var from = pickAnchor ? ids.indexOf(pickAnchor) : -1;
+    var to = ids.indexOf(id);
+    if (from < 0 || to < 0) {
+      togglePick(id);
+      return;
+    }
+    var step = from <= to ? 1 : -1;
+    for (var at = from; ; at += step) {
+      picked[ids[at]] = true;
+      if (at === to) break;
+    }
+    pickAnchor = id;
+    paintPicks();
+  }
+
+  function pickTreeRow(event) {
+    var row = treeRowAt(event.target);
+    if (!row || !row.dataset.kind) return;
+    if (event.target.closest(".tree-toggle, .tree-actions")) return;
+    if (event.metaKey || event.ctrlKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      togglePick(row.dataset.id);
+      return;
+    }
+    if (event.shiftKey && pickAnchor) {
+      event.preventDefault();
+      event.stopPropagation();
+      extendPicks(row.dataset.id);
+      return;
+    }
+    // A plain click leaves the batch and does what the row usually does.
+    if (pickedCount()) clearPicks();
+  }
+
+  function pickedItems() {
+    var items = [];
+    state.collections.forEach(function (collection) {
+      if (picked[collection.id]) {
+        items.push({ kind: "collection", collection: collection });
+      }
+      collection.folders.forEach(function (folder) {
+        if (picked[folder.id]) {
+          items.push({ kind: "folder", collection: collection, folder: folder });
+        }
+      });
+      collection.requests.forEach(function (request) {
+        if (picked[request.id]) {
+          items.push({ kind: "request", collection: collection, request: request });
+        }
+      });
+    });
+    return items;
+  }
+
+  // Every item joins the destination in the order the rows were shown; a
+  // folder brings its requests. Collections cannot nest, so a picked one is
+  // merged into the destination and its empty shell goes away.
+  function movePicked(destination) {
+    if (!destination) return false;
+    var items = pickedItems();
+    if (!items.length) return false;
+    items.forEach(function (item) {
+      if (item.kind === "collection") {
+        mergeCollection(item.collection, destination);
+        return;
+      }
+      var from = findCollection(item.collection.id);
+      if (!from || from === destination) return;
+      if (item.kind === "folder") {
+        if (from.folders.indexOf(item.folder) < 0) return;
+        moveFolder(item.folder, from, destination, "", false);
+        return;
+      }
+      if (from.requests.indexOf(item.request) < 0) return;
+      moveRequest(item.request, from, destination, "", "", false);
+    });
+    refreshSource();
+    collapsed[destination.id] = false;
+    clearPicks();
+    renderCollections();
+    scheduleSave();
+    return true;
+  }
+
+  function mergeCollection(collection, destination) {
+    if (!collection || collection === destination) return false;
+    if (findCollection(collection.id) !== collection) return false;
+    collection.folders.forEach(function (folder) {
+      destination.folders.push(folder);
+    });
+    collection.requests.forEach(function (request) {
+      destination.requests.push(request);
+    });
+    state.collections = state.collections.filter(function (item) {
+      return item !== collection;
+    });
+    delete collapsed[collection.id];
+    return true;
+  }
+
+  // The open request may have travelled in the batch; its saved copy is found
+  // by id so the header keeps pointing at it.
+  function refreshSource() {
+    if (!source) return;
+    if (findRequest(findCollection(source.collectionId), source.requestId)) {
+      return;
+    }
+    state.collections.some(function (item) {
+      if (!findRequest(item, source.requestId)) return false;
+      source = { collectionId: item.id, requestId: source.requestId };
+      return true;
+    });
+  }
+
+  function moveNote(items) {
+    var requests = 0;
+    var folders = 0;
+    var collections = 0;
+    items.forEach(function (item) {
+      if (item.kind === "request") requests++;
+      else if (item.kind === "folder") folders++;
+      else collections++;
+    });
+    var parts = [];
+    if (requests) parts.push(requests + " 条请求");
+    if (folders) parts.push(folders + " 个文件夹（连同其中的请求）");
+    if (collections) parts.push(collections + " 个集合（会并入目标集合并消失）");
+    return "会移动 " + parts.join("、") + "。";
+  }
+
+  function openMoveDialog() {
+    var items = pickedItems();
+    if (!items.length) return;
+    var targets = state.collections.filter(function (collection) {
+      return !picked[collection.id];
+    });
+    if (!targets.length) {
+      notify("先新建一个集合，再移动选中的内容", "error");
+      return;
+    }
+    var select = $("move-target");
+    select.textContent = "";
+    targets.forEach(function (collection) {
+      var option = document.createElement("option");
+      option.value = collection.id;
+      option.textContent = "集合：" + collection.name;
+      select.appendChild(option);
+    });
+    $("move-note").textContent = moveNote(items);
+    openDialog("dialog-move");
+  }
+
+  function confirmMove() {
+    var destination = findCollection($("move-target").value);
+    if (!destination) {
+      notify("目标集合已不存在，请重新选择", "error");
+      return;
+    }
+    closeDialogs();
+    if (movePicked(destination)) notify("已移动到「" + destination.name + "」");
+  }
+
+  function treeCheck(id) {
+    var button = el("button", "tree-check icon-button");
+    button.type = "button";
+    button.title = "选择这一行（按住 ⌘ 点击也可以）";
+    button.setAttribute("aria-label", "选择这一行");
+    button.innerHTML =
+      '<svg viewBox="0 0 16 16" aria-hidden="true">' +
+      '<rect x="3.2" y="3.2" width="9.6" height="9.6" rx="2.4" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.3"/>' +
+      '<path class="tick" d="M5.8 8.15l1.55 1.55 3-3.15" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" ' +
+      'stroke-linejoin="round"/>' +
+      "</svg>";
+    button.addEventListener("click", function (event) {
+      event.stopPropagation();
+      togglePick(id);
+    });
+    return button;
   }
 
   function openSavedRequest(collection, request) {
@@ -4084,6 +5575,9 @@
     current.name = name;
     current.folderId = folderId;
     source = { collectionId: collection.id, requestId: saved.id };
+    // The tree opens folded, so the fresh row must not land out of sight.
+    collapsed[collection.id] = false;
+    if (folderId) collapsed[folderId] = false;
     renderCollections();
     updateSourceHint();
     scheduleSave();
@@ -4630,7 +6124,9 @@
     frames.hidden = !showBody || !hasFrames;
     $("response-text").hidden = !showBody || hasFrames || !responseText;
     $("response-note").hidden = !showBody || !noteVisible;
-    $("response-headers").hidden = showBody ||
+    $("response-failure").hidden = !showBody || !failureVisible;
+    $("response-preview").hidden = name !== "preview";
+    $("response-headers").hidden = name !== "headers" ||
       $("response-headers").childElementCount === 0;
   }
 
@@ -4680,6 +6176,9 @@
   // --- bindings ----------------------------------------------------------
 
   function bind() {
+    $("collections").addEventListener("pointerdown", startTreeDrag);
+    $("collections").addEventListener("click", pickTreeRow, true);
+    document.addEventListener("click", swallowTreeClick, true);
     $("method").addEventListener("change", function () {
       var wasWebSocket = current.method === "WS";
       current.method = this.value;
@@ -4745,13 +6244,46 @@
     });
     $("import-file").addEventListener("change", readImportFile);
 
-    $("generate-code").addEventListener("click", openCodeDialog);
-    $("code-close").addEventListener("click", closeDialogs);
-    $("code-done").addEventListener("click", closeDialogs);
-    $("code-copy").addEventListener("click", function () {
-      copyText($("code-snippet").textContent);
-      notify("已复制代码");
+    $("generate-code").addEventListener("click", function () { openSheet("code"); });
+    $("generate-doc").addEventListener("click", function () { openSheet("doc"); });
+    $("sheet-back").addEventListener("click", closeSheet);
+    $("sheet-copy").addEventListener("click", function () {
+      copyText($("sheet-snippet").textContent);
+      notify(sheetMode === "doc" ? "已复制 Markdown 文档" : "已复制代码");
     });
+    var sheetTabs = document.querySelectorAll("[data-sheet]");
+    for (var sheetIndex = 0; sheetIndex < sheetTabs.length; sheetIndex++) {
+      sheetTabs[sheetIndex].addEventListener("click", function () {
+        openSheet(this.dataset.sheet);
+      });
+    }
+    $("doc-scope").addEventListener("change", function () {
+      docScope = this.value;
+      paintDoc();
+    });
+
+    $("response-expand").addEventListener("click", toggleResponseExpand);
+    $("failure-copy").addEventListener("click", function () {
+      copyText(failureReport());
+      notify("已复制失败详情");
+    });
+
+    $("rail-toggle").addEventListener("click", function () { setDrawer(true); });
+    $("rail-scrim").addEventListener("click", function () { setDrawer(false); });
+    // A row picked in the drawer gives the editor back: the drawer was only
+    // covering the pane the reader asked for.
+    document.querySelector(".rail").addEventListener("click", function (event) {
+      if (event.target.closest(".tree-name, .history-row")) setDrawer(false);
+    });
+    window.addEventListener("resize", function () {
+      if (window.innerWidth > 760) setDrawer(false);
+    });
+
+    $("rail-pick-move").addEventListener("click", openMoveDialog);
+    $("rail-pick-clear").addEventListener("click", clearPicks);
+    $("move-close").addEventListener("click", closeDialogs);
+    $("move-cancel").addEventListener("click", closeDialogs);
+    $("move-confirm").addEventListener("click", confirmMove);
     var codeTabs = document.querySelectorAll("[data-clang]");
     for (var codeIndex = 0; codeIndex < codeTabs.length; codeIndex++) {
       codeTabs[codeIndex].addEventListener("click", function () {
@@ -4820,6 +6352,7 @@
       updateSourceHint();
     });
 
+    $("collection-fold").addEventListener("click", toggleTreeAll);
     $("collection-add").addEventListener("click", function () {
       $("collection-form").hidden = false;
       $("collection-add").hidden = true;
@@ -4921,6 +6454,14 @@
           dismissSide();
         } else if (!$("overlay").hidden) {
           closeDialogs();
+        } else if (document.querySelector(".app").classList.contains("is-drawer")) {
+          setDrawer(false);
+        } else if (document.querySelector("main.workspace").classList.contains("is-sheet")) {
+          closeSheet();
+        } else if (document.querySelector("main.workspace").classList.contains("is-response")) {
+          setWorkspaceView("");
+        } else if (pickedCount()) {
+          clearPicks();
         }
         return;
       }

@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -91,6 +92,50 @@ func TestDoMarksBinaryBodies(t *testing.T) {
 	}
 	if !response.Binary || response.Body != "" {
 		t.Fatalf("binary=%v body=%q", response.Binary, response.Body)
+	}
+}
+
+func TestDoCarriesAnImagePreview(t *testing.T) {
+	pixels := []byte{0x89, 'P', 'N', 'G', 0x00, 0xff, 0x10, 0x20}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pixels)
+	}))
+	defer server.Close()
+
+	response, err := Do(context.Background(), Request{Method: "GET", URL: server.URL})
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	if !response.Binary || response.Body != "" {
+		t.Fatalf("binary=%v body=%q", response.Binary, response.Body)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(response.BodyBase64)
+	if err != nil {
+		t.Fatalf("BodyBase64 is not base64: %v", err)
+	}
+	if string(decoded) != string(pixels) {
+		t.Fatalf("preview %x, want %x", decoded, pixels)
+	}
+}
+
+func TestDoCapsAnOversizeImagePreview(t *testing.T) {
+	bytes := make([]byte, MaxPreviewBytes+16)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(bytes)
+	}))
+	defer server.Close()
+
+	response, err := Do(context.Background(), Request{Method: "GET", URL: server.URL})
+	if err != nil {
+		t.Fatalf("Do: %v", err)
+	}
+	if response.BodyBase64 != "" {
+		t.Fatalf("preview of %d bytes came back", len(response.BodyBase64))
+	}
+	if !response.Truncated {
+		t.Fatal("an oversized image is not marked truncated")
 	}
 }
 
@@ -198,5 +243,9 @@ func TestAnswerStaysInsideTheHostsLineCap(t *testing.T) {
 	if 2*(MaxResponseBytes+MaxResponseHeaderBytes) >= lineCap {
 		t.Fatalf("worst-case answer %d does not fit the %d line",
 			2*(MaxResponseBytes+MaxResponseHeaderBytes), lineCap)
+	}
+	previewLine := base64.StdEncoding.EncodedLen(MaxPreviewBytes) + MaxResponseHeaderBytes
+	if previewLine >= lineCap {
+		t.Fatalf("worst-case image answer %d does not fit the %d line", previewLine, lineCap)
 	}
 }

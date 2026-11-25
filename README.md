@@ -761,7 +761,9 @@ internal `hoppscotch.call` command. The compiled `hoppscotch` binary performs
 the exchange with Go's own HTTP client: only `http` and `https`, at most ten
 redirects, a 30-second limit per send, and status, headers, duration, size and
 at most 256 KiB of body back to the page; a binary body is reported, never
-rendered. The whole workspace — collections, the last 100 sends, environments
+rendered, except an image, which comes back as base64 under a 384 KiB budget so
+the page can show it — small enough that the whole answer still fits the host's
+1 MiB line. The whole workspace — collections, the last 100 sends, environments
 and which one is active — is one JSON document in the package's private
 `storage.plugin` storage, validated by the runtime before it is written. The
 package also declares `entity.read` because the host refuses text pipe input
@@ -774,7 +776,25 @@ reads the host's surface tokens and radius ladder, so it takes the app's light
 or dark appearance and palette, and lays the workspace out as a
 Hoppscotch-style tree: collections and their folders fold in place,
 requests carry a coloured method, the open request is marked with the accent,
-and the rail's search narrows collections and history together. A response can be
+and the rail's search narrows collections and history together; focus on that
+search is its hairline turning accent and nothing more, so no ring or tinted slab
+is laid over the tree. Collections,
+folders and requests drag by pointer: dropping on the upper or lower half of a
+row sorts before or after it, dropping on a folder or collection moves the node
+inside, a folder carries its requests with it, and Escape cancels the drag. A
+filtered tree does not drag, so nothing lands out of view. A 收起 / 展开 control
+in the section header folds or opens every collection and folder in one press;
+it reads the tree's own state — one folded node and it offers 展开, a fully open
+tree and it offers 收起 — and waits while the search has text, because a filtered
+tree is always drawn open. A workspace opens folded: the first frame lists its
+collections, and content the reader creates or drops into is opened for them.
+Rows can be picked before they move — ⌘-click adds a row, Shift-click takes the
+range on screen, and the check in a row's action strip does the same without a
+modifier. Picking is what makes a list move whole: drag any picked row and the
+batch follows, landing at the root of the collection under the pointer, or press
+移动… and name the destination in a dialog. Folders travel with their requests;
+a picked collection has no level to nest at, so it merges into the destination
+after a confirmation that says its own name will not come back. A response can be
 kept as an example on the request it came from — up to three per request, each
 body cut at 16 KiB — and the response head switches between the live answer and
 a saved example. A collection can be imported from Postman Collection v2/v2.1:
@@ -796,13 +816,44 @@ kind, time and size, the close code, byte counts and an honest truncation note.
 It is deliberately one-shot: the command runtime carries one answer line per
 call, so there is no live stream. One session is bounded at 50 messages of
 64 KiB each, 256 KiB sent in total, 200 frames and 128 KiB of transcript text,
-with a 60-second ceiling. A code action writes the same request as cURL,
+with a 60-second ceiling. A code action opens the same request as cURL,
 Python, Go, Node.js or PHP; a session's snippets use websocket-client,
 gorilla/websocket, `ws` and Ratchet, and cURL gets the handshake it can actually
 perform. Snippets are generated in the page from the same shape the send button
-uses. The rail shows one total for the section instead of a count per
+uses. A 文档 action writes that shape as Markdown instead of code: the scope
+picker offers the open request, one collection or the whole workspace, with the
+open request including unsaved edits and the other two reading saved requests.
+A collection becomes a heading with its request, folder and environment counts;
+its folders nest one level down and its requests one below that. Each request
+gets a section with method and URL, query rows and request headers as tables, a
+line naming the auth type with its value left out (`Authorization` reads
+`••••`), the WebSocket messages with the collection window, the body in a fence
+tagged by content type, and up to three saved responses. `{{name}}` variables are
+substituted from the active environment, and a document longer than 128 KiB is
+cut with a note at the end. Neither lands in a dialog: code and document take
+over the workspace as an inline sheet — tabs switch between 代码 and 文档, the
+language or scope picker stays in the sheet's head, one 复制 button copies the
+text, and 返回 or Escape gives the editor back with the request still open. The
+response does the same: a 响应体 / 响应头 / 预览 row of tabs, and an expand
+control that lets the answer take the whole workspace and folds back to the
+editor with 收起. The response body is also copied as plain text, and a
+document pastes into any Markdown editor or wiki. `预览` renders the answer
+rather than its bytes: an HTML page in a sandboxed frame with a policy that
+allows no scripts and no network, an image from the runtime's base64, and JSON
+as a tree that unfolds a level at a time under a row cap. A binary answer that
+is not an image, or a body over the preview budget, says so instead of showing
+an empty frame. A send that fails is a report, not a sentence: the response
+pane names the runtime's error code, keeps the message as text, and lists the
+time, method, address, environment and elapsed time it was about with a hint on
+what to check — network, timeout, request building, storage or the runtime — and
+one button copies the whole thing for an issue. The rail shows one total for the section instead of a count per
 collection, every control and button shares one 30px height, framed buttons
-commit and quiet text buttons only move around the panel. Go source lives in
+commit and quiet text buttons only move around the panel. The layout is
+responsive: under 760px the rail becomes a drawer over the editor, opened by a
+toggle in the work head and closed by its scrim, Escape or picking a request;
+the request bar wraps, the headers and tabs scroll sideways instead of pushing
+the page wide, and at 560px the work actions and response actions take a full
+row. Go source lives in
 `plugins/com.mypaste.hoppscotch/src/` (own `go.mod`).
 
 `com.mypaste.data-settings` — the data tab of the settings window — is a menu

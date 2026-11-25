@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -27,6 +28,10 @@ const (
 	// unusual), so this stays at a quarter of that; the header budget below
 	// and the binary check keep the rest of the answer small.
 	MaxResponseBytes = 256 << 10
+	// MaxPreviewBytes is the most image body handed back as base64, so the
+	// page's preview tab can draw it from a data URL. Base64 grows a body by
+	// a third; this keeps the answer well inside the host's 1 MiB line.
+	MaxPreviewBytes = 384 << 10
 	// MaxRequestBytes bounds what the page may ask this package to send.
 	MaxRequestBytes = 1 << 20
 	// MaxHeaders, MaxHeaderBytes and MaxURLBytes keep one request a request.
@@ -63,18 +68,22 @@ type Request struct {
 
 // Response is what the page renders: status, timing, headers and body text.
 type Response struct {
-	Status      int      `json:"status"`
-	StatusText  string   `json:"statusText"`
-	Protocol    string   `json:"protocol"`
-	URL         string   `json:"url"`
-	DurationMs  int64    `json:"durationMs"`
-	SizeBytes   int64    `json:"sizeBytes"`
-	Headers     []Header `json:"headers"`
-	Body        string   `json:"body"`
-	BodyBytes   int64    `json:"bodyBytes"`
-	Truncated   bool     `json:"truncated"`
-	ContentType string   `json:"contentType"`
-	Binary      bool     `json:"binary"`
+	Status     int      `json:"status"`
+	StatusText string   `json:"statusText"`
+	Protocol   string   `json:"protocol"`
+	URL        string   `json:"url"`
+	DurationMs int64    `json:"durationMs"`
+	SizeBytes  int64    `json:"sizeBytes"`
+	Headers    []Header `json:"headers"`
+	Body       string   `json:"body"`
+	BodyBytes  int64    `json:"bodyBytes"`
+	// BodyBase64 carries an image body so the page's preview can draw it from
+	// a data URL. It is empty for text bodies and for images over the preview
+	// budget; the page never gets bytes for anything else.
+	BodyBase64  string `json:"bodyBase64,omitempty"`
+	Truncated   bool   `json:"truncated"`
+	ContentType string `json:"contentType"`
+	Binary      bool   `json:"binary"`
 }
 
 // Error carries the code the page shows next to the sentence.
@@ -139,11 +148,18 @@ func Do(ctx context.Context, req Request) (*Response, error) {
 	}
 	defer resp.Body.Close()
 
-	data, readErr := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes+1))
+	contentType := mediaType(resp.Header.Get("Content-Type"))
+	// An image body is read under the preview budget so the page can draw it;
+	// everything else keeps the text budget.
+	limit := MaxResponseBytes
+	if isImage(contentType) {
+		limit = MaxPreviewBytes
+	}
+	data, readErr := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	duration := time.Since(started)
-	truncated := len(data) > MaxResponseBytes
+	truncated := len(data) > limit
 	if truncated {
-		data = data[:MaxResponseBytes]
+		data = data[:limit]
 	}
 	if readErr != nil && len(data) == 0 {
 		return nil, failf("request", "读取响应失败：%s", oneLine(readErr.Error()))
@@ -152,11 +168,13 @@ func Do(ctx context.Context, req Request) (*Response, error) {
 		truncated = true
 	}
 
-	contentType := mediaType(resp.Header.Get("Content-Type"))
 	binary := isBinary(data, contentType)
 	text := ""
+	preview := ""
 	if !binary {
 		text = strings.ToValidUTF8(string(data), "�")
+	} else if isImage(contentType) && !truncated {
+		preview = base64.StdEncoding.EncodeToString(data)
 	}
 	size := int64(len(data))
 	if resp.ContentLength > size {
@@ -172,6 +190,7 @@ func Do(ctx context.Context, req Request) (*Response, error) {
 		Headers:     responseHeaders(resp.Header),
 		Body:        text,
 		BodyBytes:   int64(len(data)),
+		BodyBase64:  preview,
 		Truncated:   truncated,
 		ContentType: contentType,
 		Binary:      binary,
@@ -320,6 +339,11 @@ func mediaType(raw string) string {
 		return strings.ToLower(strings.TrimSpace(strings.Split(raw, ";")[0]))
 	}
 	return strings.ToLower(parsed)
+}
+
+// isImage reports the one binary kind the page draws rather than prints.
+func isImage(contentType string) bool {
+	return strings.HasPrefix(contentType, "image/")
 }
 
 // isBinary decides whether the body is text the page can show. Invalid UTF-8

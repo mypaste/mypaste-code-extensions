@@ -218,9 +218,12 @@ class PageTests(unittest.TestCase):
         self.assertIn('"Bearer " + token', PAGE)
         self.assertIn('"Basic " + base64(', PAGE)
         # An explicit Authorization header is replaced by the auth tab, not
-        # sent twice.
+        # sent twice. The same test elsewhere in the page only redacts the
+        # value for a generated document, so it is not a second composer.
+        start = PAGE.index("function composeHeaders(request)")
+        end = PAGE.index("function buildOutgoing", start)
         self.assertEqual(
-            PAGE.count('name.toLowerCase() === "authorization"'), 1)
+            PAGE[start:end].count('name.toLowerCase() === "authorization"'), 1)
 
     def test_a_saved_response_stays_attached_and_bounded(self) -> None:
         # Examples live on the saved request beside history, so a reload keeps
@@ -233,6 +236,140 @@ class PageTests(unittest.TestCase):
             self.assertIn(f'id="{node}"', PAGE)
         # The example is cut on bytes, never mid-character.
         self.assertIn('new TextDecoder("utf-8", { fatal: false })', PAGE)
+
+    def test_the_tree_reorders_by_drag(self) -> None:
+        # Dragging is a view of the model: a collection, a folder and a request
+        # each end as one splice on the collection's own lists, never as a
+        # second order kept in the DOM.
+        for function in ("startTreeDrag(event)", "moveTreeDrag(event)",
+                         "treeDropAt(x, y)", "applyTreeDrop(drag, target)",
+                         "moveRequest(request, from, to, folderId, anchorId, after)",
+                         "moveFolder(folder, from, to, anchorId, after)",
+                         "moveCollection(collection, anchorId, after)"):
+            self.assertIn(f"function {function}", PAGE)
+        # A folder carries its requests when it changes collection.
+        self.assertIn("to.requests = to.requests.concat(carried);", PAGE)
+        # A drop redraws and saves, and the release's click never reaches the row.
+        self.assertIn("renderCollections();\n    scheduleSave();", PAGE)
+        self.assertIn(
+            'document.addEventListener("click", swallowTreeClick, true);', PAGE)
+        # A filtered tree draws a subset, so it does not drag.
+        self.assertIn('if (railFilter.trim() !== "") return;', PAGE)
+        # The rows say what they are, so a drop needs no lookup by text.
+        for kind in ('row.dataset.kind = "collection";',
+                     'row.dataset.kind = "folder";',
+                     'row.dataset.kind = "request";'):
+            self.assertIn(kind, PAGE)
+        self.assertIn(".tree-row.is-dragging { opacity: 0.4; }", PAGE)
+        self.assertIn(".tree-row.drop-into { background: var(--accent-tint); }", PAGE)
+        for edge in ("drop-before", "drop-after"):
+            self.assertIn(f".tree-row.{edge}::after", PAGE)
+        # The pointer owns the drag; the page never opens a native one.
+        self.assertNotIn("draggable=", PAGE)
+        self.assertNotIn("dragstart", PAGE)
+
+    def test_one_control_opens_or_folds_the_whole_tree(self) -> None:
+        # The control reads the tree's own state: any folded node and it offers
+        # 展开, a fully open tree and it offers 收起. A filtered tree is drawn
+        # open, so the control waits while the search has text.
+        self.assertIn('id="collection-fold"', PAGE)
+        for function in ("treeHasCollapsed()", "toggleTreeAll()", "paintTreeAll()"):
+            self.assertIn(f"function {function}", PAGE)
+        self.assertIn('button.textContent = folded ? "展开" : "收起";', PAGE)
+        self.assertIn('button.title = folded ? "展开全部集合与文件夹"', PAGE)
+        self.assertIn(
+            'button.disabled = state.collections.length === 0 || '
+            'railFilter.trim() !== "";', PAGE)
+        self.assertIn('$("collection-fold").addEventListener("click", toggleTreeAll);', PAGE)
+        # A single fold by hand moves the label too, not just a full render.
+        for folded in ('collapsed[collection.id] = '
+                       'group.classList.contains("is-collapsed");',
+                       'collapsed[folder.id] = group.classList.contains("is-collapsed");',
+                       'collapsed[id] = group.classList.contains("is-collapsed");'):
+            self.assertIn(folded + "\n      paintTreeAll();", PAGE)
+        # Expanding forgets every fold, including ids of deleted nodes.
+        self.assertIn("collapsed = {};", PAGE)
+
+    def test_the_tree_opens_folded(self) -> None:
+        # The rail first answers which collections exist, so a loaded
+        # workspace starts with every collection and folder folded, and the
+        # reader opens what they are working in.
+        self.assertIn("function foldWholeTree()", PAGE)
+        self.assertIn("state = normalizeState(answer.state);\n        foldWholeTree();", PAGE)
+        self.assertIn("if (treeHasCollapsed()) collapsed = {};\n    else foldWholeTree();", PAGE)
+        self.assertIn("collapsed[collection.id] = true;", PAGE)
+        self.assertIn("collapsed[folder.id] = true;", PAGE)
+        # Content the reader just created is opened for them instead.
+        self.assertIn("collapsed[collection.id] = false;\n    if (folderId) collapsed[folderId] = false;", PAGE)
+
+    def test_a_batch_of_rows_moves_to_a_chosen_collection(self) -> None:
+        # Requests, folders and whole collections can be picked together and
+        # moved in one go: the batch lives in one map, a strip counts it, and
+        # a single move rewrites the model the same way a drag does.
+        for function in ("pickTreeRow(event)", "togglePick(id)", "extendPicks(id)",
+                         "pickedItems()", "movePicked(destination)",
+                         "mergeCollection(collection, destination)",
+                         "openMoveDialog()", "confirmMove()", "treeCheck(id)"):
+            self.assertIn(f"function {function}", PAGE)
+        self.assertIn("var picked = {};", PAGE)
+        self.assertIn('id="rail-pick"', PAGE)
+        self.assertIn('$("rail-pick-count").textContent = "已选 " + count + " 项";', PAGE)
+        # Command-click, Shift-click and the row's own check all pick.
+        self.assertIn("if (event.metaKey || event.ctrlKey) {", PAGE)
+        self.assertIn("if (event.shiftKey && pickAnchor) {", PAGE)
+        self.assertIn('$("collections").addEventListener("click", pickTreeRow, true);', PAGE)
+        # A batch drags as one and lands in the collection under the pointer.
+        self.assertIn("multi: picked[row.dataset.id] && pickedCount() > 1 ?", PAGE)
+        self.assertIn("if (drag.multi) return applyMultiDrop(drag, target);", PAGE)
+        self.assertIn("function applyMultiDrop(drag, target)", PAGE)
+        # A picked collection has nowhere to nest, so it merges into the
+        # destination after a confirmation that says the shell goes away.
+        self.assertIn('askConfirm("并入集合",', PAGE)
+        self.assertIn("会并入目标集合并消失", PAGE)
+        # The header keeps pointing at the open request after it travels.
+        self.assertIn("function refreshSource()", PAGE)
+        self.assertIn("refreshSource();\n    collapsed[destination.id] = false;", PAGE)
+        # The destination is named in a dialog, not guessed from a drop.
+        self.assertIn('id="dialog-move"', PAGE)
+        self.assertIn('"dialog-import", "dialog-move"]', PAGE)
+        self.assertIn('$("move-confirm").addEventListener("click", confirmMove);', PAGE)
+        # A batch says how many rows it carries, not one row's name.
+        self.assertIn("if (treeDrag && treeDrag.multi) return treeDrag.multi.length + \" 项\";", PAGE)
+
+    def test_the_page_writes_a_markdown_document(self) -> None:
+        # Documents are generated from the same request shape the send button
+        # uses and are never stored; an Authorization value stays out of the
+        # text because a document is usually handed to someone else.
+        for function in ("openSheet(mode)", "paintDocScopes()", "paintDoc()",
+                         "buildDoc(scope)", "collectionDoc(collection, level)",
+                         "docRequestBody(request)", "docFence(body)"):
+            self.assertIn(f"function {function}", PAGE)
+        for node in ("generate-doc", "doc-scope", "sheet-snippet",
+                     "sheet-note", "sheet-copy"):
+            self.assertIn(f'id="{node}"', PAGE)
+        # Three scopes: the request being edited, one collection, everything.
+        self.assertIn('{ value: "request", label: "当前请求" }', PAGE)
+        self.assertIn('value: "collection:" + collection.id', PAGE)
+        self.assertIn('{ value: "workspace", label: "整个工作区" }', PAGE)
+        self.assertIn(
+            'var value = row.name.toLowerCase() === "authorization" ? "••••" : row.value;',
+            PAGE)
+        self.assertIn("值不写入文档", PAGE)
+        # The document is capped like every other text the page hands out.
+        self.assertIn("truncateBytes(doc, 128 * 1024)", PAGE)
+        self.assertIn('<section class="sheet" id="sheet" hidden', PAGE)
+
+    def test_the_rail_search_focus_is_one_hairline(self) -> None:
+        # The field already sits on its own surface; a tinted ring around it
+        # reads as a filled rounded slab over the tree below, so focus is the
+        # hairline turning accent and nothing else.
+        start = PAGE.index(".rail-search:focus-within {")
+        end = PAGE.index("}", start)
+        block = PAGE[start:end]
+        self.assertIn("border-color: var(--accent);", block)
+        self.assertNotIn("box-shadow", block)
+        self.assertIn(
+            '.rail-search input[type="text"]:focus { box-shadow: none; }', PAGE)
 
     def test_import_reads_postman_collections_in_the_page(self) -> None:
         # The file never leaves the page: the picker hands it to File.text(),
@@ -264,7 +401,7 @@ class PageTests(unittest.TestCase):
         # Postman's code action: the shape the send button would use, written
         # for five languages. Generation never runs anything.
         self.assertIn("function generateSnippet(shape, language)", PAGE)
-        self.assertIn("function openCodeDialog()", PAGE)
+        self.assertIn("function openSheet(mode)", PAGE)
         self.assertIn(
             'current.method === "WS" ? buildSession() : buildOutgoing()', PAGE)
         for language in ("curl", "python", "go", "node", "php"):
@@ -275,9 +412,82 @@ class PageTests(unittest.TestCase):
                         "codeGoSession", "codeNodeSession", "codePhpSession"):
             self.assertIn(f"function {builder}(", PAGE)
         self.assertIn('id="generate-code"', PAGE)
-        self.assertIn('"dialog-import", "dialog-code"', PAGE)
+        self.assertIn('"dialog-import", "dialog-move"]', PAGE)
         # A session's snippets say what the one-shot session does.
         self.assertIn("等收集窗口结束后关闭", PAGE)
+
+    def test_code_and_documents_open_on_the_page(self) -> None:
+        # The sheet takes the workspace rather than covering it: one page, one
+        # focus, and 返回 or Escape gives the editor back.
+        self.assertNotIn('id="dialog-code"', PAGE)
+        self.assertNotIn('id="dialog-doc"', PAGE)
+        self.assertIn(".workspace.is-sheet > :not(.sheet) { display: none; }", PAGE)
+        for function in ("openSheet(mode)", "paintSheet()", "closeSheet()",
+                         "setWorkspaceView(view)", "paintCode()"):
+            self.assertIn(f"function {function}", PAGE)
+        self.assertIn('data-sheet="code"', PAGE)
+        self.assertIn('data-sheet="doc"', PAGE)
+        self.assertIn('$("sheet").hidden = view !== "sheet";', PAGE)
+        self.assertIn('$("sheet-back").addEventListener("click", closeSheet);', PAGE)
+        self.assertIn('$("sheet-copy").textContent = isDoc ? "复制 Markdown" : "复制代码";', PAGE)
+        self.assertIn('classList.contains("is-sheet")', PAGE)
+
+    def test_a_response_can_be_previewed(self) -> None:
+        # A page renders in a sandbox with no scripts and no network; an image
+        # comes from the runtime's base64; JSON becomes a bounded tree.
+        self.assertIn('data-rtab="preview"', PAGE)
+        self.assertIn('id="response-preview"', PAGE)
+        self.assertIn('$("response-preview").hidden = name !== "preview";', PAGE)
+        for function in ("renderPreview(resp)", "previewDocument(body)",
+                         "jsonPreview(value)", "parseJsonBody(body)",
+                         "isJsonType(type)", "jsonLeaf(key, value)"):
+            self.assertIn(f"function {function}", PAGE)
+        self.assertIn("function appendJson(box, value, key, depth, rows)", PAGE)
+        self.assertIn('frame.setAttribute("sandbox", "");', PAGE)
+        self.assertIn("Content-Security-Policy", PAGE)
+        self.assertIn("img-src data:", PAGE)
+        self.assertIn('image.src = "data:" + resp.contentType + ";base64," + resp.bodyBase64;', PAGE)
+        self.assertIn("var JSON_ROW_CAP = 600;", PAGE)
+        # The bytes for an image preview are the runtime's, read under a budget
+        # that still fits the host's one-megabyte answer line.
+        self.assertIn('json:"bodyBase64,omitempty"', API_GO)
+        self.assertIn("MaxPreviewBytes = 384 << 10", API_GO)
+        self.assertIn("preview = base64.StdEncoding.EncodeToString(data)", API_GO)
+
+    def test_a_failed_request_says_what_happened(self) -> None:
+        # A failure is a report: code, sentence, the request it was about and
+        # what to check. It copies as text for an issue.
+        self.assertIn('id="response-failure"', PAGE)
+        for node in ("failure-code", "failure-title", "failure-message",
+                     "failure-rows", "failure-hint", "failure-copy"):
+            self.assertIn(f'id="{node}"', PAGE)
+        for code in ("network", "timeout", "request", "storage", "runtime"):
+            self.assertIn(f"{code}: {{", PAGE)
+        for function in ("paintFailure(failure)", "addFailureRow(list, label, value)",
+                         "environmentName(id)", "failureReport()"):
+            self.assertIn(f"function {function}", PAGE)
+        self.assertIn("lastAttempt = {", PAGE)
+        self.assertIn('addFailureRow(row, "地址"', PAGE)
+        self.assertIn('$("failure-copy").addEventListener("click"', PAGE)
+        # The old one-sentence failure path is gone.
+        self.assertNotIn('$("response-note").textContent = (failure && failure.message)', PAGE)
+
+    def test_the_page_fits_a_narrow_window(self) -> None:
+        # Below 760px the rail is a drawer over the pane; the bars wrap and
+        # tabs scroll instead of pushing the page sideways.
+        self.assertIn("@media (max-width: 760px)", PAGE)
+        self.assertIn(".app.is-drawer .rail { transform: none; }", PAGE)
+        self.assertIn('id="rail-toggle"', PAGE)
+        self.assertIn('id="rail-scrim"', PAGE)
+        self.assertIn('$("rail-toggle").addEventListener("click"', PAGE)
+        self.assertIn("window.innerWidth > 760", PAGE)
+        self.assertIn(".request-bar { flex-wrap: wrap;", PAGE)
+        self.assertIn(".tabs { overflow-x: auto; }", PAGE)
+        # The response takes the whole workspace on request, from the same
+        # one-column arrangement the sheet uses.
+        self.assertIn('id="response-expand"', PAGE)
+        self.assertIn(".workspace.is-response > :not(.response) { display: none; }", PAGE)
+        self.assertIn('workspace.classList.toggle("is-response", view === "response");', PAGE)
 
     def test_a_websocket_request_is_one_session(self) -> None:
         self.assertIn('"OPTIONS", "WS"]', PAGE)
