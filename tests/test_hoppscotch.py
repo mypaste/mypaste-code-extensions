@@ -412,9 +412,9 @@ class PageTests(unittest.TestCase):
         self.assertIn(".response-bar { flex-wrap: wrap; }", PAGE)
 
     def test_a_key_value_table_draws_its_own_edges(self) -> None:
-        # 参数 / 请求头 / 环境变量 are tables: one frame around the rows, a
-        # tinted header, a hairline between rows, and a strip that says which
-        # pane the lit tab owns.
+        # 参数 / 请求头 / 环境变量 are tables: one frame, a header strip, a rule
+        # between rows, a rule between the columns, and a strip that says which
+        # pane the lit tab owns. An empty table says so inside its frame.
         self.assertIn('el("div", "kv-table")', PAGE)
         table = PAGE.index(".kv-table {")
         self.assertIn("border: 1px solid var(--line-strong);",
@@ -422,6 +422,15 @@ class PageTests(unittest.TestCase):
         head = PAGE.index(".kv-head {")
         self.assertIn("border-bottom: 1px solid var(--line);",
                       PAGE[head:PAGE.index("}", head)])
+        # The header and the rows draw the one column rule in the same place.
+        self.assertIn(".kv-head-value { border-left: 1px solid var(--line); }", PAGE)
+        self.assertIn('el("span", "kv-head-value", "值")', PAGE)
+        self.assertIn('el("div", "kv-cell")', PAGE)
+        cell = PAGE.index(".kv-cell {")
+        self.assertIn("border-left: 1px solid var(--line);",
+                      PAGE[cell:PAGE.index("}", cell)])
+        self.assertIn(".kv-empty {", PAGE)
+        self.assertIn('"还没有" + label + "。点「" + addLabel + "」加一行。"', PAGE)
         tabs = PAGE.index(".tabs {")
         self.assertIn("border-bottom: 1px solid var(--line);",
                       PAGE[tabs:PAGE.index("}", tabs)])
