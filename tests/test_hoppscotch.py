@@ -396,6 +396,48 @@ class PageTests(unittest.TestCase):
         pre = PAGE.index(".doc-preview pre {")
         self.assertIn("white-space: pre-wrap;", PAGE[pre:PAGE.index("}", pre)])
 
+    def test_the_response_actions_sit_on_the_tabs_they_act_on(self) -> None:
+        # 复制响应 / 保存响应 / 展开 act on the body, so they sit at the end of
+        # the tab strip that owns it, not up in the status line where they read
+        # as page-level actions far from the text they copy.
+        start = PAGE.index('<div class="response-bar">')
+        block = PAGE[start:PAGE.index('<div class="response-body">', start)]
+        for node in ("copy-response", "save-example", "response-expand"):
+            self.assertIn(f'id="{node}"', block)
+        head = PAGE[PAGE.index('<header class="response-head">'):start]
+        self.assertNotIn('id="copy-response"', head)
+        self.assertNotIn('id="response-expand"', head)
+        # Below 560px the actions drop to their own row instead of squeezing
+        # the tabs out of the strip.
+        self.assertIn(".response-bar { flex-wrap: wrap; }", PAGE)
+
+    def test_a_key_value_table_draws_its_own_edges(self) -> None:
+        # 参数 / 请求头 / 环境变量 are tables: one frame around the rows, a
+        # tinted header, a hairline between rows, and a strip that says which
+        # pane the lit tab owns.
+        self.assertIn('el("div", "kv-table")', PAGE)
+        table = PAGE.index(".kv-table {")
+        self.assertIn("border: 1px solid var(--line-strong);",
+                      PAGE[table:PAGE.index("}", table)])
+        head = PAGE.index(".kv-head {")
+        self.assertIn("border-bottom: 1px solid var(--line);",
+                      PAGE[head:PAGE.index("}", head)])
+        tabs = PAGE.index(".tabs {")
+        self.assertIn("border-bottom: 1px solid var(--line);",
+                      PAGE[tabs:PAGE.index("}", tabs)])
+        # The tab pairs inside another header do not own that edge.
+        self.assertIn(".sheet-views, .code-tabs { border-bottom: 0; }", PAGE)
+
+    def test_a_long_response_line_wraps_instead_of_scrolling_sideways(self) -> None:
+        # A token, a URL or a base64 run in the body wraps inside the pane; the
+        # response never grows a sideways scrollbar.
+        text = PAGE.index(".code-text {")
+        block = PAGE[text:PAGE.index("}", text)]
+        self.assertIn("white-space: pre-wrap;", block)
+        self.assertIn("overflow-wrap: anywhere;", block)
+        code = PAGE.index(".code {")
+        self.assertIn("overflow-x: hidden;", PAGE[code:PAGE.index("}", code)])
+
     def test_the_rail_search_focus_is_one_hairline(self) -> None:
         # The field already sits on its own surface; a tinted ring around it
         # reads as a filled rounded slab over the tree below, so focus is the
