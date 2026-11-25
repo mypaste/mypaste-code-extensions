@@ -360,6 +360,42 @@ class PageTests(unittest.TestCase):
         self.assertIn("truncateBytes(doc, 128 * 1024)", PAGE)
         self.assertIn('<section class="sheet" id="sheet" hidden', PAGE)
 
+    def test_the_document_opens_drawn_and_keeps_its_source(self) -> None:
+        # A reader gets the document drawn; the Markdown stays one tab away
+        # because it is the text 「复制 Markdown」 hands over. Both views are
+        # built from the same string, so they cannot drift apart.
+        for function in ("paintDocView()", "markdownHtml(source)",
+                         "markdownInline(text)", "splitTableRow(row)",
+                         "escapeHtml(value)"):
+            self.assertIn(f"function {function}", PAGE)
+        self.assertIn('id="sheet-doc"', PAGE)
+        self.assertIn('data-docview="preview"', PAGE)
+        self.assertIn('data-docview="source"', PAGE)
+        self.assertIn('$("sheet-doc").innerHTML = markdownHtml($("sheet-snippet").textContent);',
+                      PAGE)
+        self.assertIn('copyText($("sheet-snippet").textContent);', PAGE)
+
+    def test_the_markdown_preview_escapes_before_it_adds_a_tag(self) -> None:
+        # A request name, a header value or a body reaches the drawn document
+        # from the user's own workspace; each is escaped before the renderer
+        # adds any markup around it.
+        self.assertIn("var escaped = escapeHtml(text).replace(", PAGE)
+        self.assertIn('escapeHtml(code.join("\\n"))', PAGE)
+        # Only http(s) links become anchors; nothing else is treated as one.
+        self.assertIn("\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)", PAGE)
+
+    def test_a_long_document_value_wraps_instead_of_widening_the_pane(self) -> None:
+        # Cookies, tokens and URLs are long single tokens: inside the drawn
+        # document they wrap in their own column and never push the page
+        # sideways.
+        start = PAGE.index(".doc-preview {")
+        block = PAGE[start:PAGE.index("}", start)]
+        self.assertIn("overflow: auto;", block)
+        self.assertIn("overflow-wrap: break-word;", block)
+        self.assertIn("table-layout: fixed;", PAGE)
+        pre = PAGE.index(".doc-preview pre {")
+        self.assertIn("white-space: pre-wrap;", PAGE[pre:PAGE.index("}", pre)])
+
     def test_the_rail_search_focus_is_one_hairline(self) -> None:
         # The field already sits on its own surface; a tinted ring around it
         # reads as a filled rounded slab over the tree below, so focus is the
@@ -442,6 +478,19 @@ class PageTests(unittest.TestCase):
         self.assertIn("if (stateTouched) scheduleSave();", PAGE)
         # The arriving collections stay folded, like the rest of a workspace.
         self.assertIn("collapsed[collection.id] = true;", PAGE)
+
+    def test_the_document_close_never_sits_inside_the_script(self) -> None:
+        # The host mounts a menu page by inserting its own sheet and lane
+        # script before the first "</body>" of the source. A raw close inside
+        # the page's script would take that insertion — and the host script's
+        # own "</script>" — into the middle of the script, ending it early:
+        # the rest of the page then renders as text and every binding after
+        # that point never runs. The preview builder's closing tags are
+        # escaped for that reason, so the one raw "</body>" is the document's.
+        self.assertEqual(PAGE.count("</body>"), 1)
+        self.assertGreater(PAGE.rfind("</body>"), PAGE.rfind("</script>"))
+        self.assertIn('+ "<\\/body><\\/html>"', PAGE)
+        self.assertNotIn("</body></html>", PAGE)
 
     def test_the_page_generates_the_request_as_code(self) -> None:
         # Postman's code action: the shape the send button would use, written
@@ -548,13 +597,16 @@ class PageTests(unittest.TestCase):
 
     def test_a_dialog_lifts_off_the_page_without_a_scrim(self) -> None:
         # The overlay is a transparent hit target; the dialog separates itself
-        # with a raised surface, a strong hairline and a shadow, so the
-        # workbench stays readable behind it.
+        # with a raised surface and a shadow, so the workbench stays readable
+        # behind it. No hairline frames it: the page keeps its edges quiet.
         block = re.search(r"\.overlay \{(.*?)\}", PAGE, re.S)
         self.assertIsNotNone(block)
         self.assertNotIn("background", block.group(1))
-        self.assertIn("border: 1px solid var(--line-strong);", PAGE)
-        self.assertIn("background: var(--surface-raised);", PAGE)
+        dialog = re.search(r"\n  \.dialog \{(.*?)\}", PAGE, re.S)
+        self.assertIsNotNone(dialog)
+        self.assertNotIn("border:", dialog.group(1))
+        self.assertIn("box-shadow", dialog.group(1))
+        self.assertIn("background: var(--surface-raised);", dialog.group(1))
         # A question stacked on a dialog has to read higher than it.
         self.assertIn("#side-overlay .dialog", PAGE)
 
