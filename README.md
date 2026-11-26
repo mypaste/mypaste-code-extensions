@@ -985,11 +985,14 @@ scrolls when the window is shorter than the workspace needs or too narrow for
 its two columns, where the panes stack and the page scrolls rather than clipping
 the last one.
 
-`com.mypaste.sql` — the SQL toolkit extension (5.0.0) — is surface-only: the
+`com.mypaste.sql` — the SQL toolkit extension (5.3.0) — is surface-only: the
 archive is its manifest and one `preview.html`, and no process runs. The
 manifest's `match` is also an eligibility gate (`minScore: 3`): the package is
 offered only when the body starts with a SQL statement word and scores one
 clause or statement phrase, so ordinary prose never sees it in the picker.
+The surface also declares the package's default chord (`Ctrl+Alt+S`): pressed
+anywhere, it opens the dock and hands the card under the eye to this page, and
+设置 › 快捷键 lists the row so the reader can rebind or clear it.
 The page opens for a `text` entry and owns the whole workspace. Its scanner
 paints seven dialects (ANSI, PostgreSQL, MySQL, SQLite, SQL Server, Oracle
 PL/SQL and BigQuery); parsing and layout come from sqlriver, a zero-dependency
@@ -997,8 +1000,9 @@ parser and formatter that implements Simon Holywell's SQL Style Guide, bundled
 into the page (MIT, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 Three of the picker's dialects have no grammar profile of their own and are
 laid out with the ANSI or PostgreSQL profile, while each keeps its own
-highlighting vocabulary. The toolbar chooses the dialect and the target line
-width (80, 100 or 120 columns); beautifying upper-cases keywords, right-aligns
+highlighting vocabulary. The one band above the code paper chooses the dialect
+and the target line width (80, 100 or 120 columns), and carries the actions;
+beautifying upper-cases keywords, right-aligns
 clauses into the guide's river and breaks a line at its commas when it no
 longer fits. A findings rail beside the editor lists what the grammar
 rejected, each row jumping to its token; an unparseable statement keeps its
@@ -1006,7 +1010,7 @@ exact text while its neighbours are still formatted, and a statement family the
 grammar does not model is counted as "kept as written" rather than reported as
 an error. Compression removes comments and folds whitespace onto one line
 while preserving string literals, quoted identifiers and `/*+ */` optimizer
-hints. Long lines wrap inside the pane by default; the toolbar's wrap toggle
+hints. Long lines wrap inside the pane by default; the band's wrap toggle
 turns that off for horizontal scrolling. The page never executes SQL, never
 opens a network connection and never writes the entry; copying is a host
 request through `clipboard.write`, and the engine (`src/dialect.ts`,

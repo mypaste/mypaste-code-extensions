@@ -19,7 +19,10 @@ plugin protocol v3 (`docs/PLUGINS.md` in the app repository).
     into the dock's card preview). A page may also ship a runtime and internal
     commands (code-edit); protocol v3 lets only that package's own surface
     reach them. Json and SQL are surface-only and bundle their engine into the
-    page.
+    page. An optional `shortcut` on the surface gives the package a default
+    chord that opens this page for the current entry: system-wide when the
+    package also ships menus, dock-local otherwise, and the reader may rebind
+    it in 设置 › 快捷键 (host D-1215).
   - **settings-window menu page** — a manifest `menus` entry (or several) plus
     the page each `entry` names, copied verbatim: no surface, no runtime
     (com.mypaste.data-settings, com.mypaste.data-stats).
