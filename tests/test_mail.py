@@ -296,6 +296,41 @@ class PageTests(unittest.TestCase):
         self.assertEqual(declared.group(1).replace(" ", ""), "0,5,15,30,60")
         self.assertIn("var SYNC_EVERY = [0, 5, 15, 30, 60];", SOURCE)
 
+    def test_a_fetch_downloads_only_what_arrived(self) -> None:
+        # The list window lives between fetches, so a sync above it asks the
+        # server which UIDs exist and reads headers only for the new ones.
+        cache = (PACKAGE / "src" / "internal" / "store" / "cache.go").read_text(
+            encoding="utf-8")
+        self.assertIn("type Cache struct", cache)
+        self.assertIn("UIDValidity", cache)
+        self.assertRegex(MAIN, r'cacheKey\s+= "cache\.json"')
+        self.assertIn("store.DecodeCaches(", MAIN)
+        self.assertIn("store.EncodeCaches(", MAIN)
+        self.assertIn("func reconcile(", MAIN)
+        self.assertIn("func fillWindow(", MAIN)
+        self.assertIn("SearchSince(", IMAP_GO)
+        self.assertIn("FetchFlags(", IMAP_GO)
+        # The cache is a list, not a mailbox: no body text field may appear.
+        message = re.search(r"type Message struct \{(.*?)\n\}", cache, re.S)
+        self.assertIsNotNone(message)
+        for field in ("Body", "Text", "Raw"):
+            self.assertNotIn(f"\t{field} ", message.group(1))
+
+    def test_one_chord_lists_the_mailboxes(self) -> None:
+        self.assertIn('id="picker"', SOURCE)
+        self.assertIn('id="picker-list"', SOURCE)
+        self.assertIn('id="switch-chord"', SOURCE)
+        self.assertIn("function chordFromEvent(", SOURCE)
+        self.assertIn("function captureChord(", SOURCE)
+        self.assertIn("function pickerKeys(", SOURCE)
+        self.assertIn("savePrefs({ switchChord:", SOURCE)
+        # The page and the runtime must spell the default chord the same way.
+        declared = re.search(r'DefaultSwitchChord = "([^"]+)"', STORE_GO)
+        self.assertIsNotNone(declared)
+        self.assertIn(f'var DEFAULT_CHORD = "{declared.group(1)}";', SOURCE)
+        # Clearing the chord is a supported state, not an invalid one.
+        self.assertIn('NormalizeChord(prefs.SwitchChord)', STORE_GO)
+
     def test_the_shipped_page_is_the_build_of_the_source(self) -> None:
         digest = hashlib.sha256((PACKAGE / "src" / "panel.html").read_bytes()).hexdigest()
         self.assertIn(f"sha256={digest}", BUILT_PAGE)

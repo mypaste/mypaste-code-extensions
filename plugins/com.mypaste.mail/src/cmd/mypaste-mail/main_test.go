@@ -6,12 +6,15 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/hook"
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/imap"
+	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/store"
 )
 
 // --- a stand-in host ------------------------------------------------------
@@ -285,5 +288,208 @@ func TestFailureMapping(t *testing.T) {
 	mapped := failureOf(&imap.AuthError{Server: "NO bad password"})
 	if mapped.Code != "auth" || !strings.Contains(mapped.Message, "应用专用密码") {
 		t.Errorf("auth mapping = %+v", mapped)
+	}
+}
+
+// --- the incremental window ----------------------------------------------
+
+func TestTrimWindowKeepsTheNewestAndBumpsHigh(t *testing.T) {
+	window := store.Cache{UIDValidity: 7, Messages: []store.Message{
+		{UID: 3, Subject: "three"}, {UID: 9, Subject: "nine"}, {UID: 1, Subject: "one"},
+	}}
+	trimmed, err := trimWindow(window, 2)
+	if err != nil {
+		t.Fatalf("trimWindow: %v", err)
+	}
+	if trimmed.UIDValidity != 7 || trimmed.High != 9 {
+		t.Fatalf("window = %+v", trimmed)
+	}
+	if len(trimmed.Messages) != 2 || trimmed.Messages[0].UID != 9 || trimmed.Messages[1].UID != 3 {
+		t.Fatalf("messages = %+v", trimmed.Messages)
+	}
+}
+
+func TestCacheEntryKeepsOnlyListFields(t *testing.T) {
+	record := imap.Record{
+		UID: 42, Flags: []string{`\Seen`}, Size: 320,
+		Header: []byte("From: Ada <ada@example.com>\r\n" +
+			"Subject: 周报\r\nDate: Mon, 2 Jan 2006 15:04:05 -0700\r\n" +
+			"Content-Type: text/plain; charset=utf-8\r\n\r\n"),
+		Text: []byte("Body snippet that belongs on the list row."),
+	}
+	entry := cacheEntry(record, 512)
+	if entry.UID != 42 || entry.From != "Ada" || entry.Sender != "ada@example.com" {
+		t.Fatalf("entry = %+v", entry)
+	}
+	if entry.Subject != "周报" || !entry.Seen || entry.Size != 320 {
+		t.Fatalf("entry = %+v", entry)
+	}
+	if entry.Date != "2006-01-02T15:04:05-07:00" {
+		t.Fatalf("date = %q", entry.Date)
+	}
+	if entry.Preview != "Body snippet that belongs on the list row." {
+		t.Fatalf("preview = %q", entry.Preview)
+	}
+	// With previews switched off only the header fields are kept.
+	lean := cacheEntry(record, 0)
+	if lean.Preview != "" {
+		t.Fatalf("lean preview = %q", lean.Preview)
+	}
+}
+
+func TestCacheEntryFallsBackToInternalDate(t *testing.T) {
+	record := imap.Record{UID: 5, Header: []byte("Subject: no date\r\n\r\n"),
+		InternalDate: time.Date(2024, 5, 6, 7, 8, 9, 0, time.UTC)}
+	entry := cacheEntry(record, 0)
+	if entry.Date != "2024-05-06T07:08:09Z" {
+		t.Fatalf("date = %q", entry.Date)
+	}
+}
+
+func TestViewOfCarriesTheSender(t *testing.T) {
+	view := viewOf(store.Message{UID: 8, From: "Ada", Sender: "ada@example.com",
+		Subject: "Hi", Date: "2024-01-01T00:00:00Z", Size: 10, Seen: true})
+	if view.UID != 8 || view.From.Name != "Ada" || view.From.Address != "ada@example.com" {
+		t.Fatalf("view = %+v", view)
+	}
+	if view.Subject != "Hi" || !view.Seen || view.Size != 10 {
+		t.Fatalf("view = %+v", view)
+	}
+}
+
+func TestEntryUIDsAreAscending(t *testing.T) {
+	uids := entryUIDs([]store.Message{{UID: 9}, {UID: 2}, {UID: 5}})
+	want := []uint32{2, 5, 9}
+	if len(uids) != len(want) {
+		t.Fatalf("uids = %v", uids)
+	}
+	for index := range want {
+		if uids[index] != want[index] {
+			t.Fatalf("uids = %v", uids)
+		}
+	}
+	if minInt(3, 7) != 3 || minInt(7, 3) != 3 {
+		t.Fatal("minInt picks the smaller number")
+	}
+}
+
+// --- the incremental fold -------------------------------------------------
+
+type fakeFolder struct {
+	uids     []uint32
+	flags    map[uint32][]string
+	searched []uint32
+	fetched  [][]uint32
+	preview  int
+}
+
+func (f *fakeFolder) SearchSince(_ context.Context, uid uint32) ([]uint32, error) {
+	f.searched = append(f.searched, uid)
+	var out []uint32
+	for _, value := range f.uids {
+		if value >= uid {
+			out = append(out, value)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeFolder) SearchAll(context.Context) ([]uint32, error) {
+	return append([]uint32(nil), f.uids...), nil
+}
+
+func (f *fakeFolder) FetchFlags(_ context.Context, uids []uint32) (map[uint32][]string, error) {
+	out := map[uint32][]string{}
+	for _, uid := range uids {
+		if set, ok := f.flags[uid]; ok {
+			out[uid] = set
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeFolder) FetchSummaries(_ context.Context, uids []uint32, preview int) ([]imap.Record, error) {
+	f.fetched = append(f.fetched, append([]uint32(nil), uids...))
+	f.preview = preview
+	out := make([]imap.Record, 0, len(uids))
+	for _, uid := range uids {
+		out = append(out, imap.Record{UID: uid,
+			Header:       []byte("Subject: message " + strconv.FormatUint(uint64(uid), 10) + "\r\n\r\n"),
+			InternalDate: time.Date(2026, 11, 26, 8, 0, int(uid), 0, time.UTC)})
+	}
+	return out, nil
+}
+
+func TestReconcileDownloadsOnlyWhatArrived(t *testing.T) {
+	cache := store.Cache{UIDValidity: 4, High: 10, Messages: []store.Message{
+		{UID: 10, Subject: "ten"}, {UID: 9, Subject: "nine"},
+	}}
+	folder := &fakeFolder{
+		uids: []uint32{10, 12}, flags: map[uint32][]string{10: {`\Seen`}},
+	}
+	window, fetched, err := reconcile(context.Background(), folder, cache, 40, 0)
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	// The window asks from its own lowest UID, so a deletion is noticed too.
+	if len(folder.searched) != 1 || folder.searched[0] != 9 {
+		t.Fatalf("searched = %v", folder.searched)
+	}
+	// Only the UID above the high mark is downloaded; 10 keeps its row and
+	// takes the flag another device set.
+	if len(folder.fetched) != 1 || len(folder.fetched[0]) != 1 || folder.fetched[0][0] != 12 {
+		t.Fatalf("fetched = %v", folder.fetched)
+	}
+	if fetched != 1 {
+		t.Fatalf("fetched count = %d", fetched)
+	}
+	if window.High != 12 || window.UIDValidity != 4 {
+		t.Fatalf("window = %+v", window)
+	}
+	if len(window.Messages) != 2 || window.Messages[0].UID != 12 || window.Messages[1].UID != 10 {
+		t.Fatalf("messages = %+v", window.Messages)
+	}
+	if !window.Messages[1].Seen {
+		t.Fatal("the read flag from the server was not applied")
+	}
+}
+
+func TestReconcileCapsTheNewOnesToTheLimit(t *testing.T) {
+	cache := store.Cache{UIDValidity: 4, High: 10, Messages: []store.Message{{UID: 10}}}
+	folder := &fakeFolder{uids: []uint32{10, 11, 12, 13, 14}}
+	window, fetched, err := reconcile(context.Background(), folder, cache, 2, 256)
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if len(folder.fetched) != 1 || len(folder.fetched[0]) != 2 ||
+		folder.fetched[0][0] != 13 || folder.fetched[0][1] != 14 {
+		t.Fatalf("fetched = %v", folder.fetched)
+	}
+	if folder.preview != 256 || fetched != 2 {
+		t.Fatalf("preview = %d, fetched = %d", folder.preview, fetched)
+	}
+	if len(window.Messages) != 2 || window.Messages[0].UID != 14 || window.Messages[1].UID != 13 {
+		t.Fatalf("messages = %+v", window.Messages)
+	}
+	if window.High != 14 {
+		t.Fatalf("high = %d", window.High)
+	}
+}
+
+func TestFillWindowReadsTheNewestPage(t *testing.T) {
+	folder := &fakeFolder{uids: []uint32{1, 2, 3, 4, 5}}
+	window, fetched, err := fillWindow(context.Background(), folder,
+		store.Cache{UIDValidity: 8}, 3, 0)
+	if err != nil {
+		t.Fatalf("fillWindow: %v", err)
+	}
+	if len(folder.fetched) != 1 || len(folder.fetched[0]) != 3 || folder.fetched[0][0] != 3 {
+		t.Fatalf("fetched = %v", folder.fetched)
+	}
+	if fetched != 3 || window.High != 5 || window.UIDValidity != 8 {
+		t.Fatalf("window = %+v, fetched = %d", window, fetched)
+	}
+	if len(window.Messages) != 3 || window.Messages[0].UID != 5 {
+		t.Fatalf("messages = %+v", window.Messages)
 	}
 }

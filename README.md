@@ -925,7 +925,15 @@ automatic-fetch preference (自动收取) is off or every 5, 15, 30 or 60 minute
 15 by default — and it ticks only while the panel is visible and idle: a
 hidden page, an open settings sheet, a field being typed into or a fetch still
 running all skip that tick, and a refresh never redraws the letter being read,
-so its scroll and selection stay put. The letter
+so its scroll and selection stay put. A fetch is incremental: the list window
+(sender, subject, date, size, read flag and snippet) is kept per account in
+`cache.json` inside the private directory, and the next fetch asks the server
+which UIDs still exist, downloads only what is above the window's top, refreshes
+the read flag of the entries it keeps and drops the ones that vanished; a full
+page is fetched again when the server's UIDVALIDITY changes, when the window is
+short of a page or when the per-page limit is raised. ⌘P (changeable in the
+preferences, Backspace turns it off) lists every mailbox in the panel; ↑↓ or
+J K choose, Enter, Tab or a digit switches, Escape cancels. The letter
 keeps its own layout: the runtime reads the HTML part into paragraphs,
 headings, list items, quotes and code blocks, and each stretch of text carries
 only look flags such as bold, italic and a link address — styles, images and
@@ -933,9 +941,10 @@ scripts never cross the bridge. The page draws those blocks with its own type,
 and clicking a link in the body copies its address. Links also become a list
 under the body, an attachment is a chip with its name and size and its bytes
 are never fetched, so nothing in a letter can reach the network. The
-version is read-only — no send, delete, move or draft — and stores no body: a
-letter is fetched each time it is opened, so the only things on disk are the
-account documents, the preferences and the star and snooze marks. The second
+version is read-only — no send, delete, move or draft — and keeps no body on
+disk: a letter is fetched each time it is opened, the list cache holds only the
+fields a row draws, and the account documents, preferences and star and snooze
+marks are otherwise what stays. The second
 capability, `entity.read`, is what the host requires before a menu page may
 hand text to a command; the runtime calls only `storage.plugin`.
 `tests/test_mail.py` pins the manifest, the page and the runtime to one

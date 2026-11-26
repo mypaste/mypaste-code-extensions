@@ -27,13 +27,14 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.1.7"
+const Version = "1.1.8"
 
 const (
 	commandRequest = "mail.call"
 	accountsKey    = "accounts.json"
 	prefsKey       = "prefs.json"
 	localKey       = "local.json"
+	cacheKey       = "cache.json"
 	// previewBytes is how much of a body the list fetch reads for its snippet.
 	previewBytes = 2048
 	// bodyLimit is how much of one body the reading pane may request.
@@ -130,11 +131,14 @@ type answer struct {
 	Local    *store.Local  `json:"local,omitempty"`
 	Messages []messageView `json:"messages,omitempty"`
 	Total    int           `json:"total,omitempty"`
-	SyncedAt string        `json:"syncedAt,omitempty"`
-	Message  *bodyView     `json:"message,omitempty"`
-	SavedID  string        `json:"savedId,omitempty"`
-	Exists   int           `json:"exists,omitempty"`
-	Error    *failure      `json:"error,omitempty"`
+	// Fetched counts the messages this sync downloaded: zero means the window
+	// was already current and only flags moved.
+	Fetched  int       `json:"fetched,omitempty"`
+	SyncedAt string    `json:"syncedAt,omitempty"`
+	Message  *bodyView `json:"message,omitempty"`
+	SavedID  string    `json:"savedId,omitempty"`
+	Exists   int       `json:"exists,omitempty"`
+	Error    *failure  `json:"error,omitempty"`
 }
 
 func main() {
@@ -267,6 +271,25 @@ func (r *repository) local(ctx context.Context) (store.Local, error) {
 	return store.DecodeLocal(raw)
 }
 
+func (r *repository) caches(ctx context.Context) (map[string]store.Cache, error) {
+	raw, present, err := r.client.Read(ctx, cacheKey)
+	if err != nil {
+		return nil, errors.New("读取收取缓存失败：" + err.Error())
+	}
+	if !present {
+		return map[string]store.Cache{}, nil
+	}
+	return store.DecodeCaches(raw)
+}
+
+func (r *repository) saveCaches(ctx context.Context, caches map[string]store.Cache) error {
+	raw, err := store.EncodeCaches(caches)
+	if err != nil {
+		return err
+	}
+	return r.client.Write(ctx, cacheKey, raw)
+}
+
 func (r *repository) saveAccounts(ctx context.Context, accounts []store.Account) error {
 	if len(accounts) > store.MaxAccounts {
 		return fmt.Errorf("最多保存 %d 个邮箱", store.MaxAccounts)
@@ -393,6 +416,14 @@ func (r *repository) removeAccount(ctx context.Context, id string) (answer, erro
 			_ = r.client.Write(ctx, localKey, raw)
 		}
 	}
+	// The cached window belongs to the account too; removing the mailbox
+	// removes the mail list it left behind.
+	if caches, err := r.caches(ctx); err == nil {
+		if _, found := caches[id]; found {
+			delete(caches, id)
+			_ = r.saveCaches(ctx, caches)
+		}
+	}
 	return answer{OK: true, Accounts: store.Views(kept)}, nil
 }
 
@@ -451,42 +482,45 @@ func (r *repository) find(ctx context.Context, id string) (store.Account, error)
 // connect opens, logs in and opens the inbox. Callers close it. An account
 // that signs in through the browser gets its access token here — refreshed and
 // saved when it is about to expire — and never holds a password.
-func (r *repository) connect(ctx context.Context, account store.Account) (*imap.Client, int, error) {
+func (r *repository) connect(ctx context.Context, account store.Account) (*imap.Client, int, uint32, error) {
 	config := imap.Config{Host: account.Host, Port: account.Port, Username: account.Username}
 	if account.AuthWord() == store.AuthOAuth {
 		token, err := r.accessToken(ctx, account)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		client, err := imap.Dial(ctx, config)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		if err := client.AuthenticateXOAUTH2(ctx, account.Username, token); err != nil {
 			client.Close()
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		return openInbox(ctx, client)
 	}
 	config.Password = account.Password
 	client, err := imap.Dial(ctx, config)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	if err := client.Login(ctx); err != nil {
 		client.Close()
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	return openInbox(ctx, client)
 }
 
-func openInbox(ctx context.Context, client *imap.Client) (*imap.Client, int, error) {
-	exists, _, err := client.Select(ctx, mailbox)
+// openInbox selects INBOX and reports what a cache check needs: how many
+// messages the mailbox holds, and its UIDVALIDITY generation — a change there
+// makes every cached UID mean something else.
+func openInbox(ctx context.Context, client *imap.Client) (*imap.Client, int, uint32, error) {
+	exists, uidValidity, err := client.Select(ctx, mailbox)
 	if err != nil {
 		client.Logout()
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
-	return client, exists, nil
+	return client, exists, uidValidity, nil
 }
 
 // accessToken returns a usable OAuth access token, refreshing one that is
@@ -575,7 +609,7 @@ func (r *repository) beginAuth(ctx context.Context, id string) (answer, error) {
 	}
 	// Use the grant the way a sync will, so the page can say the mailbox
 	// answered instead of hoping it will.
-	client, _, err := r.connect(ctx, granted)
+	client, _, _, err := r.connect(ctx, granted)
 	if err != nil {
 		return answer{}, err
 	}
@@ -623,7 +657,7 @@ func testAccount(ctx context.Context, repo *repository, input *accountInput) (an
 	if err != nil {
 		return answer{}, err
 	}
-	client, exists, err := repo.connect(ctx, normalized)
+	client, exists, _, err := repo.connect(ctx, normalized)
 	if err != nil {
 		return answer{}, err
 	}
@@ -631,6 +665,10 @@ func testAccount(ctx context.Context, repo *repository, input *accountInput) (an
 	return answer{OK: true, Exists: exists}, nil
 }
 
+// sync reconciles one account's window of the inbox with the server and
+// answers with that window. Headers are downloaded only for messages that
+// arrived since the last fetch; the rest keep what is cached and take the
+// flags the server reports now, so read state still follows another device.
 func (r *repository) sync(ctx context.Context, id string) (answer, error) {
 	account, err := r.find(ctx, id)
 	if err != nil {
@@ -640,61 +678,224 @@ func (r *repository) sync(ctx context.Context, id string) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
-	client, exists, err := r.connect(ctx, account)
+	client, exists, uidValidity, err := r.connect(ctx, account)
 	if err != nil {
 		return answer{}, err
 	}
 	defer client.Logout()
-	uids, err := client.SearchAll(ctx)
-	if err != nil {
-		return answer{}, err
-	}
-	if len(uids) > prefs.Limit {
-		uids = uids[len(uids)-prefs.Limit:]
-	}
 	preview := 0
 	if prefs.Preview {
 		preview = previewBytes
 	}
-	records, err := client.FetchSummaries(ctx, uids, preview)
+	caches, err := r.caches(ctx)
 	if err != nil {
 		return answer{}, err
 	}
-	messages := make([]messageView, 0, len(records))
-	for _, record := range records {
-		header, err := mailparse.DecodeHeader(record.Header)
+	cache := caches[account.ID]
+	fetched := 0
+	reused := cache.UIDValidity == uidValidity && cache.High > 0 && len(cache.Messages) > 0
+	if reused {
+		cache, fetched, err = reconcile(ctx, client, cache, prefs.Limit, preview)
 		if err != nil {
-			header = mailparse.Header{Subject: "（邮件头无法读取）"}
+			return answer{}, err
 		}
-		date := header.Date
-		if date.IsZero() {
-			date = record.InternalDate
-		}
-		view := messageView{
-			UID: record.UID, From: header.From, To: header.To,
-			Subject: header.Subject, Size: record.Size, Seen: record.Seen(),
-			Notice: classify.Notice(header.From, header.Subject),
-		}
-		if !date.IsZero() {
-			view.Date = date.Format(time.RFC3339)
-		}
-		if prefs.Preview && len(record.Text) > 0 {
-			view.Preview = mailparse.Preview(header.ContentType, header.Encoding, record.Text)
-		}
-		messages = append(messages, view)
 	}
-	sort.SliceStable(messages, func(left, right int) bool {
-		leftDate, leftOK := parseDate(messages[left].Date)
-		rightDate, rightOK := parseDate(messages[right].Date)
+	// An empty or short window means there is nothing cached to build on, or
+	// the person raised the limit: read the newest page the plain way.
+	if !reused || len(cache.Messages) < minInt(prefs.Limit, exists) {
+		cache, fetched, err = fillWindow(ctx, client, cache, prefs.Limit, preview)
+		if err != nil {
+			return answer{}, err
+		}
+	}
+	cache.UIDValidity = uidValidity
+	cache.SyncedAt = time.Now().UTC().Format(time.RFC3339)
+	caches[account.ID] = cache
+	// A cache that cannot be written costs a full fetch next time; it is not
+	// a reason to fail the fetch the person asked for.
+	_ = r.saveCaches(ctx, caches)
+	messages := make([]messageView, 0, len(cache.Messages))
+	for _, entry := range cache.Messages {
+		messages = append(messages, viewOf(entry))
+	}
+	return answer{
+		OK: true, Messages: messages, Total: exists, Fetched: fetched,
+		SyncedAt: cache.SyncedAt,
+	}, nil
+}
+
+// folder is the part of the IMAP client a fetch reads: what the server lists,
+// the flags of the entries it keeps, and the headers of the ones that arrived.
+// *imap.Client is the only implementation; the interface is what lets the
+// incremental fold be tested without a socket.
+type folder interface {
+	SearchSince(ctx context.Context, uid uint32) ([]uint32, error)
+	SearchAll(ctx context.Context) ([]uint32, error)
+	FetchFlags(ctx context.Context, uids []uint32) (map[uint32][]string, error)
+	FetchSummaries(ctx context.Context, uids []uint32, preview int) ([]imap.Record, error)
+}
+
+// reconcile folds the server's current view into a cached window: only the
+// UIDs above the window's high mark are downloaded, the window's own flags are
+// refreshed, and messages the server no longer lists are dropped.
+func reconcile(ctx context.Context, client folder, cache store.Cache, limit, preview int) (store.Cache, int, error) {
+	low := cache.Messages[len(cache.Messages)-1].UID
+	uids, err := client.SearchSince(ctx, low)
+	if err != nil {
+		return cache, 0, err
+	}
+	present := make(map[uint32]bool, len(uids))
+	fresh := make([]uint32, 0, len(uids))
+	for _, uid := range uids {
+		present[uid] = true
+		if uid > cache.High {
+			fresh = append(fresh, uid)
+		}
+	}
+	kept := make([]store.Message, 0, len(cache.Messages))
+	for _, message := range cache.Messages {
+		if present[message.UID] {
+			kept = append(kept, message)
+		}
+	}
+	flags, err := client.FetchFlags(ctx, entryUIDs(kept))
+	if err != nil {
+		return cache, 0, err
+	}
+	for index := range kept {
+		if set, ok := flags[kept[index].UID]; ok {
+			kept[index].Seen = seenFlag(set)
+		}
+	}
+	if len(fresh) > limit {
+		fresh = fresh[len(fresh)-limit:]
+	}
+	records, err := client.FetchSummaries(ctx, fresh, preview)
+	if err != nil {
+		return cache, 0, err
+	}
+	entries := kept
+	for _, record := range records {
+		entries = append(entries, cacheEntry(record, preview))
+	}
+	window := store.Cache{UIDValidity: cache.UIDValidity, High: cache.High, Messages: entries}
+	if len(fresh) > 0 {
+		window.High = fresh[len(fresh)-1]
+	}
+	trimmed, err := trimWindow(window, limit)
+	if err != nil {
+		return cache, 0, err
+	}
+	return trimmed, len(records), nil
+}
+
+// fillWindow reads the newest limit messages from scratch. It is the first
+// fetch of a mailbox and the answer whenever the cache cannot be trusted —
+// a changed UIDVALIDITY, a window that lost messages, a raised limit.
+func fillWindow(ctx context.Context, client folder, cache store.Cache, limit, preview int) (store.Cache, int, error) {
+	uids, err := client.SearchAll(ctx)
+	if err != nil {
+		return cache, 0, err
+	}
+	if len(uids) > limit {
+		uids = uids[len(uids)-limit:]
+	}
+	records, err := client.FetchSummaries(ctx, uids, preview)
+	if err != nil {
+		return cache, 0, err
+	}
+	entries := make([]store.Message, 0, len(records))
+	for _, record := range records {
+		entries = append(entries, cacheEntry(record, preview))
+	}
+	trimmed, err := trimWindow(store.Cache{UIDValidity: cache.UIDValidity, Messages: entries}, limit)
+	if err != nil {
+		return cache, 0, err
+	}
+	return trimmed, len(records), nil
+}
+
+// trimWindow bounds a window the way the page draws it: newest first, at most
+// limit entries.
+func trimWindow(window store.Cache, limit int) (store.Cache, error) {
+	normalized, err := store.NormalizeCache(window)
+	if err != nil {
+		return store.Cache{}, err
+	}
+	sortEntries(normalized.Messages)
+	if len(normalized.Messages) > limit {
+		normalized.Messages = normalized.Messages[:limit]
+	}
+	return normalized, nil
+}
+
+// cacheEntry turns one FETCH answer into the list entry the cache keeps.
+func cacheEntry(record imap.Record, preview int) store.Message {
+	header, err := mailparse.DecodeHeader(record.Header)
+	if err != nil {
+		header = mailparse.Header{Subject: "（邮件头无法读取）"}
+	}
+	date := header.Date
+	if date.IsZero() {
+		date = record.InternalDate
+	}
+	entry := store.Message{
+		UID: record.UID, From: header.From.Name, Sender: header.From.Address,
+		Subject: header.Subject, Size: record.Size, Seen: record.Seen(),
+		Notice: classify.Notice(header.From, header.Subject),
+	}
+	if !date.IsZero() {
+		entry.Date = date.Format(time.RFC3339)
+	}
+	if preview > 0 && len(record.Text) > 0 {
+		entry.Preview = mailparse.Preview(header.ContentType, header.Encoding, record.Text)
+	}
+	return entry
+}
+
+// viewOf is the list shape the page reads.
+func viewOf(entry store.Message) messageView {
+	return messageView{
+		UID: entry.UID, From: mailparse.Address{Name: entry.From, Address: entry.Sender},
+		Subject: entry.Subject, Date: entry.Date, Size: entry.Size, Seen: entry.Seen,
+		Notice: entry.Notice, Preview: entry.Preview,
+	}
+}
+
+func sortEntries(entries []store.Message) {
+	sort.SliceStable(entries, func(left, right int) bool {
+		leftDate, leftOK := parseDate(entries[left].Date)
+		rightDate, rightOK := parseDate(entries[right].Date)
 		if leftOK && rightOK && !leftDate.Equal(rightDate) {
 			return leftDate.After(rightDate)
 		}
-		return messages[left].UID > messages[right].UID
+		return entries[left].UID > entries[right].UID
 	})
-	return answer{
-		OK: true, Messages: messages, Total: exists,
-		SyncedAt: time.Now().UTC().Format(time.RFC3339),
-	}, nil
+}
+
+func entryUIDs(entries []store.Message) []uint32 {
+	uids := make([]uint32, 0, len(entries))
+	for _, entry := range entries {
+		uids = append(uids, entry.UID)
+	}
+	sort.Slice(uids, func(left, right int) bool { return uids[left] < uids[right] })
+	return uids
+}
+
+func seenFlag(flags []string) bool {
+	for _, flag := range flags {
+		if strings.EqualFold(flag, `\Seen`) {
+			return true
+		}
+	}
+	return false
+}
+
+func minInt(left, right int) int {
+	if left < right {
+		return left
+	}
+	return right
 }
 
 func (r *repository) message(ctx context.Context, id string, uid uint32) (answer, error) {
@@ -709,7 +910,7 @@ func (r *repository) message(ctx context.Context, id string, uid uint32) (answer
 	if err != nil {
 		return answer{}, err
 	}
-	client, _, err := r.connect(ctx, account)
+	client, _, _, err := r.connect(ctx, account)
 	if err != nil {
 		return answer{}, err
 	}
@@ -760,7 +961,7 @@ func (r *repository) markSeen(ctx context.Context, id string, uid uint32, seen b
 	if err != nil {
 		return answer{}, err
 	}
-	client, _, err := r.connect(ctx, account)
+	client, _, _, err := r.connect(ctx, account)
 	if err != nil {
 		return answer{}, err
 	}

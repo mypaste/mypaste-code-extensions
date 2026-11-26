@@ -316,6 +316,39 @@ func (c *Client) SearchAll(ctx context.Context) ([]uint32, error) {
 	}
 }
 
+// SearchSince returns every UID from uid upwards, oldest first. It is what an
+// incremental fetch asks after a cached window: the numbers only, so the
+// answer stays small however long the mailbox has grown.
+func (c *Client) SearchSince(ctx context.Context, uid uint32) ([]uint32, error) {
+	tag := c.nextTag()
+	if err := c.writeLine(fmt.Sprintf("%s UID SEARCH UID %d:*", tag, uid)); err != nil {
+		return nil, err
+	}
+	uids := []uint32{}
+	for {
+		line, err := c.readLine()
+		if err != nil {
+			return nil, err
+		}
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(line, tag+" ") {
+			status, text := statusOf(line)
+			if status != "OK" {
+				return nil, &CommandError{Command: "SEARCH", Status: status, Message: text}
+			}
+			return uids, nil
+		}
+		if strings.HasPrefix(upper, "* SEARCH") {
+			for _, word := range strings.Fields(line[len("* SEARCH"):]) {
+				value, err := strconv.ParseUint(word, 10, 32)
+				if err == nil && value >= uint64(uid) && value > 0 {
+					uids = append(uids, uint32(value))
+				}
+			}
+		}
+	}
+}
+
 // Record is one FETCH answer.
 type Record struct {
 	UID          uint32
@@ -352,6 +385,27 @@ func (c *Client) FetchSummaries(ctx context.Context, uids []uint32, previewBytes
 	}
 	command += ")"
 	return c.fetch(ctx, command, 512<<10)
+}
+
+// FetchFlags reads the flags of the given UIDs without touching header or
+// body. A cached window is refreshed this way: a letter read on another
+// device changes the unread count, and nothing else in the window has to be
+// downloaded again.
+func (c *Client) FetchFlags(ctx context.Context, uids []uint32) (map[uint32][]string, error) {
+	flags := map[uint32][]string{}
+	if len(uids) == 0 {
+		return flags, nil
+	}
+	records, err := c.fetch(ctx, "UID FETCH "+uidSet(uids)+" (UID FLAGS)", 64<<10)
+	if err != nil {
+		return nil, err
+	}
+	for _, record := range records {
+		if record.UID > 0 {
+			flags[record.UID] = record.Flags
+		}
+	}
+	return flags, nil
 }
 
 // FetchMessage reads one message's header and the first limit bytes of its

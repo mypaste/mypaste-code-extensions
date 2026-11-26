@@ -530,6 +530,39 @@
     box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .4);
   }
   .sheet-panel:focus { outline: none; }
+
+  /* The account picker is a palette: it hangs near the top, lists the saved
+     mailboxes, and is driven by the same chord that opened it. */
+  .picker { place-items: start center; padding-top: 12vh; }
+  .picker-panel {
+    width: min(380px, 100%);
+    padding: 12px;
+    background: var(--surface-solid);
+    border: 1px solid var(--line); border-radius: var(--radius-lg);
+    box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .4);
+  }
+  .picker-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 2px 6px 10px;
+    font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: .16em; color: var(--ink-soft);
+  }
+  .picker-head .chord { margin-left: auto; letter-spacing: .04em; }
+  .picker-list { display: grid; gap: 4px; }
+  .picker-row {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; padding: 8px 10px;
+    border: 1px solid transparent; border-radius: var(--radius-md);
+    background: transparent; color: var(--ink);
+    text-align: left; cursor: pointer;
+  }
+  .picker-row .who { min-width: 0; flex: 1; }
+  .picker-row .name { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker-row .address { display: block; font-size: 11px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker-row .tick { flex: none; width: 14px; color: var(--accent); }
+  .picker-row.hot { background: var(--surface-raised); border-color: var(--line); }
+  .picker-row.on .name { color: var(--accent); }
+  .picker-empty { padding: 10px 8px; font-size: 12px; color: var(--ink-soft); }
   .sheet-head { display: flex; align-items: center; gap: 10px; }
   .sheet-head h3 {
     margin: 0; font-family: var(--font-display);
@@ -581,6 +614,15 @@
   }
   .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
   .switch[aria-checked="true"] span { transform: translateX(14px); background: var(--accent-ink); border-color: transparent; }
+  .chord {
+    flex: none; padding: 3px 8px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface-raised);
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink);
+    letter-spacing: .04em;
+  }
+  .chord.off { color: var(--ink-soft); }
+  .chord.waiting { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
   .about { font-size: 11.5px; color: var(--ink-soft); line-height: 1.9; }
   .about p { margin: 0 0 6px; }
   .about .keys { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .02em; }
@@ -837,6 +879,16 @@
   </div>
 </div>
 
+<div class="sheet picker" id="picker" hidden>
+  <div class="picker-panel" role="dialog" aria-modal="true" aria-label="切换邮箱">
+    <div class="picker-head">
+      <span>切换邮箱</span>
+      <span class="chord" id="picker-chord">⌘P</span>
+    </div>
+    <div class="picker-list" id="picker-list"></div>
+  </div>
+</div>
+
 <div class="sheet" id="sheet" hidden>
   <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
     <div class="sheet-head">
@@ -860,6 +912,18 @@
           <span class="why">面板打开时按这个间隔收一次；面板收起、正在输入或正在收取时跳过这一次。</span>
         </span>
         <select id="pref-sync" aria-label="自动收取的间隔"></select>
+      </div>
+    </div>
+
+    <div class="sheet-section">
+      <h4>切换</h4>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">快速切换邮箱</span>
+          <span class="why">在面板里按下这个组合键，列出全部邮箱；按 Esc 取消，按 Backspace 关闭这个快捷键。</span>
+        </span>
+        <span class="chord" id="switch-chord">⌘P</span>
+        <button class="secondary" id="switch-edit" type="button">更改</button>
       </div>
     </div>
 
@@ -891,9 +955,9 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.7</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.8</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
-        <p class="keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · R 刷新 · / 搜索 · Esc 关闭</p>
+        <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
     </div>
   </div>
@@ -941,6 +1005,12 @@
   /* Minutes between unattended fetches; 0 fetches only when asked. The set
      matches store.SyncIntervals, which is what the runtime accepts. */
   var SYNC_EVERY = [0, 5, 15, 30, 60];
+  /* The chord that opens the account picker. Modifiers are spelled in the
+     order store.NormalizeChord writes them, and the default matches
+     store.DefaultSwitchChord. */
+  var CHORD_MODIFIERS = ["meta", "ctrl", "alt", "shift"];
+  var CHORD_GLYPHS = { meta: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧" };
+  var DEFAULT_CHORD = "meta+p";
   var CACHE_LIMIT = 40;
 
   var root = document.documentElement;
@@ -952,10 +1022,12 @@
 
   var state = {
     view: "loading",
-    version: "1.1.7",
+    version: "1.1.8",
     accounts: [],
     accountId: "",
-    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15 },
+    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD },
+    pickerHot: 0,
+    capturing: false,
     local: { flagged: {}, snoozed: {} },
     messages: [],
     total: 0,
@@ -1631,6 +1703,12 @@
     els.prefSync.value = String(state.prefs.syncEvery);
     els.prefSeen.setAttribute("aria-checked", state.prefs.markSeen ? "true" : "false");
     els.prefPreview.setAttribute("aria-checked", state.prefs.preview ? "true" : "false");
+    els.switchChord.textContent = state.capturing ? "按下组合键…" : chordLabel(state.prefs.switchChord);
+    els.switchChord.className = "chord" +
+      (state.capturing ? " waiting" : (state.prefs.switchChord ? "" : " off"));
+    els.switchEdit.textContent = state.capturing ? "取消" : "更改";
+    els.aboutKeys.textContent = "J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · R 刷新 · / 搜索 · " +
+      (state.prefs.switchChord ? chordLabel(state.prefs.switchChord) + " 切换邮箱 · " : "") + "Esc 关闭";
     els.aboutVersion.textContent = state.version;
   }
 
@@ -2079,6 +2157,117 @@
     }, every);
   }
 
+  /* ---- the account picker ------------------------------------------- */
+
+  function chordLabel(chord) {
+    if (!chord) return "关闭";
+    var parts = String(chord).split("+");
+    var key = parts.pop().toUpperCase();
+    return parts.map(function (modifier) { return CHORD_GLYPHS[modifier] || modifier; }).join("") + key;
+  }
+
+  function chordFromEvent(event) {
+    var key = String(event.key || "").toLowerCase();
+    if (!/^[a-z0-9]$/.test(key)) return "";
+    var held = [];
+    if (event.metaKey) held.push("meta");
+    if (event.ctrlKey) held.push("ctrl");
+    if (event.altKey) held.push("alt");
+    if (event.shiftKey) held.push("shift");
+    if (!held.length) return "";
+    return held.join("+") + "+" + key;
+  }
+
+  function pickerOpen() {
+    return !els.picker.hidden;
+  }
+
+  function renderPicker() {
+    els.pickerChord.textContent = chordLabel(state.prefs.switchChord);
+    els.pickerList.textContent = "";
+    if (!state.accounts.length) {
+      els.pickerList.appendChild(node("p", "picker-empty", "还没有邮箱。"));
+      return;
+    }
+    state.accounts.forEach(function (entry, index) {
+      var row = node("button", "picker-row" + (entry.id === state.accountId ? " on" : "") +
+        (index === state.pickerHot ? " hot" : ""));
+      row.type = "button";
+      row.appendChild(node("span", "mono-badge", monogram(entry.name || entry.address)));
+      var who = node("span", "who");
+      who.appendChild(node("span", "name", entry.name || entry.address));
+      who.appendChild(node("span", "address", entry.address));
+      row.appendChild(who);
+      row.appendChild(node("span", "tick", entry.id === state.accountId ? "✓" : ""));
+      row.addEventListener("click", function () { chooseAccount(index); });
+      els.pickerList.appendChild(row);
+    });
+  }
+
+  function openPicker() {
+    var current = 0;
+    state.accounts.forEach(function (entry, index) {
+      if (entry.id === state.accountId) current = index;
+    });
+    state.pickerHot = current;
+    renderPicker();
+    els.picker.hidden = false;
+  }
+
+  function closePicker() {
+    els.picker.hidden = true;
+  }
+
+  function movePicker(step) {
+    if (!state.accounts.length) return;
+    var next = state.pickerHot + step;
+    if (next < 0) next = state.accounts.length - 1;
+    if (next >= state.accounts.length) next = 0;
+    state.pickerHot = next;
+    renderPicker();
+  }
+
+  function chooseAccount(index) {
+    var entry = state.accounts[index];
+    if (!entry) return;
+    closePicker();
+    selectAccount(entry.id);
+  }
+
+  function pickerKeys(event) {
+    if (event.key === "Escape") { event.preventDefault(); closePicker(); return; }
+    if (event.key === "ArrowDown" || event.key === "j" || event.key === "J") {
+      event.preventDefault(); movePicker(1); return;
+    }
+    if (event.key === "ArrowUp" || event.key === "k" || event.key === "K") {
+      event.preventDefault(); movePicker(-1); return;
+    }
+    if (event.key === "Enter") { event.preventDefault(); chooseAccount(state.pickerHot); return; }
+    if (event.key === "Tab") { event.preventDefault(); movePicker(event.shiftKey ? -1 : 1); return; }
+    if (/^[1-9]$/.test(event.key) && state.accounts.length > 1) {
+      event.preventDefault();
+      chooseAccount(parseInt(event.key, 10) - 1);
+    }
+  }
+
+  /* While the person is choosing a chord, the next modified key is the
+     answer: Escape keeps the old one, Backspace switches the shortcut off. */
+  function captureChord(event) {
+    event.preventDefault();
+    if (event.key === "Escape") { state.capturing = false; renderSettings(); return; }
+    if (event.key === "Backspace" || event.key === "Delete") {
+      state.capturing = false;
+      savePrefs({ switchChord: "" });
+      return;
+    }
+    var chord = chordFromEvent(event);
+    if (!chord) return;
+    var held = chord.split("+").slice(0, -1);
+    if (held.every(function (modifier) { return modifier === "shift"; })) return;
+    state.capturing = false;
+    savePrefs({ switchChord: chord });
+  }
+
   function selectAccount(nextId) {
     if (!nextId || nextId === state.accountId) return;
     state.accountId = nextId;
@@ -2101,6 +2290,8 @@
   /* ---- settings ------------------------------------------------------ */
 
   function openSettings() {
+    closePicker();
+    state.capturing = false;
     renderSettings();
     els.sheet.hidden = false;
     var panel = els.sheet.querySelector(".sheet-panel");
@@ -2114,7 +2305,8 @@
   function savePrefs(changes) {
     var next = {
       limit: state.prefs.limit, markSeen: state.prefs.markSeen,
-      preview: state.prefs.preview, syncEvery: state.prefs.syncEvery
+      preview: state.prefs.preview, syncEvery: state.prefs.syncEvery,
+      switchChord: state.prefs.switchChord
     };
     Object.assign(next, changes);
     return ask("prefs.save", { prefs: next }).then(function (data) {
@@ -2146,7 +2338,8 @@
       "letter-files-title", "file-list", "tool-read", "tool-read-label", "tool-flag",
       "tool-flag-label", "tool-snooze", "tool-copy", "snooze-popover", "sheet", "sheet-close",
       "settings-accounts", "add-account", "pref-limit", "pref-sync", "pref-seen", "pref-preview",
-      "about-version", "toast"
+      "switch-chord", "switch-edit", "picker", "picker-list", "picker-chord",
+      "about-version", "about-keys", "toast"
     ];
     names.forEach(function (name) {
       els[name.replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); })] = id(name);
@@ -2180,7 +2373,14 @@
     els.sheet.addEventListener("click", function (event) {
       if (event.target === els.sheet) closeSettings();
     });
-    els.accountBtn.addEventListener("click", openSettings);
+    els.accountBtn.addEventListener("click", function () {
+      if (state.accounts.length > 1) { openPicker(); return; }
+      openSettings();
+    });
+    els.switchEdit.addEventListener("click", function () {
+      state.capturing = !state.capturing;
+      renderSettings();
+    });
     els.accountForm.addEventListener("submit", saveAccount);
     els.setupTest.addEventListener("click", testAccount);
     els.setupCancel.addEventListener("click", function () {
@@ -2276,10 +2476,21 @@
   }
 
   function onKey(event) {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (state.capturing) { captureChord(event); return; }
+    if (pickerOpen()) { pickerKeys(event); return; }
     var target = event.target;
     var typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" ||
       target.tagName === "TEXTAREA" || target.isContentEditable);
+
+    /* The picker's own chord is the one place a modifier belongs: it is
+       checked before the plain keys and never while a field has the caret. */
+    var chord = chordFromEvent(event);
+    if (!typing && chord && state.prefs.switchChord && chord === state.prefs.switchChord) {
+      event.preventDefault();
+      openPicker();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
 
     if (event.key === "Escape") {
       if (!els.sheet.hidden) { closeSettings(); return; }
@@ -2354,6 +2565,10 @@
       state.version = data.version || state.version;
       state.accounts = data.accounts || [];
       state.prefs = data.prefs || state.prefs;
+      // A document written before the shortcut existed has no chord at all;
+      // the runtime fills the default in, and this covers a host that does
+      // not.
+      if (typeof state.prefs.switchChord !== "string") state.prefs.switchChord = DEFAULT_CHORD;
       state.local = normalizeLocal(data.local);
       if (!state.accounts.length) {
         openSetup("first");
