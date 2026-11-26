@@ -72,9 +72,12 @@ type Attachment struct {
 	MIME string `json:"mime,omitempty"`
 }
 
-// Body is what the reading pane draws.
+// Body is what the reading pane draws. Blocks is the letter's own layout when
+// it has one; Text is the flattened words, kept for the list snippet and for
+// letters that are plain text only.
 type Body struct {
 	Text        string       `json:"text"`
+	Blocks      []Block      `json:"blocks,omitempty"`
 	Links       []Link       `json:"links,omitempty"`
 	Attachments []Attachment `json:"attachments,omitempty"`
 }
@@ -149,11 +152,17 @@ func Extract(contentType, transferEncoding string, body []byte) Body {
 		// links are already in the collector.
 		text = collapse(strings.Join(collector.html, "\n"))
 	}
-	return Body{
+	extracted := Body{
 		Text:        cutBytes(text, MaxTextBytes),
 		Links:       collector.links,
 		Attachments: collector.attachments,
 	}
+	if len(collector.htmlSources) > 0 {
+		extracted.Blocks = htmlBlocks(collector.htmlSources)
+	} else if strings.TrimSpace(extracted.Text) != "" {
+		extracted.Blocks = textBlocks(extracted.Text)
+	}
+	return extracted
 }
 
 // Preview is the one-line snippet for a list row. It reads the same partial
@@ -173,6 +182,7 @@ func Preview(contentType, transferEncoding string, body []byte) string {
 type collector struct {
 	plain       []string
 	html        []string
+	htmlSources []string
 	links       []Link
 	linkURLs    map[string]bool
 	attachments []Attachment
@@ -246,6 +256,7 @@ func walk(contentType, transferEncoding string, body []byte, depth int, out *col
 				case strings.HasPrefix(strings.ToLower(partType), "text/html"):
 					converted, links := htmlToText([]string{text})
 					out.html = append(out.html, converted)
+					out.htmlSources = append(out.htmlSources, text)
 					out.addLinks(links)
 				default:
 					out.plain = append(out.plain, text)
@@ -264,6 +275,7 @@ func walk(contentType, transferEncoding string, body []byte, depth int, out *col
 	if mediaType == "text/html" || strings.Contains(strings.ToLower(contentType), "text/html") {
 		converted, links := htmlToText([]string{text})
 		out.html = append(out.html, converted)
+		out.htmlSources = append(out.htmlSources, text)
 		out.addLinks(links)
 	} else {
 		out.plain = append(out.plain, text)

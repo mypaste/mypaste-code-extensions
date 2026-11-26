@@ -27,7 +27,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.1.5"
+const Version = "1.1.6"
 
 const (
 	commandRequest = "mail.call"
@@ -744,9 +744,9 @@ func (r *repository) message(ctx context.Context, id string, uid uint32) (answer
 		view.Note = fmt.Sprintf("这封邮件有 %.1f MB，这一版只读取了前 %d MB。",
 			float64(record.Size)/(1<<20), bodyLimit>>20)
 	}
-	if strings.TrimSpace(body.Text) == "" {
+	if strings.TrimSpace(body.Text) == "" && len(body.Blocks) == 0 {
 		if view.Note == "" {
-			view.Note = "这封邮件没有可显示的纯文本内容。"
+			view.Note = "这封邮件没有可显示的内容。"
 		}
 	}
 	return answer{OK: true, Message: &view}, nil

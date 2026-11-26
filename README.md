@@ -891,9 +891,10 @@ command for the saved accounts and preferences (`load`), the newest page of
 the inbox (`sync`), one body (`message`), a read flag (`seen`) and the local
 marks (`local.save`), and the compiled `mail` binary is the only thing that
 speaks IMAP: TLS on 993 to Gmail, QQ, 163, Outlook, iCloud or a custom server,
-`BODY.PEEK` for both the header fields and the text so opening a letter never
-marks it read, and an explicit `UID STORE ±FLAGS.SILENT` only when the person
-asks. The password — an app password or the provider's authorization code — is
+`BODY.PEEK` for both the header fields and the text, so the read flag only
+moves when someone acts: opening an unread letter sends one explicit
+`UID STORE +FLAGS.SILENT` (the default preference "mark read on open"), and U
+toggles it back. The password — an app password or the provider's authorization code — is
 written once into the package's private `storage.plugin` document and never
 leaves it: the page sends the value it has just typed and receives an account
 view that says no more than `hasPassword`, and `account.test` re-uses the
@@ -920,9 +921,13 @@ keyed by account and UID, not server folders, so nothing on the server moves.
 J K move, Enter opens, U toggles read, F stars, S snoozes an hour, until
 09:00 the next morning or a week, `/` filters the loaded page by sender,
 subject and preview, R fetches again, and Escape closes the sheet. The letter
-is drawn as text: links become a list under the body, an attachment is a chip
-with its name and size and its bytes are never fetched, and in-body HTML is
-never rendered or loaded, so nothing in a letter can reach the network. The
+keeps its own layout: the runtime reads the HTML part into paragraphs,
+headings, list items, quotes and code blocks, and each stretch of text carries
+only look flags such as bold, italic and a link address — styles, images and
+scripts never cross the bridge. The page draws those blocks with its own type,
+and clicking a link in the body copies its address. Links also become a list
+under the body, an attachment is a chip with its name and size and its bytes
+are never fetched, so nothing in a letter can reach the network. The
 version is read-only — no send, delete, move or draft — and stores no body: a
 letter is fetched each time it is opened, so the only things on disk are the
 account documents, the preferences and the star and snooze marks. The second

@@ -250,6 +250,27 @@ class PageTests(unittest.TestCase):
         # D-1122: surface layers are flat tokens, never a decorative gradient.
         self.assertNotIn("gradient", SOURCE)
 
+    def test_the_reading_pane_draws_blocks_without_markup(self) -> None:
+        # A rich body arrives as blocks of runs, so the page never interprets
+        # mail HTML: there is no sink for markup, and every stretch of text
+        # goes in through textContent.
+        self.assertIn("function drawBody(", SOURCE)
+        self.assertIn("body.blocks", SOURCE)
+        self.assertNotIn("innerHTML", SOURCE)
+        self.assertNotIn("insertAdjacentHTML", SOURCE)
+        for marker in ("mail-heading", "mail-list", "mail-quote", "mail-pre",
+                       "mail-link"):
+            self.assertIn(marker, SOURCE)
+
+    def test_opening_a_letter_refreshes_the_unread_count(self) -> None:
+        opened = re.search(r"function openMessage\(uid\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        body = opened.group(1)
+        # Reading by opening must move the shelf badge, not only the row.
+        self.assertIn("renderShelves()", body)
+        # A cached letter that is still unread is marked on the server too.
+        self.assertIn('ask("seen"', body)
+
     def test_the_shipped_page_is_the_build_of_the_source(self) -> None:
         digest = hashlib.sha256((PACKAGE / "src" / "panel.html").read_bytes()).hexdigest()
         self.assertIn(f"sha256={digest}", BUILT_PAGE)
