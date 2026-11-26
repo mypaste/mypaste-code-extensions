@@ -72,13 +72,19 @@ func TestPrefsDefaultsAndBounds(t *testing.T) {
 	if err != nil || prefs != DefaultPrefs() {
 		t.Fatalf("defaults = %+v, %v", prefs, err)
 	}
-	raw, err := EncodePrefs(Prefs{Limit: 20, MarkSeen: false, Preview: true})
+	raw, err := EncodePrefs(Prefs{Limit: 20, MarkSeen: false, Preview: true, SyncEvery: 30})
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
 	decoded, err := DecodePrefs(raw)
-	if err != nil || decoded.Limit != 20 || decoded.MarkSeen {
+	if err != nil || decoded.Limit != 20 || decoded.MarkSeen || decoded.SyncEvery != 30 {
 		t.Fatalf("round trip = %+v, %v", decoded, err)
+	}
+	if off, err := DecodePrefs([]byte(`{"syncEvery": 0}`)); err != nil || off.SyncEvery != 0 {
+		t.Errorf("automatic fetch off = %+v, %v", off, err)
+	}
+	if _, err := NormalizePrefs(Prefs{Limit: 40, SyncEvery: 7}); err == nil {
+		t.Error("accepted an interval outside the closed set")
 	}
 	if _, err := NormalizePrefs(Prefs{Limit: MinLimit - 1}); err == nil {
 		t.Error("accepted a limit below the floor")
@@ -87,7 +93,7 @@ func TestPrefsDefaultsAndBounds(t *testing.T) {
 		t.Error("accepted a limit above the ceiling")
 	}
 	partial, err := DecodePrefs([]byte(`{"limit": 25}`))
-	if err != nil || partial.Limit != 25 || !partial.MarkSeen {
+	if err != nil || partial.Limit != 25 || !partial.MarkSeen || partial.SyncEvery != DefaultSyncEvery {
 		t.Errorf("partial document = %+v, %v", partial, err)
 	}
 }

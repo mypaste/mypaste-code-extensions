@@ -920,7 +920,12 @@ days, so the account has to sign in again weekly until verification. The shelves
 keyed by account and UID, not server folders, so nothing on the server moves.
 J K move, Enter opens, U toggles read, F stars, S snoozes an hour, until
 09:00 the next morning or a week, `/` filters the loaded page by sender,
-subject and preview, R fetches again, and Escape closes the sheet. The letter
+subject and preview, R fetches again, and Escape closes the sheet. The
+automatic-fetch preference (自动收取) is off or every 5, 15, 30 or 60 minutes —
+15 by default — and it ticks only while the panel is visible and idle: a
+hidden page, an open settings sheet, a field being typed into or a fetch still
+running all skip that tick, and a refresh never redraws the letter being read,
+so its scroll and selection stay put. The letter
 keeps its own layout: the runtime reads the HTML part into paragraphs,
 headings, list items, quotes and code blocks, and each stretch of text carries
 only look flags such as bold, italic and a link address — styles, images and

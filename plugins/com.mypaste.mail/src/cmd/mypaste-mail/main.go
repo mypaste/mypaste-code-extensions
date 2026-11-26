@@ -27,7 +27,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.1.6"
+const Version = "1.1.7"
 
 const (
 	commandRequest = "mail.call"

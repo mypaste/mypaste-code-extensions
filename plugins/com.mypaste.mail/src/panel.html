@@ -853,6 +853,17 @@
     </div>
 
     <div class="sheet-section">
+      <h4>收取</h4>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">自动收取</span>
+          <span class="why">面板打开时按这个间隔收一次；面板收起、正在输入或正在收取时跳过这一次。</span>
+        </span>
+        <select id="pref-sync" aria-label="自动收取的间隔"></select>
+      </div>
+    </div>
+
+    <div class="sheet-section">
       <h4>阅读</h4>
       <div class="setting">
         <span class="grow">
@@ -880,7 +891,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.6</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.7</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -927,6 +938,9 @@
     { id: "flagged", label: "标星" }
   ];
   var LIMITS = [20, 40, 60, 80, 100];
+  /* Minutes between unattended fetches; 0 fetches only when asked. The set
+     matches store.SyncIntervals, which is what the runtime accepts. */
+  var SYNC_EVERY = [0, 5, 15, 30, 60];
   var CACHE_LIMIT = 40;
 
   var root = document.documentElement;
@@ -938,10 +952,10 @@
 
   var state = {
     view: "loading",
-    version: "1.1.6",
+    version: "1.1.7",
     accounts: [],
     accountId: "",
-    prefs: { limit: 40, markSeen: true, preview: true },
+    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15 },
     local: { flagged: {}, snoozed: {} },
     messages: [],
     total: 0,
@@ -1614,6 +1628,7 @@
     });
 
     els.prefLimit.value = String(state.prefs.limit);
+    els.prefSync.value = String(state.prefs.syncEvery);
     els.prefSeen.setAttribute("aria-checked", state.prefs.markSeen ? "true" : "false");
     els.prefPreview.setAttribute("aria-checked", state.prefs.preview ? "true" : "false");
     els.aboutVersion.textContent = state.version;
@@ -1987,8 +2002,10 @@
     state.syncError = "";
     renderBand();
     renderList();
+    var openLetter = openLetterKey();
     return ask("sync", { id: state.accountId }).then(function (data) {
       state.syncing = false;
+      lastSyncedAt = Date.now();
       state.messages = data.messages || [];
       state.total = data.total || 0;
       state.syncedAt = data.syncedAt || "";
@@ -2003,18 +2020,63 @@
       renderBand();
       renderShelves();
       renderList();
-      renderReader();
+      // A refresh that brings nothing new for the open letter leaves it
+      // untouched: redrawing would drop the reader's scroll and selection.
+      if (openLetterKey() !== openLetter) renderReader();
       if (state.readerState === "idle") {
         var first = items()[0];
         if (first) openMessage(first.uid);
       }
+      scheduleAutoSync();
     }).catch(function (error) {
       state.syncing = false;
+      lastSyncedAt = Date.now();
       state.syncError = error.message;
       renderBand();
       renderList();
       renderReader();
+      scheduleAutoSync();
     });
+  }
+
+  /* ---- unattended fetch ---------------------------------------------- */
+
+  var syncTimer = 0;
+  var lastSyncedAt = 0;
+
+  function openLetterKey() {
+    if (!state.message) return "";
+    return state.message.uid + "|" + String(state.message.seen);
+  }
+
+  function autoEvery() {
+    var minutes = Number(state.prefs.syncEvery) || 0;
+    return minutes > 0 ? minutes * 60000 : 0;
+  }
+
+  /* An unattended fetch runs only while the panel is on screen, off the
+     settings sheet, and nobody is typing: it must not redraw under the
+     pointer or take the focus from a half-written search. */
+  function quietEnoughToFetch() {
+    if (document.visibilityState === "hidden") return false;
+    if (state.view !== "mail" || !state.accountId || state.syncing) return false;
+    if (!els.sheet.hidden) return false;
+    var active = document.activeElement;
+    if (!active) return true;
+    var tag = active.tagName;
+    return tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT";
+  }
+
+  function scheduleAutoSync() {
+    clearTimeout(syncTimer);
+    syncTimer = 0;
+    var every = autoEvery();
+    if (!every) return;
+    syncTimer = setTimeout(function () {
+      syncTimer = 0;
+      if (!quietEnoughToFetch()) { scheduleAutoSync(); return; }
+      sync();
+    }, every);
   }
 
   function selectAccount(nextId) {
@@ -2051,13 +2113,15 @@
 
   function savePrefs(changes) {
     var next = {
-      limit: state.prefs.limit, markSeen: state.prefs.markSeen, preview: state.prefs.preview
+      limit: state.prefs.limit, markSeen: state.prefs.markSeen,
+      preview: state.prefs.preview, syncEvery: state.prefs.syncEvery
     };
     Object.assign(next, changes);
     return ask("prefs.save", { prefs: next }).then(function (data) {
       state.prefs = data.prefs || next;
       renderSettings();
       renderList();
+      scheduleAutoSync();
       return state.prefs;
     }).catch(function (error) {
       toastError(error);
@@ -2081,7 +2145,7 @@
       "letter-note", "letter-links", "letter-links-title", "link-list", "letter-files",
       "letter-files-title", "file-list", "tool-read", "tool-read-label", "tool-flag",
       "tool-flag-label", "tool-snooze", "tool-copy", "snooze-popover", "sheet", "sheet-close",
-      "settings-accounts", "add-account", "pref-limit", "pref-seen", "pref-preview",
+      "settings-accounts", "add-account", "pref-limit", "pref-sync", "pref-seen", "pref-preview",
       "about-version", "toast"
     ];
     names.forEach(function (name) {
@@ -2177,6 +2241,15 @@
     els.prefLimit.addEventListener("change", function () {
       savePrefs({ limit: parseInt(els.prefLimit.value, 10) || 40 });
     });
+    els.prefSync.textContent = "";
+    SYNC_EVERY.forEach(function (minutes) {
+      var option = node("option", "", minutes ? "每 " + minutes + " 分钟" : "只在打开时");
+      option.value = String(minutes);
+      els.prefSync.appendChild(option);
+    });
+    els.prefSync.addEventListener("change", function () {
+      savePrefs({ syncEvery: parseInt(els.prefSync.value, 10) || 0 });
+    });
     els.prefSeen.addEventListener("click", function () {
       savePrefs({ markSeen: els.prefSeen.getAttribute("aria-checked") !== "true" });
     });
@@ -2189,6 +2262,17 @@
     });
 
     document.addEventListener("keydown", onKey);
+
+    /* Coming back to the panel after it was hidden: fetch now if the interval
+       has already passed, instead of waiting another full one. */
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible") return;
+      if (autoEvery() && Date.now() - lastSyncedAt >= autoEvery() && quietEnoughToFetch()) {
+        sync();
+        return;
+      }
+      scheduleAutoSync();
+    });
   }
 
   function onKey(event) {

@@ -271,6 +271,31 @@ class PageTests(unittest.TestCase):
         # A cached letter that is still unread is marked on the server too.
         self.assertIn('ask("seen"', body)
 
+    def test_the_reader_can_choose_the_automatic_fetch_interval(self) -> None:
+        self.assertIn('id="pref-sync"', SOURCE)
+        self.assertIn("function scheduleAutoSync(", SOURCE)
+        self.assertIn("scheduleAutoSync();", SOURCE)
+        # Zero minutes is "only when asked": the timer is never armed.
+        self.assertIn("if (!every) return;", SOURCE)
+
+    def test_the_automatic_fetch_waits_for_an_idle_panel(self) -> None:
+        # Unattended fetches stay off the hidden panel, the settings sheet and
+        # a half-written search, and a refresh that changes nothing leaves the
+        # open letter's scroll and selection alone.
+        self.assertIn("function quietEnoughToFetch(", SOURCE)
+        self.assertIn('document.visibilityState === "hidden"', SOURCE)
+        self.assertIn("state.view !== \"mail\"", SOURCE)
+        self.assertIn("openLetterKey()", SOURCE)
+        self.assertIn('document.addEventListener("visibilitychange"', SOURCE)
+
+    def test_the_page_offers_the_interval_set_the_runtime_accepts(self) -> None:
+        store = (PACKAGE / "src" / "internal" / "store" / "store.go").read_text(
+            encoding="utf-8")
+        declared = re.search(r"var SyncIntervals = \[\]int\{([^}]*)\}", store)
+        self.assertIsNotNone(declared)
+        self.assertEqual(declared.group(1).replace(" ", ""), "0,5,15,30,60")
+        self.assertIn("var SYNC_EVERY = [0, 5, 15, 30, 60];", SOURCE)
+
     def test_the_shipped_page_is_the_build_of_the_source(self) -> None:
         digest = hashlib.sha256((PACKAGE / "src" / "panel.html").read_bytes()).hexdigest()
         self.assertIn(f"sha256={digest}", BUILT_PAGE)
