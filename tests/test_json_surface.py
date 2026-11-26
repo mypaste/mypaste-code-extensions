@@ -94,7 +94,8 @@ const IDS = ["summary", "status", "editor", "meta", "copy-json", "doc-close",
              "output-title", "output-meta", "output-text", "copy-output",
              "filter", "filter-run", "preserve-escapes", "wrap-toggle",
              "editor-gutter", "editor-highlight", "editor-lint", "output-gutter",
-             "output-input", "output-lint"];
+             "output-input", "output-lint", "workbench", "tree-pane", "tree",
+             "tree-meta", "view-toggle", "view-toggle-label"];
 const PAGE = path.join(process.argv[2], "page.mjs");
 
 /** One fresh page: a surface document is delivered exactly one item. */
@@ -115,6 +116,8 @@ function boot() {
       return elements.get(selector.slice(1)) ?? null;
     },
     createElement: (tag) => new ElementStub(tag),
+    // The tree's chevron is real SVG, so it is made in the SVG namespace.
+    createElementNS: (_namespace, tag) => new ElementStub(tag),
     createTextNode: (text) => ({ textContent: text }),
     createDocumentFragment: () => new ElementStub("#fragment"),
   };
@@ -316,6 +319,11 @@ const FORMATTED =
   assert.equal(page.text("summary"), "当前条目");
   assert.equal(page.element("copy-json").disabled, true);
   assert.deepEqual(page.copyRequests(), []);
+  // There is no tree to open either, and the page says so instead of asking
+  // the parser what an empty body is.
+  page.element("view-toggle").click();
+  assert.equal(document.documentElement.dataset.view, "data");
+  assert.equal(page.text("status"), "条目为空；粘贴 JSON 后再看预览。");
 }
 
 // Both panes wrap their text by default. The head's toggle flips the two
@@ -623,6 +631,77 @@ const FORMATTED =
   assert.equal(page.element("editor").value, original, "paste never writes the original");
 }
 
+// The page opens on the tree: a JSON entry is read as structure first, and the
+// raw panes are exactly one click away. A document that does not parse never
+// claims a tree it cannot draw, and the switch keeps both directions honest.
+{
+  const page = await open();
+  page.deliver({ kind: "text", title: "树", text: SOURCE });
+  await until(() => page.text("output-title") === "美化", "in-page formatting");
+
+  assert.equal(page.element("tree-pane").hidden, false, "the tree is the default");
+  assert.equal(page.element("workbench").hidden, true);
+  assert.equal(document.documentElement.dataset.view, "preview");
+  assert.equal(page.text("view-toggle-label"), "原始数据");
+  assert.equal(page.element("view-toggle").attrs["aria-label"],
+    "查看可编辑的原始数据");
+  assert.equal(page.text("tree-meta"), "对象 · 4 个键 · 7 个节点");
+  const tree = page.text("tree");
+  assert.ok(tree.includes('"name"'), tree);
+  assert.ok(tree.includes('"MyPaste"'), tree);
+  assert.ok(tree.includes("[0]"), "array positions read as positions");
+  assert.ok(page.classes("tree").includes("tree-value tok-string"),
+    "values keep the pane's syntax colours");
+  assert.ok(page.classes("tree").includes("tree-branch"));
+
+  // The switch names the view it opens, and the workbench keeps the entry.
+  page.element("view-toggle").click();
+  assert.equal(page.element("tree-pane").hidden, true);
+  assert.equal(page.element("workbench").hidden, false);
+  assert.equal(document.documentElement.dataset.view, "data");
+  assert.equal(page.text("view-toggle-label"), "预览");
+  assert.equal(page.text("status"), "原始数据：两侧都能编辑，改动会重新排版右侧。");
+  assert.equal(page.element("editor").value, SOURCE, "the entry is unchanged");
+
+  // Coming back reads the entry as it stands now, not the tree it painted
+  // when the item arrived.
+  page.edit("editor", '{"a":[1,2,3]}');
+  page.element("view-toggle").click();
+  assert.equal(document.documentElement.dataset.view, "preview");
+  assert.equal(page.text("tree-meta"), "对象 · 1 个键 · 4 个节点");
+  assert.ok(page.text("tree").includes("[2]"), page.text("tree"));
+
+  // A broken entry keeps the editor, which already marks the wrong token.
+  page.element("view-toggle").click();
+  page.edit("editor", '{"a":1,}');
+  page.element("view-toggle").click();
+  assert.equal(document.documentElement.dataset.view, "data");
+  assert.match(page.text("status"), /^无法预览：第 1 行第 8 列：/);
+}
+
+// The tree has mechanical ceilings: a document past the node budget stops and
+// says so, while the raw pane keeps every byte.
+{
+  const page = await open();
+  const big = JSON.stringify(Array.from({ length: 4200 }, (_, index) => index));
+  page.deliver({ kind: "text", title: "大文档", text: big });
+  await until(() => page.text("tree-meta").startsWith("数组 · 4200 项"),
+    "the long array");
+  assert.equal(document.documentElement.dataset.view, "preview");
+  assert.ok(page.text("tree").includes("内容过长，预览在这里停住"),
+    "the truncation is stated, not implied");
+  assert.equal(page.element("editor").value, big, "the raw pane is complete");
+}
+
+// An entry with nothing in it has no tree to draw; the editor stays the view.
+{
+  const page = await open();
+  page.deliver({ kind: "text", title: "空", text: "   " });
+  await until(() => page.text("status").startsWith("条目为空"), "empty entry");
+  assert.equal(document.documentElement.dataset.view, "data");
+  assert.equal(page.element("tree-pane").hidden, true);
+}
+
 console.log("json surface page: ok");
 """
 
@@ -698,7 +777,7 @@ class JSONSurfacePageTest(unittest.TestCase):
         manifest = json.loads(
             (PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["manifestVersion"], 3)
-        self.assertEqual(manifest["version"], "3.8.1")
+        self.assertEqual(manifest["version"], "3.9.1")
         self.assertEqual(manifest["capabilities"], ["entity.read"])
         self.assertNotIn("runtime", manifest)
         self.assertNotIn("commands", manifest)
