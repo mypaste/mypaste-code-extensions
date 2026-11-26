@@ -36,11 +36,11 @@ This repository holds:
 - **Settings-page packages** (`plugins/com.mypaste.sync`,
   `plugins/com.mypaste.hosts`, `plugins/com.mypaste.data-settings`,
   `plugins/com.mypaste.data-stats`, `plugins/com.mypaste.extract`,
-  `plugins/com.mypaste.hoppscotch`) — a `panel.html` written as
-  `src/panel.html` and shipped minified (the host reads a menu page under
-  256 KiB), plus a compiled Go runtime for sync, hosts, extract and
-  hoppscotch; built by `scripts/build-official.py` after
-  `scripts/build-surfaces.mjs`.
+  `plugins/com.mypaste.hoppscotch`, `plugins/com.mypaste.mail`) — a
+  `panel.html` written as `src/panel.html` and shipped minified (the host
+  reads a menu page under 256 KiB), plus a compiled Go runtime for sync,
+  hosts, extract, hoppscotch and mail; built by
+  `scripts/build-official.py` after `scripts/build-surfaces.mjs`.
 - **Run-script bridge packages** (`plugins/com.mypaste.boards`,
   `plugins/com.mypaste.saved-searches`, `plugins/com.mypaste.backup-scheduler`)
   — a manifest and a shell entrypoint that forwards one closed host call; the
@@ -882,6 +882,51 @@ the request bar wraps, the headers and tabs scroll sideways instead of pushing
 the page wide, and at 560px the work actions and response actions take a full
 row. Go source lives in
 `plugins/com.mypaste.hoppscotch/src/` (own `go.mod`).
+
+`com.mypaste.mail` — the mail tab of the settings window, `来信` (order 56,
+`Ctrl+Alt+M`) — is a menu package with a runtime of its own: a read-first
+three-pane surface (shelves, the list, the letter) over an inbox the person
+connects once. The page opens no socket; it asks the internal `mail.call`
+command for the saved accounts and preferences (`load`), the newest page of
+the inbox (`sync`), one body (`message`), a read flag (`seen`) and the local
+marks (`local.save`), and the compiled `mail` binary is the only thing that
+speaks IMAP: TLS on 993 to Gmail, QQ, 163, Outlook, iCloud or a custom server,
+`BODY.PEEK` for both the header fields and the text so opening a letter never
+marks it read, and an explicit `UID STORE ±FLAGS.SILENT` only when the person
+asks. The password — an app password or the provider's authorization code — is
+written once into the package's private `storage.plugin` document and never
+leaves it: the page sends the value it has just typed and receives an account
+view that says no more than `hasPassword`, and `account.test` re-uses the
+stored secret while editing, so that field can stay empty. QQ, 163, iCloud and
+a custom server log in that way only; Gmail and Outlook may instead sign in
+through the browser. `auth.begin` opens the provider's consent page, the
+runtime answers the single redirect on a loopback port (`127.0.0.1` for Google,
+`localhost` for Microsoft), checks the `state` it issued, exchanges the code
+with PKCE S256 and logs in with `AUTHENTICATE XOAUTH2`, so no password is
+typed or stored. The refresh token sits in the same private document as a
+password would, an access token is refreshed shortly before it expires, and
+the page learns only `auth` (`oauth` or `password`) and `authorized`. The two
+client IDs are public configuration, not secrets: `oauth.config.json` carries
+the package's own registrations (empty until the publisher registers them) and
+one account may paste its own. Google's `https://mail.google.com/` scope needs
+a verified app — while an app sits in Testing its refresh tokens last seven
+days, so the account has to sign in again weekly until verification. The shelves are
+来信 / 待读 / 通知 / 稍后 / 标星; the last two are local marks in `local.json`
+keyed by account and UID, not server folders, so nothing on the server moves.
+J K move, Enter opens, U toggles read, F stars, S snoozes an hour, until
+09:00 the next morning or a week, `/` filters the loaded page by sender,
+subject and preview, R fetches again, and Escape closes the sheet. The letter
+is drawn as text: links become a list under the body, an attachment is a chip
+with its name and size and its bytes are never fetched, and in-body HTML is
+never rendered or loaded, so nothing in a letter can reach the network. The
+version is read-only — no send, delete, move or draft — and stores no body: a
+letter is fetched each time it is opened, so the only things on disk are the
+account documents, the preferences and the star and snooze marks. The second
+capability, `entity.read`, is what the host requires before a menu page may
+hand text to a command; the runtime calls only `storage.plugin`.
+`tests/test_mail.py` pins the manifest, the page and the runtime to one
+command id, one set of action names and one version, and pins the credential
+promise to the structs: no password or token field crosses the page bridge.
 
 `com.mypaste.data-settings` — the data tab of the settings window — is a menu
 page with no runtime at all: the archive holds the manifest and the

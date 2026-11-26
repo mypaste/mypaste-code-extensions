@@ -32,8 +32,10 @@
   `scripts/build-official.py` 构建。
 - **设置页包**（`plugins/com.mypaste.sync`、`plugins/com.mypaste.hosts`、
   `plugins/com.mypaste.data-settings`、`plugins/com.mypaste.data-stats`、
-  `plugins/com.mypaste.extract`、`plugins/com.mypaste.hoppscotch`）——一份
-  `panel.html`，sync、hosts、extract 与 hoppscotch 另加编译后的 Go runtime；
+  `plugins/com.mypaste.extract`、`plugins/com.mypaste.hoppscotch`、
+  `plugins/com.mypaste.mail`）——一份
+  `panel.html`，sync、hosts、extract、hoppscotch 与 mail 另加编译后的 Go
+  runtime；
   hoppscotch 的页面写在 `src/panel.html`，由 `scripts/build-surfaces.mjs`
   压缩成 `panel.html` 后（菜单页上限 256 KiB）再由
   `scripts/build-official.py` 打包。
@@ -665,6 +667,39 @@ websocket-client、gorilla/websocket、`ws` 与 Ratchet，cURL 只给出它真�
 变成浮在编辑器上的抽屉，由工作区头部的开关打开，点遮罩、按 Esc 或选中一条请求
 就关上；请求栏换行，请求头与标签横向滚动而不把页面撑宽；窄于 560px 时操作行
 各占一整行。Go 源码在 `plugins/com.mypaste.hoppscotch/src/`（独立 `go.mod`）。
+
+`com.mypaste.mail`——设置窗口的「来信」页（顺序 56，`Ctrl+Alt+M`）——是有自己
+runtime 的菜单包：三栏、以读为先的表面（分类栏、列表、信件），对着只连接一次
+的收件箱。页面不开任何套接字，只向内部命令 `mail.call` 要保存的账户与偏好
+（`load`）、收件箱最新一页（`sync`）、一封信的正文（`message`）、已读标记
+（`seen`）与本地标记（`local.save`）；编译后的 `mail` 二进制是唯一说 IMAP 的
+东西：993 上的 TLS，连 Gmail、QQ、163、Outlook、iCloud 或自定义服务器，取头字段
+与正文都用 `BODY.PEEK`，所以打开一封信不会把它标成已读，只有人主动标记时才发
+一条明确的 `UID STORE ±FLAGS.SILENT`。密码——应用专用密码或服务商的授权码——
+只写进扩展私有的 `storage.plugin` 文档，之后不再离开它：页面送出的是刚才输入的
+值，拿到的是最多只说 `hasPassword` 的账户视图；编辑账户时 `account.test` 会复用
+已保存的密码，所以那个输入框可以留空。QQ、163、iCloud 与自定义服务器只能这样
+登录；Gmail 与 Outlook 还可以在浏览器里登录：`auth.begin` 打开服务商的授权页，
+runtime 在本地回环端口上接下那一次重定向（Google 用 `127.0.0.1`，Microsoft 用
+`localhost`），核对它自己发出的 `state`，用 PKCE S256 换取令牌，再以
+`AUTHENTICATE XOAUTH2` 登录，全程没有密码被输入或保存。刷新令牌和密码一样只写在
+私有文档里，访问令牌在过期前不久刷新，页面只知道 `auth`（`oauth` 或
+`password`）与 `authorized`。两个客户端 ID 是公开配置而不是密文：
+`oauth.config.json` 放扩展自带的注册（发布者注册之前为空），单个账户也可以贴
+自己的。Google 的 `https://mail.google.com/` 权限范围要求应用已通过验证——应用
+还在 Testing 状态时刷新令牌只有七天，验证通过前需要每周重新登录一次。分类是
+来信 / 待读 / 通知 / 稍后 / 标星，
+后两个是 `local.json` 里按账户与 UID 记的本地标记，不是服务器上的文件夹，服务器
+上什么都不移动。J K 移动，Enter 打开，U 切换已读，F 标星，S 稍后一小时、明早
+9:00 或一周，`/` 按发件人与主题在已加载的页里筛选，R 重新收取，Esc 关闭设置
+面板。信件按纯文本画出：链接在正文下方成列，附件是一枚带名字与大小的标签、
+绝不取它的字节，正文里的 HTML 不渲染也不加载，所以一封信里没有任何东西能碰到
+网络。这一版只读——不发送、不删除、不移动、不写草稿——也不存正文：每次打开都
+重新取一次，落到磁盘上的只有账户文档、偏好与标星、稍后标记。第二项能力
+`entity.read` 是宿主允许菜单页把文本交给命令的前提；runtime 只调用
+`storage.plugin`。`tests/test_mail.py` 把 manifest、页面与 runtime 钉在同一个
+命令 ID、同一组动作名与同一个版本上，也把凭据承诺钉在结构体上：没有任何密码
+或令牌字段过页面桥。
 
 `com.mypaste.data-settings`——设置窗口的「数据」页——是没有 runtime 的菜单
 包：归档里只有 manifest 和 `data.panel`（顺序 51）指名的手写 `panel.html`。

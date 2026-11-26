@@ -72,6 +72,21 @@ OFFICIAL = {
         ],
         "assets": {"panel.html": "panel.html"},
     },
+    "com.mypaste.mail": {
+        # A settings-window menu package with a runtime of its own: the page is
+        # the reading surface and the binary is the only thing that speaks IMAP
+        # over TLS to the provider. Passwords never cross the page bridge — they
+        # live in storage.plugin and only the runtime reads them, one process
+        # per call. Read-only in this version: no send, delete or move.
+        "module": "plugins/com.mypaste.mail/src",
+        "entrypoint": "mail",
+        "package": "./cmd/mypaste-mail",
+        "targets": [
+            {"goos": "darwin", "goarch": "arm64"},
+            {"goos": "darwin", "goarch": "amd64"},
+        ],
+        "assets": {"panel.html": "panel.html"},
+    },
     "com.mypaste.code-edit": {
         # A UI package with a runtime of its own: the page plus the Go
         # formatter that runs in process. Only this package's surface can

@@ -1,0 +1,139 @@
+package store
+
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+)
+
+func TestNormalizeAccountFillsDefaults(t *testing.T) {
+	account, err := NormalizeAccount(Account{Address: "Someone@Example.com", Host: "IMAP.Gmail.com"})
+	if err != nil {
+		t.Fatalf("NormalizeAccount: %v", err)
+	}
+	if account.Port != 993 || account.Host != "imap.gmail.com" {
+		t.Errorf("host/port = %s:%d", account.Host, account.Port)
+	}
+	if account.Username != "Someone@Example.com" {
+		t.Errorf("username = %q", account.Username)
+	}
+	if account.Provider != "custom" {
+		t.Errorf("provider = %q", account.Provider)
+	}
+	if len(account.ID) != 12 {
+		t.Errorf("id = %q", account.ID)
+	}
+}
+
+func TestNormalizeAccountRejectsBadInput(t *testing.T) {
+	cases := []Account{
+		{Address: "", Host: "imap.example.com"},
+		{Address: "not an address", Host: "imap.example.com"},
+		{Address: "a@example.com", Host: "imap example.com"},
+		{Address: "a@example.com", Host: "imap.example.com", Port: 70000},
+		{Address: "a@example.com", Host: "imap.example.com", Password: string(bytes.Repeat([]byte("x"), MaxPasswordBytes+1))},
+	}
+	for _, candidate := range cases {
+		if _, err := NormalizeAccount(candidate); err == nil {
+			t.Errorf("accepted %+v", candidate)
+		}
+	}
+}
+
+func TestAccountIDIsStableAndDistinct(t *testing.T) {
+	first := AccountID("imap.qq.com", "writer@example.com")
+	if first != AccountID(" IMAP.QQ.COM ", " writer@example.com ") {
+		t.Error("ID changed with case or space")
+	}
+	if first == AccountID("imap.qq.com", "reader@example.com") {
+		t.Error("different mailboxes share an ID")
+	}
+}
+
+func TestViewsNeverCarryThePassword(t *testing.T) {
+	views := Views([]Account{{
+		ID: "abcdefabcdef", Address: "a@example.com", Host: "imap.example.com",
+		Port: 993, Username: "a@example.com", Password: "app-password",
+	}})
+	encoded, err := json.Marshal(views)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	if bytes.Contains(encoded, []byte("app-password")) {
+		t.Errorf("password leaked: %s", encoded)
+	}
+	if !views[0].HasPassword {
+		t.Error("HasPassword should be true")
+	}
+}
+
+func TestPrefsDefaultsAndBounds(t *testing.T) {
+	prefs, err := DecodePrefs(nil)
+	if err != nil || prefs != DefaultPrefs() {
+		t.Fatalf("defaults = %+v, %v", prefs, err)
+	}
+	raw, err := EncodePrefs(Prefs{Limit: 20, MarkSeen: false, Preview: true})
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	decoded, err := DecodePrefs(raw)
+	if err != nil || decoded.Limit != 20 || decoded.MarkSeen {
+		t.Fatalf("round trip = %+v, %v", decoded, err)
+	}
+	if _, err := NormalizePrefs(Prefs{Limit: MinLimit - 1}); err == nil {
+		t.Error("accepted a limit below the floor")
+	}
+	if _, err := NormalizePrefs(Prefs{Limit: MaxLimit + 1}); err == nil {
+		t.Error("accepted a limit above the ceiling")
+	}
+	partial, err := DecodePrefs([]byte(`{"limit": 25}`))
+	if err != nil || partial.Limit != 25 || !partial.MarkSeen {
+		t.Errorf("partial document = %+v, %v", partial, err)
+	}
+}
+
+func TestLocalValidation(t *testing.T) {
+	key := Key("abcdefabcdef", 42)
+	if key != "abcdefabcdef|42" {
+		t.Fatalf("key = %q", key)
+	}
+	clean, err := NormalizeLocal(Local{
+		Flagged: map[string]bool{key: true, "abcdefabcdef|7": false},
+		Snoozed: map[string]int64{key: 1_800_000_000_000},
+	})
+	if err != nil {
+		t.Fatalf("NormalizeLocal: %v", err)
+	}
+	if len(clean.Flagged) != 1 || !clean.Flagged[key] {
+		t.Errorf("flagged = %+v", clean.Flagged)
+	}
+	if clean.Snoozed[key] != 1_800_000_000_000 {
+		t.Errorf("snoozed = %+v", clean.Snoozed)
+	}
+	bad := []Local{
+		{Flagged: map[string]bool{"nope": true}},
+		{Flagged: map[string]bool{"ABCDEFABCDEF|1": true}},
+		{Flagged: map[string]bool{"abcdefabcdef|0": true}},
+		{Snoozed: map[string]int64{key: 12}},
+	}
+	for _, candidate := range bad {
+		if _, err := NormalizeLocal(candidate); err == nil {
+			t.Errorf("accepted %+v", candidate)
+		}
+	}
+}
+
+func TestLocalRoundTrip(t *testing.T) {
+	key := Key("abcdefabcdef", 9)
+	raw, err := EncodeLocal(Local{
+		Flagged: map[string]bool{key: true},
+		Snoozed: map[string]int64{key: 1_900_000_000_000},
+	})
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	decoded, err := DecodeLocal(raw)
+	if err != nil || !decoded.Flagged[key] || decoded.Snoozed[key] != 1_900_000_000_000 {
+		t.Fatalf("round trip = %+v, %v", decoded, err)
+	}
+}

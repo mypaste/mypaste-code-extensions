@@ -1,0 +1,827 @@
+// Package imap is the smallest IMAP reader the mail page needs: connect over
+// TLS, log in, list the newest messages, read one message, and set or clear
+// the \Seen flag. It never deletes, moves or sends anything, and it speaks to
+// exactly the one server the person configured.
+//
+// The dialect is RFC 3501 with the two things real mailboxes require: partial
+// fetches (a list row needs a snippet, not a 20 MB newsletter) and the ID
+// command that 163 and 126 demand before IMAP will answer.
+package imap
+
+import (
+	"bufio"
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	// MaxLine bounds one response line. A SEARCH over a large mailbox is the
+	// only long one this client reads.
+	MaxLine = 8 << 20
+	// MaxLiteral bounds any literal the server may send. The runtime asks for
+	// at most two megabytes of a body; anything larger is a server that
+	// ignored the partial request.
+	MaxLiteral = 8 << 20
+	// maxTextFetch is the most body bytes one message read asks for.
+	maxTextFetch = 2 << 20
+)
+
+// Config is one connection.
+type Config struct {
+	Host     string
+	Port     int
+	Username string
+	Password string
+	Timeout  time.Duration
+	// RootCAs is a test seam: nil means the system roots.
+	RootCAs *x509.CertPool
+}
+
+// AuthError is the server refusing the username or app password.
+type AuthError struct{ Server string }
+
+func (e *AuthError) Error() string { return "登录被拒绝：" + e.Server }
+
+// NetworkError is a failure before the IMAP conversation began.
+type NetworkError struct {
+	Address string
+	Err     error
+}
+
+func (e *NetworkError) Error() string { return e.Address + " 无法连接" }
+func (e *NetworkError) Unwrap() error { return e.Err }
+
+// CommandError is the server answering NO or BAD.
+type CommandError struct {
+	Command string
+	Status  string
+	Message string
+}
+
+func (e *CommandError) Error() string {
+	if e.Message == "" {
+		return e.Command + " 没有成功"
+	}
+	return e.Message
+}
+
+// Client is one IMAP connection.
+type Client struct {
+	conn     net.Conn
+	reader   *bufio.Reader
+	writer   *bufio.Writer
+	timeout  time.Duration
+	host     string
+	username string
+	password string
+	tag      int
+	caps     map[string]bool
+}
+
+// Dial opens the TLS connection and reads the greeting. It does not log in.
+func Dial(ctx context.Context, cfg Config) (*Client, error) {
+	timeout := cfg.Timeout
+	if timeout <= 0 {
+		timeout = 20 * time.Second
+	}
+	port := cfg.Port
+	if port == 0 {
+		port = 993
+	}
+	address := net.JoinHostPort(cfg.Host, strconv.Itoa(port))
+	dialer := &net.Dialer{Timeout: timeout}
+	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{
+		ServerName: cfg.Host,
+		MinVersion: tls.VersionTLS12,
+		RootCAs:    cfg.RootCAs,
+	})
+	if err != nil {
+		return nil, &NetworkError{Address: address, Err: err}
+	}
+	client := &Client{
+		conn: conn, reader: bufio.NewReaderSize(conn, 64<<10),
+		writer: bufio.NewWriterSize(conn, 16<<10), timeout: timeout, host: cfg.Host,
+		username: cfg.Username, password: cfg.Password, caps: map[string]bool{},
+	}
+	if err := client.applyContext(ctx); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	greeting, err := client.readLine()
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("服务器没有先说话：%w", err)
+	}
+	upper := strings.ToUpper(greeting)
+	if !strings.HasPrefix(upper, "* OK") && !strings.HasPrefix(upper, "* PREAUTH") {
+		conn.Close()
+		return nil, fmt.Errorf("服务器拒绝了连接：%s", summarise(greeting))
+	}
+	return client, nil
+}
+
+// Close closes the connection.
+func (c *Client) Close() error { return c.conn.Close() }
+
+// Capability asks what the server supports.
+func (c *Client) Capability(ctx context.Context) (map[string]bool, error) {
+	tag := c.nextTag()
+	if err := c.writeLine(tag + " CAPABILITY"); err != nil {
+		return nil, err
+	}
+	caps := map[string]bool{}
+	for {
+		line, err := c.readLine()
+		if err != nil {
+			return nil, err
+		}
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(line, tag+" ") {
+			status, text := statusOf(line)
+			if status != "OK" {
+				return nil, &CommandError{Command: "CAPABILITY", Status: status, Message: text}
+			}
+			c.caps = caps
+			return caps, nil
+		}
+		if strings.HasPrefix(upper, "* CAPABILITY ") {
+			for _, word := range strings.Fields(line[len("* CAPABILITY "):]) {
+				caps[strings.ToUpper(word)] = true
+			}
+		}
+	}
+}
+
+// Login authenticates with LOGIN. Gmail app passwords and QQ/163 authorization
+// codes both work this way.
+func (c *Client) Login(ctx context.Context) error {
+	if _, err := c.Capability(ctx); err != nil {
+		return err
+	}
+	if c.caps["LOGINDISABLED"] {
+		return errors.New("服务器禁止在这条连接上登录")
+	}
+	if strings.ContainsAny(c.username, "\r\n") || strings.ContainsAny(c.password, "\r\n") {
+		return errors.New("登录名或授权码含有换行")
+	}
+	tag := c.nextTag()
+	if err := c.writeLine(tag + " LOGIN " + quote(c.username) + " " + quote(c.password)); err != nil {
+		return err
+	}
+	status, text, err := c.readTagged(tag, "LOGIN")
+	if err != nil {
+		return err
+	}
+	if status != "OK" {
+		return &AuthError{Server: summarise(text)}
+	}
+	c.sendID(ctx)
+	return nil
+}
+
+// AuthenticateXOAUTH2 logs in with an OAuth access token instead of a
+// password. Gmail and Outlook accept this on IMAP once the person has granted
+// mail access in the browser; the token is what travels on the wire and it
+// expires on the provider's schedule.
+func (c *Client) AuthenticateXOAUTH2(ctx context.Context, username, token string) error {
+	if _, err := c.Capability(ctx); err != nil {
+		return err
+	}
+	if !c.caps["AUTH=XOAUTH2"] {
+		return errors.New("服务器没有提供浏览器登录的登录方式")
+	}
+	if token == "" {
+		return &AuthError{Server: "访问令牌是空的"}
+	}
+	if strings.ContainsAny(username, "\r\n") || strings.ContainsAny(token, "\r\n") {
+		return errors.New("登录名或访问令牌含有换行")
+	}
+	payload := base64.StdEncoding.EncodeToString(
+		[]byte("user=" + username + "\x01auth=Bearer " + token + "\x01\x01"))
+	tag := c.nextTag()
+	if err := c.writeLine(tag + " AUTHENTICATE XOAUTH2 " + payload); err != nil {
+		return err
+	}
+	for {
+		line, err := c.readLine()
+		if err != nil {
+			return err
+		}
+		if strings.HasPrefix(line, tag+" ") {
+			status, text := statusOf(line)
+			if status != "OK" {
+				return &AuthError{Server: summarise(text)}
+			}
+			c.sendID(ctx)
+			return nil
+		}
+		if strings.HasPrefix(line, "+") {
+			// A continuation carries the provider's reason as base64 JSON.
+			// An empty line finishes the exchange so the tagged NO arrives.
+			if err := c.writeLine(""); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// sendID answers the ID command 163 and 126 require. A server that does not
+// know ID answers BAD, which is fine and ignored.
+func (c *Client) sendID(ctx context.Context) {
+	host := strings.ToLower(c.host)
+	if !strings.HasSuffix(host, "163.com") && !strings.HasSuffix(host, "126.com") &&
+		!strings.HasSuffix(host, "yeah.net") {
+		return
+	}
+	tag := c.nextTag()
+	if err := c.writeLine(tag + ` ID ("name" "MyPaste Mail" "version" "1.0.0" "vendor" "MyPaste")`); err != nil {
+		return
+	}
+	_, _, _ = c.readTagged(tag, "ID")
+}
+
+// Select opens a mailbox and returns its message count and UID validity.
+func (c *Client) Select(ctx context.Context, mailbox string) (int, uint32, error) {
+	tag := c.nextTag()
+	if err := c.writeLine(tag + " SELECT " + quote(mailbox)); err != nil {
+		return 0, 0, err
+	}
+	exists := 0
+	var uidValidity uint32
+	for {
+		line, err := c.readLine()
+		if err != nil {
+			return 0, 0, err
+		}
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(line, tag+" ") {
+			status, text := statusOf(line)
+			if status != "OK" {
+				return 0, 0, &CommandError{Command: "SELECT", Status: status, Message: text}
+			}
+			return exists, uidValidity, nil
+		}
+		if strings.HasSuffix(upper, " EXISTS") {
+			if count, err := strconv.Atoi(strings.Fields(line)[1]); err == nil {
+				exists = count
+			}
+		}
+		if strings.HasPrefix(upper, "* OK [UIDVALIDITY ") {
+			rest := line[len("* OK [UIDVALIDITY "):]
+			if end := strings.IndexByte(rest, ']'); end > 0 {
+				value, _ := strconv.ParseUint(rest[:end], 10, 32)
+				uidValidity = uint32(value)
+			}
+		}
+	}
+}
+
+// SearchAll returns every UID in the selected mailbox, oldest first.
+func (c *Client) SearchAll(ctx context.Context) ([]uint32, error) {
+	tag := c.nextTag()
+	if err := c.writeLine(tag + " UID SEARCH ALL"); err != nil {
+		return nil, err
+	}
+	uids := []uint32{}
+	for {
+		line, err := c.readLine()
+		if err != nil {
+			return nil, err
+		}
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(line, tag+" ") {
+			status, text := statusOf(line)
+			if status != "OK" {
+				return nil, &CommandError{Command: "SEARCH", Status: status, Message: text}
+			}
+			return uids, nil
+		}
+		if strings.HasPrefix(upper, "* SEARCH") {
+			for _, word := range strings.Fields(line[len("* SEARCH"):]) {
+				value, err := strconv.ParseUint(word, 10, 32)
+				if err == nil && value > 0 {
+					uids = append(uids, uint32(value))
+				}
+			}
+		}
+	}
+}
+
+// Record is one FETCH answer.
+type Record struct {
+	UID          uint32
+	Flags        []string
+	InternalDate time.Time
+	Size         int
+	Header       []byte
+	Text         []byte
+}
+
+// Seen reports whether the server marked this message read.
+func (r Record) Seen() bool {
+	for _, flag := range r.Flags {
+		if strings.EqualFold(flag, `\Seen`) {
+			return true
+		}
+	}
+	return false
+}
+
+// FetchSummaries reads the headers of the given UIDs and, when previewBytes is
+// positive, the first bytes of each body for the list snippet.
+func (c *Client) FetchSummaries(ctx context.Context, uids []uint32, previewBytes int) ([]Record, error) {
+	if len(uids) == 0 {
+		return nil, nil
+	}
+	fields := "(FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING)"
+	sections := " BODY.PEEK[HEADER.FIELDS " + fields + "]"
+	command := "UID FETCH " + uidSet(uids) + " (UID FLAGS INTERNALDATE RFC822.SIZE " + sections
+	if previewBytes > 0 {
+		command += fmt.Sprintf(" BODY.PEEK[TEXT]<0.%d>", previewBytes)
+	}
+	command += ")"
+	return c.fetch(ctx, command, 512<<10)
+}
+
+// FetchMessage reads one message's header and the first limit bytes of its
+// body. The page names the limit; the host's answer is bounded separately.
+func (c *Client) FetchMessage(ctx context.Context, uid uint32, limit int) (Record, error) {
+	if limit <= 0 || limit > maxTextFetch {
+		limit = maxTextFetch
+	}
+	fields := "(FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING)"
+	command := fmt.Sprintf(
+		"UID FETCH %d (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS %s] BODY.PEEK[TEXT]<0.%d>)",
+		uid, fields, limit)
+	records, err := c.fetch(ctx, command, MaxLiteral)
+	if err != nil {
+		return Record{}, err
+	}
+	if len(records) == 0 {
+		return Record{}, errors.New("这封邮件已经不在了")
+	}
+	return records[0], nil
+}
+
+// StoreSeen sets or clears \Seen.
+func (c *Client) StoreSeen(ctx context.Context, uid uint32, seen bool) error {
+	operation := "-FLAGS.SILENT"
+	if seen {
+		operation = "+FLAGS.SILENT"
+	}
+	tag := c.nextTag()
+	if err := c.writeLine(fmt.Sprintf("%s UID STORE %d %s (\\Seen)", tag, uid, operation)); err != nil {
+		return err
+	}
+	status, text, err := c.readTagged(tag, "STORE")
+	if err != nil {
+		return err
+	}
+	if status != "OK" {
+		return &CommandError{Command: "STORE", Status: status, Message: text}
+	}
+	return nil
+}
+
+// Logout says goodbye and closes. A server that closes first is not an error.
+func (c *Client) Logout() {
+	if c.conn == nil {
+		return
+	}
+	tag := c.nextTag()
+	if err := c.writeLine(tag + " LOGOUT"); err == nil {
+		_, _, _ = c.readTagged(tag, "LOGOUT")
+	}
+	c.conn.Close()
+}
+
+// --- conversation ---------------------------------------------------------
+
+func (c *Client) nextTag() string {
+	c.tag++
+	return fmt.Sprintf("A%04d", c.tag)
+}
+
+func (c *Client) writeLine(line string) error {
+	c.conn.SetDeadline(time.Now().Add(c.timeout))
+	if _, err := c.writer.WriteString(line + "\r\n"); err != nil {
+		return err
+	}
+	return c.writer.Flush()
+}
+
+func (c *Client) readLine() (string, error) {
+	c.conn.SetDeadline(time.Now().Add(c.timeout))
+	line, err := c.reader.ReadString('\n')
+	if err != nil {
+		if len(line) == 0 {
+			return "", err
+		}
+		return "", err
+	}
+	if len(line) > MaxLine {
+		return "", errors.New("服务器的一行响应过长")
+	}
+	line = strings.TrimSuffix(line, "\n")
+	line = strings.TrimSuffix(line, "\r")
+	return line, nil
+}
+
+// readTagged reads until the tag answers, returning the status word and the
+// server's sentence after it.
+func (c *Client) readTagged(tag, command string) (string, string, error) {
+	var lastNO string
+	for {
+		line, err := c.readLine()
+		if err != nil {
+			return "", "", err
+		}
+		if strings.HasPrefix(line, tag+" ") {
+			status, text := statusOf(line)
+			if status != "OK" && text == "" {
+				text = lastNO
+			}
+			return status, text, nil
+		}
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(upper, "* NO") || strings.HasPrefix(upper, "* BAD") {
+			lastNO = summarise(line)
+		}
+	}
+}
+
+func statusOf(line string) (string, string) {
+	fields := strings.SplitN(line, " ", 3)
+	if len(fields) < 2 {
+		return "", ""
+	}
+	status := strings.ToUpper(fields[1])
+	if len(fields) == 3 {
+		return status, summarise(fields[2])
+	}
+	return status, ""
+}
+
+// summarise keeps a server sentence short, plain and free of control bytes.
+func summarise(text string) string {
+	text = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, text)
+	text = strings.TrimSpace(text)
+	runes := []rune(text)
+	if len(runes) > 200 {
+		text = string(runes[:200]) + "…"
+	}
+	return text
+}
+
+func quote(value string) string {
+	replacer := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "\r", " ", "\n", " ")
+	return "\"" + replacer.Replace(value) + "\""
+}
+
+func uidSet(uids []uint32) string {
+	var builder strings.Builder
+	for index := 0; index < len(uids); {
+		end := index
+		for end+1 < len(uids) && uids[end+1] == uids[end]+1 {
+			end++
+		}
+		if builder.Len() > 0 {
+			builder.WriteByte(',')
+		}
+		if end == index {
+			builder.WriteString(strconv.FormatUint(uint64(uids[index]), 10))
+		} else {
+			builder.WriteString(strconv.FormatUint(uint64(uids[index]), 10))
+			builder.WriteByte(':')
+			builder.WriteString(strconv.FormatUint(uint64(uids[end]), 10))
+		}
+		index = end + 1
+	}
+	return builder.String()
+}
+
+func (c *Client) applyContext(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return context.DeadlineExceeded
+		}
+		if remaining < c.timeout {
+			c.timeout = remaining
+		}
+	}
+	return nil
+}
+
+// --- FETCH parsing --------------------------------------------------------
+
+func (c *Client) fetch(ctx context.Context, command string, literalLimit int) ([]Record, error) {
+	if err := c.applyContext(ctx); err != nil {
+		return nil, err
+	}
+	tag := c.nextTag()
+	if err := c.writeLine(tag + " " + command); err != nil {
+		return nil, err
+	}
+	var records []Record
+	var lastNO string
+	for {
+		c.conn.SetDeadline(time.Now().Add(c.timeout))
+		line, err := c.readLine()
+		if err != nil {
+			return nil, err
+		}
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(line, tag+" ") {
+			status, text := statusOf(line)
+			if status != "OK" {
+				if text == "" {
+					text = lastNO
+				}
+				return nil, &CommandError{Command: "FETCH", Status: status, Message: text}
+			}
+			return records, nil
+		}
+		if strings.HasPrefix(upper, "* ") && strings.Contains(upper, " FETCH ") {
+			record, err := c.parseFetch(line, literalLimit)
+			if err != nil {
+				return nil, err
+			}
+			records = append(records, record)
+			continue
+		}
+		if strings.HasPrefix(upper, "* NO") || strings.HasPrefix(upper, "* BAD") {
+			lastNO = summarise(line)
+		}
+	}
+}
+
+func (c *Client) parseFetch(line string, literalLimit int) (Record, error) {
+	upper := strings.ToUpper(line)
+	at := strings.Index(upper, "FETCH")
+	if at < 0 {
+		return Record{}, errors.New("服务器的 FETCH 响应无法理解")
+	}
+	parser := &fetchParser{client: c, buffer: line[at+len("FETCH"):], literalLimit: literalLimit}
+	if err := parser.expect('('); err != nil {
+		return Record{}, err
+	}
+	record := Record{}
+	for {
+		if err := parser.skipSpace(); err != nil {
+			return Record{}, err
+		}
+		next, err := parser.current()
+		if err != nil {
+			return Record{}, err
+		}
+		if next == ')' {
+			parser.pos++
+			return record, nil
+		}
+		key, err := parser.atom()
+		if err != nil {
+			return Record{}, err
+		}
+		if err := parser.skipSpace(); err != nil {
+			return Record{}, err
+		}
+		value, literal, err := parser.value()
+		if err != nil {
+			return Record{}, err
+		}
+		switch strings.ToUpper(key) {
+		case "UID":
+			record.UID, _ = parseUint32(value)
+		case "FLAGS":
+			record.Flags = strings.Fields(value)
+		case "INTERNALDATE":
+			record.InternalDate, _ = time.Parse("02-Jan-2006 15:04:05 -0700", value)
+		case "RFC822.SIZE":
+			record.Size, _ = strconv.Atoi(value)
+		default:
+			upperKey := strings.ToUpper(key)
+			if strings.HasPrefix(upperKey, "BODY[HEADER") {
+				record.Header = literal
+			} else if strings.HasPrefix(upperKey, "BODY[TEXT") || upperKey == "BODY[]" {
+				record.Text = literal
+			}
+		}
+	}
+}
+
+func parseUint32(value string) (uint32, error) {
+	parsed, err := strconv.ParseUint(value, 10, 32)
+	return uint32(parsed), err
+}
+
+// fetchParser reads the tokens of one FETCH response, pulling more lines from
+// the connection as literals and line ends demand.
+type fetchParser struct {
+	client       *Client
+	buffer       string
+	pos          int
+	literalLimit int
+}
+
+func (p *fetchParser) fill() error {
+	if p.pos < len(p.buffer) {
+		return nil
+	}
+	line, err := p.client.readLine()
+	if err != nil {
+		return err
+	}
+	p.buffer = line
+	p.pos = 0
+	return nil
+}
+
+func (p *fetchParser) current() (byte, error) {
+	if err := p.fill(); err != nil {
+		return 0, err
+	}
+	return p.buffer[p.pos], nil
+}
+
+func (p *fetchParser) skipSpace() error {
+	for {
+		current, err := p.current()
+		if err != nil {
+			return err
+		}
+		if current != ' ' && current != '\t' {
+			return nil
+		}
+		p.pos++
+	}
+}
+
+func (p *fetchParser) expect(want byte) error {
+	if err := p.skipSpace(); err != nil {
+		return err
+	}
+	current, err := p.current()
+	if err != nil {
+		return err
+	}
+	if current != want {
+		return fmt.Errorf("服务器的 FETCH 响应缺少 %q", string(want))
+	}
+	p.pos++
+	return nil
+}
+
+// atom reads one bare token. Bracketed section text (BODY[HEADER.FIELDS (…)] )
+// may contain spaces and parentheses, so they are consumed inside brackets.
+func (p *fetchParser) atom() (string, error) {
+	var builder strings.Builder
+	depth := 0
+	for {
+		current, err := p.current()
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return builder.String(), nil
+			}
+			return "", err
+		}
+		if depth == 0 {
+			switch current {
+			case ' ', '\t', ')', '(':
+				return builder.String(), nil
+			case '[':
+				depth = 1
+			}
+		} else {
+			switch current {
+			case '[':
+				depth++
+			case ']':
+				depth--
+			}
+		}
+		builder.WriteByte(current)
+		p.pos++
+	}
+}
+
+// value reads one value and returns it with the literal bytes when the value
+// was a literal (the message header or body).
+func (p *fetchParser) value() (string, []byte, error) {
+	current, err := p.current()
+	if err != nil {
+		return "", nil, err
+	}
+	switch current {
+	case '(':
+		p.pos++
+		parts := []string{}
+		for {
+			if err := p.skipSpace(); err != nil {
+				return "", nil, err
+			}
+			next, err := p.current()
+			if err != nil {
+				return "", nil, err
+			}
+			if next == ')' {
+				p.pos++
+				return strings.Join(parts, " "), nil, nil
+			}
+			word, err := p.atom()
+			if err != nil {
+				return "", nil, err
+			}
+			parts = append(parts, word)
+		}
+	case '"':
+		text, err := p.quoted()
+		return text, nil, err
+	case '{':
+		return p.literal()
+	default:
+		word, err := p.atom()
+		return word, nil, err
+	}
+}
+
+func (p *fetchParser) quoted() (string, error) {
+	p.pos++ // opening quote
+	var builder strings.Builder
+	for {
+		current, err := p.current()
+		if err != nil {
+			return "", err
+		}
+		p.pos++
+		if current == '\\' {
+			escaped, err := p.current()
+			if err != nil {
+				return "", err
+			}
+			builder.WriteByte(escaped)
+			p.pos++
+			continue
+		}
+		if current == '"' {
+			return builder.String(), nil
+		}
+		builder.WriteByte(current)
+	}
+}
+
+func (p *fetchParser) literal() (string, []byte, error) {
+	p.pos++ // '{'
+	digits := strings.Builder{}
+	for {
+		current, err := p.current()
+		if err != nil {
+			return "", nil, err
+		}
+		p.pos++
+		if current == '}' {
+			break
+		}
+		if current < '0' || current > '9' {
+			return "", nil, errors.New("服务器的字面量长度无效")
+		}
+		digits.WriteByte(current)
+	}
+	size, err := strconv.Atoi(digits.String())
+	if err != nil || size < 0 {
+		return "", nil, errors.New("服务器的字面量长度无效")
+	}
+	if size > MaxLiteral || (p.literalLimit > 0 && size > p.literalLimit) {
+		return "", nil, errors.New("服务器返回的邮件内容过大")
+	}
+	// The literal begins after this line's CRLF. Anything left on the line is
+	// a server that did not follow the grammar.
+	if p.pos < len(p.buffer) {
+		return "", nil, errors.New("服务器的字面量格式无效")
+	}
+	p.buffer = ""
+	p.pos = 0
+	data := make([]byte, size)
+	p.client.conn.SetDeadline(time.Now().Add(p.client.timeout))
+	if _, err := io.ReadFull(p.client.reader, data); err != nil {
+		return "", nil, err
+	}
+	return "", data, nil
+}

@@ -1,0 +1,256 @@
+"""Contract tests for com.mypaste.mail.
+
+The manifest, the page and the Go runtime are three descriptions of one
+protocol, and nothing at build time compares them. These tests pin the places
+where they have to agree — the command id, the action names, the version — and
+the promises the package makes about credentials: a password or a browser
+grant lives in the package's private storage, never in an answer the page can
+read.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import re
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = ROOT / "plugins" / "com.mypaste.mail"
+MANIFEST = json.loads((PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
+SOURCE = (PACKAGE / "src" / "panel.html").read_text(encoding="utf-8")
+# The shipped page: one style and one script block minified, with the source
+# digest in its header so a stale build is caught.
+BUILT_PAGE = (PACKAGE / "panel.html").read_text(encoding="utf-8")
+MAIN = (PACKAGE / "src" / "cmd" / "mypaste-mail" / "main.go").read_text(
+    encoding="utf-8")
+STORE_GO = (PACKAGE / "src" / "internal" / "store" / "store.go").read_text(
+    encoding="utf-8")
+IMAP_GO = (PACKAGE / "src" / "internal" / "imap" / "client.go").read_text(
+    encoding="utf-8")
+GO_MOD = (PACKAGE / "src" / "go.mod").read_text(encoding="utf-8")
+
+ACTIONS = {
+    "load", "account.save", "account.remove", "account.test", "auth.begin",
+    "prefs.save", "local.save", "sync", "message", "seen",
+}
+
+
+def load_official() -> dict:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    spec = importlib.util.spec_from_file_location(
+        "official_packages", ROOT / "scripts" / "official_packages.py")
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module.OFFICIAL
+
+
+class ManifestTests(unittest.TestCase):
+    def test_one_menu_and_one_command(self) -> None:
+        self.assertEqual(MANIFEST["id"], "com.mypaste.mail")
+        self.assertEqual(MANIFEST["manifestVersion"], 3)
+        self.assertEqual(MANIFEST["kind"], "ui")
+        self.assertEqual(MANIFEST["capabilities"], ["entity.read", "storage.plugin"])
+        self.assertEqual(MANIFEST["menus"], [{
+            "id": "mail.panel",
+            "title": "来信",
+            "entry": "panel.html",
+            "order": 56,
+            "shortcut": "Ctrl+Alt+M",
+        }])
+        command = MANIFEST["commands"][0]
+        self.assertEqual(len(MANIFEST["commands"]), 1)
+        self.assertEqual(command["id"], "mail.call")
+        self.assertEqual(command["output"], ["text"])
+        # A fetch waits on the provider's IMAP server, far longer than the
+        # default invoke budget.
+        self.assertIs(command["longRunning"], True)
+        self.assertEqual(command["capabilities"], MANIFEST["capabilities"])
+        self.assertEqual(MANIFEST["runtime"], {
+            "protocolVersion": 2,
+            "mode": "command",
+            "entrypoint": "mail",
+        })
+
+    def test_the_menu_page_ships_and_fits_the_host_cap(self) -> None:
+        entry = PACKAGE / MANIFEST["menus"][0]["entry"]
+        self.assertTrue(entry.is_file())
+        self.assertLess(entry.stat().st_size, 256 * 1024)
+
+    def test_the_description_fits_the_marketplace_feed(self) -> None:
+        description = MANIFEST["description"]
+        self.assertTrue(description.strip())
+        self.assertLessEqual(len(description), 280)
+        # The feed puts the description on one line.
+        self.assertNotIn("\n", description)
+
+    def test_the_manifest_the_runtime_and_the_page_agree_on_the_version(self) -> None:
+        version = re.search(r'const Version = "([^"]+)"', MAIN)
+        self.assertIsNotNone(version)
+        self.assertEqual(version.group(1), MANIFEST["version"])
+        self.assertIn(f'version: "{MANIFEST["version"]}"', SOURCE)
+
+    def test_the_page_and_the_runtime_name_the_same_actions(self) -> None:
+        asked = set(re.findall(r'ask\("([a-z.]+)"', SOURCE))
+        served = set(re.findall(r'case "([a-z.]+)":', MAIN))
+        self.assertEqual(asked, ACTIONS)
+        self.assertEqual(served, ACTIONS)
+        self.assertIn('PLUGIN_ID = "%s"' % MANIFEST["id"], SOURCE)
+        self.assertIn('COMMAND_ID = "%s"' % MANIFEST["commands"][0]["id"], SOURCE)
+        self.assertIn('commandRequest = "%s"' % MANIFEST["commands"][0]["id"], MAIN)
+
+    def test_the_official_spec_builds_the_runtime_and_the_page(self) -> None:
+        spec = load_official()[MANIFEST["id"]]
+        self.assertEqual(spec["entrypoint"], MANIFEST["runtime"]["entrypoint"])
+        module = ROOT / spec["module"]
+        self.assertTrue((module / "go.mod").is_file())
+        self.assertTrue((module / "cmd" / "mypaste-mail" / "main.go").is_file())
+        self.assertEqual(spec["package"], "./cmd/mypaste-mail")
+        self.assertEqual(spec["assets"], {"panel.html": "panel.html"})
+        self.assertEqual(
+            spec["targets"],
+            [{"goos": "darwin", "goarch": "arm64"},
+             {"goos": "darwin", "goarch": "amd64"}],
+        )
+        for source, destination in spec["assets"].items():
+            self.assertTrue((PACKAGE / source).is_file(), source)
+            self.assertTrue(destination)
+
+
+class CredentialTests(unittest.TestCase):
+    def test_the_page_never_receives_a_saved_password(self) -> None:
+        body = re.search(r"type View struct \{(.*?)\n\}", STORE_GO, re.S)
+        self.assertIsNotNone(body)
+        self.assertNotIn('json:"password', body.group(1))
+        self.assertIsNone(re.search(r"^\tPassword\s", body.group(1), re.M))
+        self.assertIn('hasPassword', body.group(1))
+        # The page may send the value the person typed; it never reads one
+        # back out of an account object.
+        for read in ("entry.password", "account.password", "view.password",
+                     "state.password"):
+            self.assertNotIn(read, SOURCE)
+        self.assertNotIn("localStorage", SOURCE)
+        self.assertNotIn("sessionStorage", SOURCE)
+
+    def test_the_runtime_keeps_the_password_in_its_own_document(self) -> None:
+        account = re.search(r"type Account struct \{(.*?)\n\}", STORE_GO, re.S)
+        self.assertIsNotNone(account)
+        self.assertIn('json:"password,omitempty"', account.group(1))
+        self.assertIn('accountsKey    = "accounts.json"', MAIN)
+        # storage.plugin is the only host service the runtime reaches.
+        self.assertNotIn("network.outbound", MAIN)
+        self.assertNotIn("entity.read", MAIN)
+
+    def test_the_page_never_receives_a_browser_grant(self) -> None:
+        view = re.search(r"type View struct \{(.*?)\n\}", STORE_GO, re.S)
+        self.assertIsNotNone(view)
+        for field in ("refreshToken", "accessToken", "clientId"):
+            self.assertNotIn(field, view.group(1))
+        # The page sends the client ID it was given and reads back only the
+        # words "oauth" and "authorized".
+        for read in ("entry.refreshToken", "entry.accessToken", "account.refreshToken",
+                     "account.accessToken", "view.refreshToken", "view.accessToken"):
+            self.assertNotIn(read, SOURCE)
+        self.assertIn("authorized", view.group(1))
+        self.assertIn('json:"refreshToken,omitempty"', STORE_GO)
+
+    def test_the_browser_login_is_a_loopback_pkce_flow(self) -> None:
+        oauth_go = (PACKAGE / "src" / "internal" / "oauth" / "oauth.go").read_text(
+            encoding="utf-8")
+        self.assertIn('"code_challenge_method", "S256"', oauth_go)
+        self.assertIn('"127.0.0.1"', oauth_go)
+        self.assertIn("net.Listen", oauth_go)
+        # No password is involved in the browser path: IMAP gets a bearer token.
+        self.assertIn("AUTHENTICATE XOAUTH2", IMAP_GO)
+        self.assertIn("AuthenticateXOAUTH2", MAIN)
+        self.assertIn('case "auth.begin"', MAIN)
+
+    def test_the_package_client_ids_hold_no_secret(self) -> None:
+        config = json.loads(
+            (PACKAGE / "src" / "internal" / "oauth" / "oauth.config.json").read_text(
+                encoding="utf-8"))
+        self.assertEqual(set(config), {"gmail", "outlook"})
+        for provider, client_id in config.items():
+            self.assertEqual(client_id, "", provider)
+
+    def test_fetching_a_body_never_marks_it_seen(self) -> None:
+        # BODY.PEEK leaves the \Seen flag alone; only the explicit store does.
+        self.assertIn("BODY.PEEK[TEXT]", IMAP_GO)
+        self.assertIn("BODY.PEEK[HEADER.FIELDS", IMAP_GO)
+        self.assertNotIn("BODY[TEXT]", IMAP_GO)
+        self.assertIn("FLAGS.SILENT", IMAP_GO)
+
+
+class PageTests(unittest.TestCase):
+    def test_the_page_speaks_the_menu_protocol_only(self) -> None:
+        self.assertIn('type: "ready"', SOURCE)
+        for forbidden in ("window.confirm", "window.alert", "window.prompt",
+                          "localStorage", "sessionStorage", "XMLHttpRequest",
+                          "fetch("):
+            self.assertNotIn(forbidden, SOURCE)
+        self.assertNotIn("<script src=", SOURCE)
+        self.assertNotIn("<link", SOURCE)
+        # Nothing loads from the network: mail is drawn as text, and the only
+        # absolute address is the SVG namespace.
+        self.assertNotIn("<img", SOURCE)
+        urls = set(re.findall(r"https?://[^\s\"')]+", SOURCE))
+        self.assertLessEqual(urls, {"http://www.w3.org/2000/svg"}, urls)
+
+    def test_the_page_follows_the_theme_the_host_sends(self) -> None:
+        self.assertIn('data-scheme="light"', SOURCE)
+        self.assertIn('message.scheme === "dark"', SOURCE)
+        self.assertIn('root.style.setProperty("--" + name', SOURCE)
+        self.assertIn("var(--surface-solid)", SOURCE)
+        # The fallback palette paints the first frame in both appearances.
+        self.assertIn('--surface-solid: ', SOURCE)
+        self.assertIn('[data-scheme="dark"]', SOURCE)
+
+    def test_the_page_offers_the_browser_sign_in(self) -> None:
+        for marker in ("用浏览器登录", "改用授权码", "在浏览器里完成登录",
+                       "复制登录链接", "重新授权"):
+            self.assertIn(marker, SOURCE)
+        self.assertIn('ask("auth.begin"', SOURCE)
+        # Gmail and Outlook are the two providers the runtime may open a browser
+        # for, and the page says so in the same table.
+        self.assertEqual(
+            set(re.findall(
+                r'(\w+): \{\s*label: "[^"]+", host: "[^"]+", web: true', SOURCE)),
+            {"gmail", "outlook"})
+
+    def test_corners_come_from_the_radius_scale(self) -> None:
+        values = set(re.findall(r"border-radius:\s*([^;]+);", SOURCE))
+        self.assertTrue(values)
+        for value in values:
+            self.assertIn(value, {
+                "50%", "var(--radius-xs)", "var(--radius-sm)",
+                "var(--radius-md)", "var(--radius-lg)", "var(--radius-pill)",
+            }, value)
+        # D-1122: surface layers are flat tokens, never a decorative gradient.
+        self.assertNotIn("gradient", SOURCE)
+
+    def test_the_shipped_page_is_the_build_of_the_source(self) -> None:
+        digest = hashlib.sha256((PACKAGE / "src" / "panel.html").read_bytes()).hexdigest()
+        self.assertIn(f"sha256={digest}", BUILT_PAGE)
+        self.assertIn("edit the source, not this file", BUILT_PAGE)
+        self.assertLess(len(BUILT_PAGE.encode("utf-8")), 256 * 1024,
+                        "the host reads a menu page under 256 KiB")
+        # The minifier must keep the protocol strings the host matches on.
+        for marker in ('type:"ready"', '"com.mypaste.mail"', '"mail.call"'):
+            self.assertIn(marker.replace(" ", ""), BUILT_PAGE.replace(" ", ""))
+
+
+class DependencyTests(unittest.TestCase):
+    def test_the_module_adds_only_the_text_decoder(self) -> None:
+        requires = re.findall(r"^(?:require\s+)?(golang\.org/x/\S+) v", GO_MOD, re.M)
+        self.assertEqual(requires, ["golang.org/x/text"])
+        self.assertIn("go 1.27.1", GO_MOD)
+        self.assertIn("CGO_ENABLED", (ROOT / "scripts" / "build-official.py").read_text(
+            encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

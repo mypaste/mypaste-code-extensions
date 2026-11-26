@@ -1,0 +1,2163 @@
+<!doctype html>
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>来信</title>
+<style>
+  /* --------------------------------------------------------------------
+     Tokens. The host writes the resolved theme as --<name> on <html>; the
+     values here paint the first frame and stand in for a host that does not
+     send one. The page's own color is paper and ink; the accent is used for
+     one thing at a time.
+     -------------------------------------------------------------------- */
+  :root {
+    color-scheme: light;
+    --surface-solid: #faf8f3;
+    --surface-raised: #fffdf9;
+    --ink: #211e1a;
+    --ink-soft: #7c756a;
+    --line: #e4ded3;
+    --accent: #a9502f;
+    --accent-ink: #fff8f3;
+    --danger: #a63a2b;
+    --success: #4b6b4f;
+    --code-surface: #f2eee6;
+    --code-ink: #2a261f;
+    --font-body: "Avenir Next", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+    --font-display: "New York", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-pill: 999px;
+    --wash: color-mix(in srgb, var(--ink) 4%, transparent);
+    --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
+    --ease: cubic-bezier(.2, .7, .2, 1);
+  }
+  [data-scheme="dark"] {
+    color-scheme: dark;
+    --surface-solid: #16140f;
+    --surface-raised: #1d1b15;
+    --ink: #ece6d9;
+    --ink-soft: #9a9284;
+    --line: #302c24;
+    --accent: #d9926a;
+    --accent-ink: #1b110a;
+    --danger: #e09384;
+    --success: #93b18d;
+    --code-surface: #201d16;
+    --code-ink: #e8e1d3;
+    --wash: color-mix(in srgb, var(--ink) 6%, transparent);
+    --accent-wash: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  /* ---- base --------------------------------------------------------- */
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--surface-solid);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+  }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; }
+  button, input, select { font-family: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mono { font-family: var(--font-mono); }
+  .icon {
+    width: 14px; height: 14px; flex: none;
+    fill: none; stroke: currentColor; stroke-width: 1.5;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .eyebrow {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: .16em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+  }
+  .ghost {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 30px; padding: 0 10px;
+    border: 1px solid transparent; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink-soft);
+    font-size: 11.5px; cursor: pointer;
+    transition: color .15s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
+  }
+  .ghost:hover { color: var(--ink); border-color: var(--line); background: var(--wash); }
+  .ghost:disabled { opacity: .45; cursor: default; }
+  .ghost.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .icon-btn {
+    display: inline-grid; place-items: center;
+    width: 30px; height: 30px; padding: 0;
+    border: 1px solid transparent; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink-soft); cursor: pointer;
+    transition: color .15s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
+  }
+  .icon-btn:hover { color: var(--ink); border-color: var(--line); background: var(--wash); }
+  .icon-btn:disabled { opacity: .45; cursor: default; }
+  .icon-btn .icon { width: 15px; height: 15px; }
+
+  /* ---- the app frame ------------------------------------------------ */
+  .app { height: 100%; display: flex; flex-direction: column; }
+  .band {
+    display: flex; align-items: center; gap: 12px;
+    height: 54px; padding: 0 16px 0 18px;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    display: grid; place-items: center;
+    width: 26px; height: 26px;
+    border: 1px solid var(--line); border-radius: 50%;
+    color: var(--accent);
+  }
+  .brand-mark .icon { width: 13px; height: 13px; }
+  .wordmark {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 18px; font-weight: 500; letter-spacing: .02em;
+    white-space: nowrap;
+  }
+  .brand-line {
+    font-size: 11px; color: var(--ink-soft);
+    padding-left: 12px; border-left: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .band-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .sync-note {
+    font-family: var(--font-mono);
+    font-size: 10.5px; letter-spacing: .02em;
+    color: var(--ink-soft); max-width: 380px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .sync-note.bad { color: var(--danger); }
+  .views { flex: 1; min-height: 0; position: relative; }
+  .view { height: 100%; }
+
+  /* ---- mail: rail, list, reader ------------------------------------- */
+  .mail {
+    display: grid;
+    grid-template-columns: 172px minmax(256px, 318px) minmax(0, 1fr);
+    grid-template-areas: "rail list reader";
+    height: 100%; min-height: 0;
+  }
+  .rail {
+    grid-area: rail;
+    display: flex; flex-direction: column;
+    gap: 2px; padding: 18px 12px 10px;
+    border-right: 1px solid var(--line);
+    min-height: 0;
+  }
+  .rail-label { padding: 0 10px 10px; }
+  .shelf {
+    position: relative;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px 8px 12px;
+    border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink);
+    font-size: 13px; text-align: left; cursor: pointer;
+    transition: background .15s var(--ease), color .15s var(--ease);
+  }
+  .shelf:hover { background: var(--wash); }
+  .shelf.on { background: var(--accent-wash); }
+  .shelf.on::before {
+    content: "";
+    position: absolute; left: 0; top: 50%;
+    width: 3px; height: 16px; transform: translateY(-50%);
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+  }
+  .shelf.on .shelf-name { color: var(--ink); }
+  .shelf .count {
+    font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--ink-soft); letter-spacing: .02em;
+  }
+  .shelf.on .count { color: var(--accent); }
+  .rail-foot {
+    margin-top: auto;
+    padding: 12px 4px 2px;
+    border-top: 1px solid var(--line);
+  }
+  .account-btn {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; padding: 5px 6px;
+    border: 0; border-radius: var(--radius-sm);
+    background: transparent; cursor: pointer; text-align: left;
+  }
+  .account-btn:hover { background: var(--wash); }
+  .account-address {
+    display: block;
+    font-size: 11px; color: var(--ink-soft);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .account-name { font-size: 11.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .mono-badge {
+    display: inline-grid; place-items: center; flex: none;
+    width: 26px; height: 26px;
+    border: 1px solid var(--line); border-radius: 50%;
+    background: color-mix(in srgb, var(--ink) 3%, transparent);
+    color: var(--ink-soft);
+    font-size: 11px; line-height: 1;
+  }
+  .mono-badge.hot { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+
+  /* ---- list ---------------------------------------------------------- */
+  .list-pane {
+    grid-area: list;
+    display: flex; flex-direction: column;
+    min-width: 0; min-height: 0;
+    border-right: 1px solid var(--line);
+  }
+  .search-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .search-row .icon { color: var(--ink-soft); }
+  .search {
+    flex: 1; min-width: 0;
+    border: 0; background: transparent; color: var(--ink);
+    font-size: 12.5px; padding: 2px 0;
+  }
+  .search::placeholder { color: var(--ink-soft); }
+  .search:focus { outline: none; }
+  .search-row kbd {
+    font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft);
+    border: 1px solid var(--line); border-radius: var(--radius-xs);
+    padding: 1px 5px; line-height: 1.4;
+  }
+  .list-meta {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    padding: 12px 16px 8px;
+  }
+  .list-meta .count { font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); }
+  .list {
+    list-style: none; margin: 0; padding: 0 0 28px;
+    flex: 1; min-height: 0; overflow-y: auto;
+  }
+  .row { border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row-btn {
+    position: relative;
+    display: grid; grid-template-columns: 30px minmax(0, 1fr);
+    gap: 10px; width: 100%;
+    padding: 12px 16px 13px;
+    border: 0; background: transparent; text-align: left; cursor: pointer;
+    transition: background .15s var(--ease);
+  }
+  .row-btn:hover { background: var(--wash); }
+  .row-btn > .mono-badge { width: 30px; height: 30px; font-size: 12px; margin-top: 1px; }
+  .row-main { min-width: 0; display: block; }
+  .row-top { display: flex; align-items: baseline; gap: 8px; }
+  .row-from {
+    font-size: 12.5px; color: var(--ink); min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .row.unread .row-from { font-weight: 600; }
+  .row-side { margin-left: auto; display: flex; align-items: center; gap: 5px; flex: none; }
+  .row-time { font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .row-subject {
+    display: block;
+    margin-top: 2px; font-size: 12.5px; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .row.unread .row-subject { font-weight: 600; }
+  .row-preview {
+    display: block;
+    margin-top: 3px; font-size: 11.5px; color: var(--ink-soft);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .row.on { background: var(--accent-wash); }
+  .row.on .row-btn::before {
+    content: "";
+    position: absolute; left: 0; top: 50%;
+    width: 3px; height: 22px; transform: translateY(-50%);
+    border-radius: var(--radius-pill); background: var(--accent);
+  }
+  .row-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .row-flag { color: var(--accent); display: inline-flex; }
+  .row-flag .icon { width: 11px; height: 11px; fill: currentColor; stroke-width: 1; }
+  .list-empty, .list-error {
+    margin: 28px 20px; color: var(--ink-soft); font-size: 12px; line-height: 1.8;
+  }
+  .list-error { color: var(--ink); }
+  .list-error p { margin: 0 0 4px; color: var(--ink-soft); white-space: pre-wrap; }
+
+  /* ---- reader -------------------------------------------------------- */
+  .reader {
+    grid-area: reader;
+    min-width: 0; min-height: 0; overflow-y: auto;
+  }
+  .reader-inner { max-width: 720px; margin: 0 auto; padding: 0 40px 64px; }
+  .reader-tools {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; align-items: center; gap: 2px;
+    padding: 10px 0 9px;
+    background: var(--surface-solid);
+    border-bottom: 1px solid transparent;
+  }
+  .reader-tools.scrolled { border-bottom-color: var(--line); }
+  .reader-tools .spacer { flex: 1; }
+  .reader-tools .ghost { color: var(--ink-soft); }
+  .reader-tools .ghost:hover { color: var(--ink); }
+  .popover {
+    position: absolute; top: 40px; left: 0; z-index: 5;
+    min-width: 176px; padding: 6px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .35);
+  }
+  .popover button {
+    display: block; width: 100%; text-align: left;
+    padding: 7px 10px; border: 0; border-radius: var(--radius-sm);
+    background: transparent; font-size: 12px; cursor: pointer;
+  }
+  .popover button:hover { background: var(--wash); }
+  .popover .sep { height: 1px; background: var(--line); margin: 5px 4px; }
+  .reader-idle, .reader-error, .reader-loading {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; min-height: 58vh; text-align: center; color: var(--ink-soft);
+  }
+  .reader-error { color: var(--ink); }
+  .reader-error p { margin: 0; max-width: 420px; line-height: 1.8; font-size: 12.5px; }
+  .idle-ring {
+    width: 52px; height: 52px; border: 1px solid var(--line); border-radius: 50%;
+    display: grid; place-items: center; color: var(--ink-soft);
+    margin-bottom: 4px;
+  }
+  .idle-ring .icon { width: 18px; height: 18px; }
+  .reader-idle p { margin: 0; }
+  .reader-idle .keys { margin-top: 8px; font-size: 10.5px; letter-spacing: .04em; }
+  .skeleton { width: min(420px, 80%); margin-top: 26px; }
+  .skeleton span {
+    display: block; height: 9px; margin: 12px 0;
+    background: var(--wash); border-radius: var(--radius-pill);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  .skeleton span:nth-child(2) { width: 82%; }
+  .skeleton span:nth-child(3) { width: 64%; }
+  @keyframes breathe { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+
+  .letter { padding-top: 18px; }
+  .letter-eyebrow { display: flex; align-items: center; gap: 8px; }
+  .letter-eyebrow .tick { width: 18px; height: 1px; background: var(--accent); }
+  .letter-subject {
+    margin: 12px 0 16px;
+    font-family: var(--font-display);
+    font-size: 23px; font-weight: 500; line-height: 1.4;
+    letter-spacing: .005em;
+    overflow-wrap: anywhere;
+  }
+  .letter-meta { display: flex; align-items: center; gap: 11px; }
+  .letter-from { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .letter-from strong { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .letter-from span { font-size: 11px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .letter-date { margin-left: auto; font-size: 10.5px; color: var(--ink-soft); white-space: nowrap; }
+  .letter-rule { width: 44px; height: 1px; background: var(--accent); opacity: .7; margin: 24px 0 22px; }
+  .letter-body {
+    font-size: 13.5px; line-height: 1.9;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .letter-body a { color: var(--accent); }
+  .letter-note {
+    margin: 20px 0 0; padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 11.5px; color: var(--ink-soft); line-height: 1.7;
+  }
+  .letter-section { margin-top: 30px; }
+  .letter-section h3 { margin: 0; }
+  .link-row {
+    display: grid; grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 8px; align-items: center;
+    padding: 9px 0; border-top: 1px solid var(--line);
+  }
+  .link-row .index { font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-soft); }
+  .link-label { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link-url {
+    grid-column: 2; font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;
+  }
+  .link-row .icon-btn { grid-row: 1 / span 2; grid-column: 3; }
+  .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .file {
+    display: inline-flex; align-items: baseline; gap: 7px;
+    padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+    font-size: 11.5px; background: var(--surface-raised);
+  }
+  .file .icon { width: 12px; height: 12px; align-self: center; color: var(--ink-soft); }
+  .file-name { font-size: 11.5px; }
+  .file-size { font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-soft); }
+  .files-note { margin: 8px 0 0; font-size: 11px; color: var(--ink-soft); }
+
+  /* ---- setup --------------------------------------------------------- */
+  .setup { overflow-y: auto; }
+  .setup-inner { max-width: 524px; margin: 0 auto; padding: 44px 24px 56px; }
+  .setup h2 {
+    margin: 12px 0 10px;
+    font-family: var(--font-display);
+    font-size: 26px; font-weight: 500; line-height: 1.45;
+  }
+  .lead { margin: 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.85; }
+  .picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 24px 0 18px; }
+  #auth-choice { margin: 4px 0 0; }
+  .pick {
+    height: 28px; padding: 0 11px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: transparent; font-size: 11.5px; color: var(--ink-soft);
+    cursor: pointer; transition: color .15s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
+  }
+  .pick:hover { color: var(--ink); }
+  .pick.on {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    background: var(--accent-wash);
+  }
+  .field { margin-top: 14px; }
+  .field label {
+    display: block; margin-bottom: 5px;
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em;
+    color: var(--ink-soft);
+  }
+  .field input {
+    width: 100%; height: 34px; padding: 0 11px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface-raised); color: var(--ink);
+    font-size: 12.5px;
+  }
+  .field input::placeholder { color: var(--ink-soft); }
+  .field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
+  .row2 { display: grid; grid-template-columns: 1fr 96px; gap: 10px; }
+  .hint {
+    margin: 18px 0 0; padding: 11px 13px;
+    background: var(--wash); border-radius: var(--radius-md);
+    font-size: 11.5px; color: var(--ink-soft); line-height: 1.8;
+  }
+  .form-error { margin: 14px 0 0; font-size: 12px; color: var(--danger); line-height: 1.7; white-space: pre-wrap; }
+  .form-ok { margin: 0; font-size: 12px; color: var(--success); }
+  .form-actions { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
+  .form-actions .test-result { font-size: 11.5px; color: var(--ink-soft); margin-left: 2px; }
+  .primary {
+    height: 34px; padding: 0 18px;
+    border: 1px solid var(--accent); border-radius: var(--radius-sm);
+    background: var(--accent); color: var(--accent-ink);
+    font-size: 12.5px; cursor: pointer;
+  }
+  .primary:hover { filter: brightness(1.04); }
+  .primary:disabled { opacity: .55; cursor: default; }
+  .secondary {
+    height: 34px; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink);
+    font-size: 12.5px; cursor: pointer;
+  }
+  .secondary:hover { background: var(--wash); }
+  .secondary:disabled { opacity: .55; cursor: default; }
+  .setup-foot {
+    margin: 30px 0 0; padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-size: 11px; color: var(--ink-soft); line-height: 1.85;
+  }
+
+  /* ---- settings sheet ----------------------------------------------- */
+  .sheet {
+    position: fixed; inset: 0; z-index: 40;
+    display: grid; place-items: center;
+    padding: 26px;
+    background: color-mix(in srgb, #14110c 26%, transparent);
+  }
+  .sheet-panel {
+    width: min(560px, 100%); max-height: 100%;
+    overflow-y: auto;
+    padding: 20px 22px 18px;
+    background: var(--surface-solid);
+    border: 1px solid var(--line); border-radius: var(--radius-lg);
+    box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .4);
+  }
+  .sheet-panel:focus { outline: none; }
+  .sheet-head { display: flex; align-items: center; gap: 10px; }
+  .sheet-head h3 {
+    margin: 0; font-family: var(--font-display);
+    font-size: 18px; font-weight: 500;
+  }
+  .sheet-head .icon-btn { margin-left: auto; }
+  .sheet-section { margin-top: 22px; }
+  .sheet-section + .sheet-section { border-top: 1px solid var(--line); padding-top: 18px; }
+  .sheet-section h4 { margin: 0 0 10px; font-family: var(--font-mono); font-size: 10px; letter-spacing: .16em; color: var(--ink-soft); font-weight: 500; }
+  .account-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 0; border-top: 1px solid var(--line);
+  }
+  .account-row:first-of-type { border-top: 0; }
+  .account-row .grow { min-width: 0; flex: 1; }
+  .account-row .address { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account-row .where { display: block; font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account-row .where.danger { color: var(--danger); }
+  .account-row .ghost { padding: 0 7px; height: 26px; font-size: 11px; }
+  .account-row .ghost.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); }
+  .add-account { margin-top: 10px; }
+  .setting {
+    display: flex; align-items: center; gap: 14px;
+    padding: 11px 0; border-top: 1px solid var(--line);
+  }
+  .setting:first-of-type { border-top: 0; }
+  .setting .grow { flex: 1; min-width: 0; }
+  .setting .name { display: block; font-size: 12.5px; }
+  .setting .why { display: block; font-size: 11px; color: var(--ink-soft); margin-top: 2px; line-height: 1.6; }
+  .setting select {
+    height: 30px; padding: 0 8px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface-raised); color: var(--ink);
+    font-size: 12px;
+  }
+  .switch {
+    position: relative; flex: none;
+    width: 34px; height: 20px; padding: 0;
+    border: 1px solid var(--line); border-radius: var(--radius-pill);
+    background: var(--wash); cursor: pointer;
+    transition: background .16s var(--ease), border-color .16s var(--ease);
+  }
+  .switch span {
+    position: absolute; top: 2px; left: 2px;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    transition: transform .16s var(--ease), background .16s var(--ease), border-color .16s var(--ease);
+  }
+  .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+  .switch[aria-checked="true"] span { transform: translateX(14px); background: var(--accent-ink); border-color: transparent; }
+  .about { font-size: 11.5px; color: var(--ink-soft); line-height: 1.9; }
+  .about p { margin: 0 0 6px; }
+  .about .keys { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .02em; }
+
+  /* ---- toast --------------------------------------------------------- */
+  .toast {
+    position: fixed; left: 50%; bottom: 22px; z-index: 60;
+    transform: translateX(-50%);
+    max-width: min(420px, calc(100vw - 40px));
+    padding: 8px 14px;
+    background: var(--ink); color: var(--surface-solid);
+    border-radius: var(--radius-pill);
+    font-size: 12px; line-height: 1.5;
+    box-shadow: 0 14px 30px -18px rgba(0, 0, 0, .5);
+    animation: toast-in .18s var(--ease);
+  }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+  /* ---- responsive ---------------------------------------------------- */
+  @media (max-width: 880px) {
+    .mail {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: "rail rail" "list reader";
+    }
+    .rail {
+      flex-direction: row; align-items: center; gap: 4px;
+      overflow-x: auto; overflow-y: hidden;
+      padding: 7px 12px;
+      border-right: 0; border-bottom: 1px solid var(--line);
+    }
+    .rail-label, .rail-foot { display: none; }
+    #shelves { display: flex; align-items: center; gap: 4px; }
+    .shelf { padding: 6px 10px; white-space: nowrap; }
+    .shelf.on::before { display: none; }
+    .reader-inner { padding: 0 24px 48px; }
+    .brand-line { display: none; }
+  }
+  @media (max-width: 640px) {
+    .mail {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(180px, 42%) minmax(0, 1fr);
+      grid-template-areas: "rail" "list" "reader";
+    }
+    .list-pane { border-right: 0; border-bottom: 1px solid var(--line); }
+    .reader-inner { padding: 0 18px 40px; }
+    .letter-subject { font-size: 20px; }
+    .sync-note { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  }
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+  <symbol id="i-mail" viewBox="0 0 16 16"><rect x="1.8" y="3.4" width="12.4" height="9.2" rx="1.6"></rect><path d="M2.4 4.4 8 8.7l5.6-4.3"></path></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.64-3.7"></path><path d="M13 2.7v2.8H10.2"></path></symbol>
+  <symbol id="i-sliders" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 11.5h11"></path><circle cx="6" cy="4.5" r="1.6"></circle><circle cx="10.5" cy="11.5" r="1.6"></circle></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"></circle><path d="m10.3 10.3 3 3"></path></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><path d="M8 2.3 9.75 5.9l3.95.55-2.87 2.79.7 3.93L8 11.3l-3.53 1.87.7-3.93L2.3 6.45l3.95-.55Z"></path></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"></circle><path d="M8 5.1V8l2 1.35"></path></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.4 8.4 3 3 6.2-6.6"></path></symbol>
+  <symbol id="i-mail-open" viewBox="0 0 16 16"><path d="M2.2 7.3 8 3.2l5.8 4.1v4.3a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1Z"></path><path d="m2.4 7.6 5.6 3.6 5.6-3.6"></path></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.7 9.3 9.3 6.7"></path><path d="M7.7 4.6 9 3.3a2.35 2.35 0 0 1 3.3 3.3l-1.3 1.3"></path><path d="M8.3 11.4 7 12.7a2.35 2.35 0 0 1-3.3-3.3l1.3-1.3"></path></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.6" y="5.6" width="7" height="7" rx="1.2"></rect><path d="M10.4 3.4H4.8a1.4 1.4 0 0 0-1.4 1.4v5.6"></path></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"></path></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="m4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6"></path></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 16 16"><path d="M12.5 8h-9M6.6 4.9 3.5 8l3.1 3.1"></path></symbol>
+  <symbol id="i-clip" viewBox="0 0 16 16"><path d="M10.8 5.2 6.4 9.6a1.5 1.5 0 0 0 2.1 2.1l4.1-4.1a3 3 0 0 0-4.2-4.2L4.3 7.5a4.2 4.2 0 0 0 6 6l3-3"></path></symbol>
+</defs></svg>
+
+<div class="app">
+  <header class="band">
+    <div class="brand">
+      <span class="brand-mark"><svg class="icon"><use href="#i-mail"></use></svg></span>
+      <h1 class="wordmark">来信</h1>
+      <span class="brand-line" id="band-account">通过 IMAP 直接读取</span>
+    </div>
+    <div class="band-actions">
+      <span class="sync-note" id="sync-note"></span>
+      <button class="icon-btn" id="refresh" type="button" title="刷新 (R)" aria-label="刷新">
+        <svg class="icon"><use href="#i-refresh"></use></svg>
+      </button>
+      <button class="icon-btn" id="settings" type="button" title="设置" aria-label="设置">
+        <svg class="icon"><use href="#i-sliders"></use></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="views">
+    <section class="view setup" id="view-setup" hidden>
+      <div class="setup-inner">
+        <p class="eyebrow" id="setup-eyebrow">初次设置</p>
+        <h2 id="setup-title">把这台电脑，接到你的邮箱。</h2>
+        <p class="lead">信件由这台电脑直接向邮件服务器读取，不经过任何中转服务。Gmail 与 Outlook 可以在浏览器里直接登录；其他邮箱用授权码。凭据只留在这里，用来登录这一个服务器。</p>
+
+        <div class="picks" id="picks"></div>
+
+        <form id="account-form" autocomplete="off" novalidate>
+          <div class="field">
+            <label for="f-address">邮箱地址</label>
+            <input id="f-address" type="email" spellcheck="false" placeholder="you@example.com" autocomplete="off">
+          </div>
+          <div class="field" id="auth-field" hidden>
+            <label id="f-auth-label">登录方式</label>
+            <div class="picks" id="auth-choice" role="radiogroup" aria-labelledby="f-auth-label">
+              <button class="pick on" id="auth-web" type="button" role="radio" aria-checked="true">用浏览器登录</button>
+              <button class="pick" id="auth-code" type="button" role="radio" aria-checked="false">改用授权码</button>
+            </div>
+          </div>
+          <div class="field" id="password-field">
+            <label for="f-password" id="f-password-label">应用专用密码</label>
+            <input id="f-password" type="password" spellcheck="false" autocomplete="new-password" placeholder="16 位授权码">
+          </div>
+          <div class="field" id="client-field" hidden>
+            <label for="f-client">客户端 ID（可选）</label>
+            <input id="f-client" type="text" spellcheck="false" autocomplete="off" maxlength="200" placeholder="留空则使用扩展自带的">
+          </div>
+          <div class="row2" id="custom-fields" hidden>
+            <div class="field">
+              <label for="f-host">IMAP 服务器</label>
+              <input id="f-host" type="text" spellcheck="false" placeholder="imap.example.com" autocomplete="off">
+            </div>
+            <div class="field">
+              <label for="f-port">端口</label>
+              <input id="f-port" type="text" inputmode="numeric" value="993" autocomplete="off">
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-name">名称（可选）</label>
+            <input id="f-name" type="text" placeholder="工作邮箱" maxlength="40" autocomplete="off">
+          </div>
+
+          <p class="hint" id="setup-hint"></p>
+          <p class="form-error" id="setup-error" hidden></p>
+
+          <div class="form-actions">
+            <button class="primary" id="setup-save" type="submit">保存并开始</button>
+            <button class="secondary" id="setup-test" type="button">测试连接</button>
+            <button class="secondary" id="setup-copy-link" type="button" hidden>复制登录链接</button>
+            <button class="secondary" id="setup-cancel" type="button" hidden>取消</button>
+            <span class="test-result" id="setup-result"></span>
+          </div>
+        </form>
+
+        <p class="setup-foot">授权码与浏览器登录得到的令牌都只保存在扩展的私有目录里，不进入列表、日志或备份；卸载扩展时一并删除。这一版只读收信，不会删除、移动或发送任何邮件。</p>
+      </div>
+    </section>
+
+    <section class="view mail" id="view-mail" hidden>
+      <nav class="rail" aria-label="分类">
+        <p class="eyebrow rail-label">收件箱</p>
+        <div id="shelves"></div>
+        <div class="rail-foot">
+          <button class="account-btn" id="account-btn" type="button" title="切换邮箱">
+            <span class="mono-badge" id="account-badge">·</span>
+            <span style="min-width:0">
+              <span class="account-name" id="account-name">未连接</span>
+              <span class="account-address" id="account-address"></span>
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      <section class="list-pane">
+        <div class="search-row">
+          <svg class="icon"><use href="#i-search"></use></svg>
+          <input class="search" id="search" type="search" placeholder="搜索来信" spellcheck="false" autocomplete="off">
+          <kbd>/</kbd>
+        </div>
+        <div class="list-meta">
+          <span class="eyebrow" id="list-title">来信</span>
+          <span class="count" id="list-count"></span>
+        </div>
+        <ol class="list" id="list"></ol>
+        <div class="list-error" id="list-error" hidden>
+          <p id="list-error-text"></p>
+          <button class="ghost" id="list-retry" type="button">重试</button>
+        </div>
+        <div class="list-empty" id="list-empty" hidden></div>
+      </section>
+
+      <section class="reader" id="reader">
+        <div class="reader-inner">
+          <div class="reader-tools" id="reader-tools" hidden>
+            <button class="ghost" id="tool-read" type="button">
+              <svg class="icon"><use href="#i-mail-open"></use></svg><span id="tool-read-label">标为未读</span>
+            </button>
+            <button class="ghost" id="tool-flag" type="button">
+              <svg class="icon"><use href="#i-star"></use></svg><span id="tool-flag-label">标星</span>
+            </button>
+            <div style="position:relative">
+              <button class="ghost" id="tool-snooze" type="button">
+                <svg class="icon"><use href="#i-clock"></use></svg><span>稍后</span>
+              </button>
+              <div class="popover" id="snooze-popover" hidden>
+                <button type="button" data-snooze="hour">1 小时后</button>
+                <button type="button" data-snooze="tomorrow">明天早上 9:00</button>
+                <button type="button" data-snooze="week">一周后</button>
+                <div class="sep"></div>
+                <button type="button" data-snooze="clear">取消稍后</button>
+              </div>
+            </div>
+            <span class="spacer"></span>
+            <button class="ghost" id="tool-copy" type="button" hidden>
+              <svg class="icon"><use href="#i-link"></use></svg><span>复制链接</span>
+            </button>
+          </div>
+
+          <div class="reader-idle" id="reader-idle">
+            <span class="idle-ring"><svg class="icon"><use href="#i-mail-open"></use></svg></span>
+            <p>选中一封信</p>
+            <p class="keys mono">J / K 翻阅 · U 未读 · F 标星 · S 稍后 · R 刷新 · / 搜索</p>
+          </div>
+          <div class="reader-loading" id="reader-loading" hidden>
+            <div class="skeleton"><span></span><span></span><span></span></div>
+          </div>
+          <div class="reader-error" id="reader-error" hidden>
+            <p id="reader-error-text"></p>
+            <button class="ghost" id="reader-retry" type="button">重试</button>
+          </div>
+
+          <article class="letter" id="letter" hidden>
+            <div class="letter-eyebrow">
+              <span class="tick"></span>
+              <p class="eyebrow" id="letter-eyebrow">来信</p>
+            </div>
+            <h2 class="letter-subject" id="letter-subject"></h2>
+            <div class="letter-meta">
+              <span class="mono-badge" id="letter-badge">·</span>
+              <span class="letter-from">
+                <strong id="letter-from"></strong>
+                <span id="letter-address"></span>
+              </span>
+              <time class="letter-date mono" id="letter-date"></time>
+            </div>
+            <div class="letter-rule"></div>
+            <div class="letter-body" id="letter-body"></div>
+            <p class="letter-note" id="letter-note" hidden></p>
+            <section class="letter-section" id="letter-links" hidden>
+              <p class="eyebrow" id="letter-links-title">链接</p>
+              <div id="link-list"></div>
+            </section>
+            <section class="letter-section" id="letter-files" hidden>
+              <p class="eyebrow" id="letter-files-title">附件</p>
+              <div class="files" id="file-list"></div>
+              <p class="files-note">附件留在邮件服务器上，这一版不下载。</p>
+            </section>
+          </article>
+        </div>
+      </section>
+    </section>
+  </div>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
+    <div class="sheet-head">
+      <h3 id="sheet-title">设置</h3>
+      <button class="icon-btn" id="sheet-close" type="button" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+
+    <div class="sheet-section">
+      <h4>邮箱</h4>
+      <div id="settings-accounts"></div>
+      <button class="secondary add-account" id="add-account" type="button">添加邮箱</button>
+    </div>
+
+    <div class="sheet-section">
+      <h4>阅读</h4>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">每次载入</span>
+          <span class="why">列表里最近的信件封数，下次收取生效。</span>
+        </span>
+        <select id="pref-limit" aria-label="每次载入的封数"></select>
+      </div>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">打开时标为已读</span>
+          <span class="why">会同步到邮件服务器。</span>
+        </span>
+        <button class="switch" id="pref-seen" type="button" role="switch" aria-checked="true"><span></span></button>
+      </div>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">列表显示摘要</span>
+          <span class="why">在每行下面取一小段正文；关闭后列表只读标题。</span>
+        </span>
+        <button class="switch" id="pref-preview" type="button" role="switch" aria-checked="true"><span></span></button>
+      </div>
+    </div>
+
+    <div class="sheet-section">
+      <h4>关于</h4>
+      <div class="about">
+        <p>来信 <span class="mono" id="about-version">1.1.0</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
+        <p class="keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · R 刷新 · / 搜索 · Esc 关闭</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var PLUGIN_ID = "com.mypaste.mail";
+  var COMMAND_ID = "mail.call";
+
+  var PROVIDERS = {
+    gmail: {
+      label: "Gmail", host: "imap.gmail.com", web: true,
+      webHint: "点下面的按钮，在打开的浏览器页面里选好账号并允许读取邮件，不用生成密码。登录窗口关掉后回到这里。",
+      hint: "先在 Google 账号的「安全性」里开启两步验证，再生成一个 16 位应用专用密码。这里填应用专用密码，不是 Google 登录密码。"
+    },
+    qq: { label: "QQ 邮箱", host: "imap.qq.com", hint: "在 QQ 邮箱的「设置 → 账号」里开启 IMAP 服务，按提示生成授权码。这里填授权码。" },
+    netease: { label: "163 邮箱", host: "imap.163.com", hint: "在网易邮箱的「设置 → POP3/SMTP/IMAP」里开启 IMAP 服务，并生成授权码。" },
+    outlook: {
+      label: "Outlook", host: "outlook.office365.com", web: true,
+      webHint: "点下面的按钮，在打开的浏览器页面里登录并允许读取邮件，不用创建应用密码。",
+      hint: "在 Microsoft 账户的「安全 → 高级安全选项」里创建应用密码（账号开启了两步验证时）。"
+    },
+    icloud: { label: "iCloud", host: "imap.mail.me.com", hint: "在 Apple ID 的「登录与安全」里生成 App 专用密码。" },
+    custom: { label: "自定义", host: "", hint: "填写邮件服务商给出的 IMAP 服务器与端口；端口通常是 993（TLS）。" }
+  };
+  var PROVIDER_ORDER = ["gmail", "qq", "netease", "outlook", "icloud", "custom"];
+  /* The stored provider words are a closed set from the runtime; 163 is stored
+     as "163", so the pick maps both ways. */
+  var PROVIDER_WORDS = { gmail: "gmail", qq: "qq", netease: "163", outlook: "outlook", icloud: "icloud", custom: "custom" };
+  var WORD_TO_PICK = { gmail: "gmail", qq: "qq", "163": "netease", outlook: "outlook", icloud: "icloud", custom: "custom" };
+
+  var SHELVES = [
+    { id: "all", label: "来信" },
+    { id: "unread", label: "待读" },
+    { id: "notice", label: "通知" },
+    { id: "later", label: "稍后" },
+    { id: "flagged", label: "标星" }
+  ];
+  var LIMITS = [20, 40, 60, 80, 100];
+  var CACHE_LIMIT = 40;
+
+  var root = document.documentElement;
+  var callSeq = 0;
+  var pending = new Map();
+  var appliedTokens = [];
+  var toastTimer = 0;
+  var removeTimer = 0;
+
+  var state = {
+    view: "loading",
+    version: "1.1.0",
+    accounts: [],
+    accountId: "",
+    prefs: { limit: 40, markSeen: true, preview: true },
+    local: { flagged: {}, snoozed: {} },
+    messages: [],
+    total: 0,
+    syncedAt: "",
+    syncing: false,
+    syncError: "",
+    shelf: "all",
+    query: "",
+    selectedUid: 0,
+    message: null,
+    readerState: "idle",
+    readerError: "",
+    loadToken: 0,
+    cache: [],
+    setup: { mode: "first", id: "", provider: "gmail", auth: "oauth", storedAuth: "", busy: false }
+  };
+
+  var els = {};
+
+  /* ---- the bridge ---------------------------------------------------- */
+
+  function post(message) {
+    try { window.parent.postMessage(message, "*"); } catch (error) { /* no host */ }
+  }
+
+  function request(message) {
+    var requestId = ++callSeq;
+    return new Promise(function (resolve, reject) {
+      pending.set(requestId, { resolve: resolve, reject: reject });
+      message.v = 1;
+      message.requestId = requestId;
+      post(message);
+    });
+  }
+
+  function ask(action, payload) {
+    var text = JSON.stringify(Object.assign({ action: action }, payload || {}));
+    return request({
+      type: "invoke", pluginId: PLUGIN_ID, commandId: COMMAND_ID, text: text
+    }).then(readAnswer);
+  }
+
+  function readAnswer(output) {
+    var data = null;
+    try { data = JSON.parse(output || "{}"); } catch (error) { throw new Error("扩展的回答无法读取"); }
+    if (data && data.ok === false) {
+      throw new Error(data.error && data.error.message ? data.error.message : "操作没有完成");
+    }
+    return data || {};
+  }
+
+  function copyText(value) {
+    return request({ type: "copy", text: String(value) });
+  }
+
+  function applyTheme(message) {
+    var tokens = message.tokens || {};
+    if (message.scheme === "light" || message.scheme === "dark") {
+      root.dataset.scheme = message.scheme;
+    }
+    appliedTokens.forEach(function (name) {
+      root.style.removeProperty("--" + name);
+      root.style.removeProperty("--mp-" + name);
+    });
+    appliedTokens = [];
+    Object.keys(tokens).forEach(function (name) {
+      if (!/^[a-z][a-z0-9-]*$/.test(name)) return;
+      var value = tokens[name];
+      if (typeof value !== "string" || !value || value.length > 160) return;
+      root.style.setProperty("--" + name, value);
+      root.style.setProperty("--mp-" + name, value);
+      appliedTokens.push(name);
+    });
+  }
+
+  window.addEventListener("message", function (event) {
+    var message = event.data;
+    if (!message || typeof message !== "object" || message.v !== 1) return;
+    if (message.type === "theme") { applyTheme(message); return; }
+    if (message.type !== "result") return;
+    var waiter = pending.get(message.requestId);
+    if (!waiter) return;
+    pending.delete(message.requestId);
+    if (!message.ok) {
+      waiter.reject(new Error(typeof message.error === "string" && message.error ? message.error : "操作没有完成"));
+      return;
+    }
+    waiter.resolve(message.output !== undefined ? message.output : message.value);
+  });
+
+  /* ---- small helpers ------------------------------------------------- */
+
+  function id(name) { return document.getElementById(name); }
+
+  function node(tag, className, text) {
+    var element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function icon(name, className) {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon" + (className ? " " + className : ""));
+    svg.setAttribute("aria-hidden", "true");
+    var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "#" + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  function two(value) { return value < 10 ? "0" + value : String(value); }
+
+  function timeOf(value) {
+    var parsed = Date.parse(value || "");
+    return isNaN(parsed) ? 0 : parsed;
+  }
+
+  function shortTime(value) {
+    var at = timeOf(value);
+    if (!at) return "";
+    var date = new Date(at);
+    var now = new Date();
+    if (date.toDateString() === now.toDateString()) return two(date.getHours()) + ":" + two(date.getMinutes());
+    var yesterday = new Date(now.getTime() - 86400000);
+    if (date.toDateString() === yesterday.toDateString()) return "昨天";
+    if (date.getFullYear() === now.getFullYear()) return (date.getMonth() + 1) + "月" + date.getDate() + "日";
+    return date.getFullYear() + "." + two(date.getMonth() + 1) + "." + two(date.getDate());
+  }
+
+  function fullTime(value) {
+    var at = timeOf(value);
+    if (!at) return "";
+    var date = new Date(at);
+    var now = new Date();
+    var day = date.getFullYear() === now.getFullYear()
+      ? (date.getMonth() + 1) + "月" + date.getDate() + "日"
+      : date.getFullYear() + "年" + (date.getMonth() + 1) + "月" + date.getDate() + "日";
+    return day + " · " + two(date.getHours()) + ":" + two(date.getMinutes());
+  }
+
+  function displayName(from) {
+    if (!from) return "未知发件人";
+    if (from.name) return from.name;
+    var address = from.address || "";
+    var at = address.indexOf("@");
+    return at > 0 ? address.slice(0, at) : (address || "未知发件人");
+  }
+
+  function monogram(text) {
+    var value = String(text || "").trim();
+    if (!value) return "·";
+    return Array.from(value)[0];
+  }
+
+  function bytes(size) {
+    if (!size) return "";
+    if (size < 1024) return size + " B";
+    if (size < 1024 * 1024) return (size / 1024).toFixed(size < 10240 ? 1 : 0) + " KB";
+    return (size / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function toast(text) {
+    var el = els.toast;
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 2400);
+  }
+
+  function toastError(error) {
+    toast(error && error.message ? error.message : String(error));
+  }
+
+  function normalizeLocal(local) {
+    var value = local || {};
+    return {
+      flagged: value.flagged && typeof value.flagged === "object" ? value.flagged : {},
+      snoozed: value.snoozed && typeof value.snoozed === "object" ? value.snoozed : {}
+    };
+  }
+
+  function account() {
+    for (var index = 0; index < state.accounts.length; index += 1) {
+      if (state.accounts[index].id === state.accountId) return state.accounts[index];
+    }
+    return null;
+  }
+
+  function keyOf(uid) { return state.accountId + "|" + uid; }
+
+  function snoozedUntil(uid) { return Number(state.local.snoozed[keyOf(uid)]) || 0; }
+
+  function isLater(uid) { return snoozedUntil(uid) > Date.now(); }
+
+  function isFlagged(uid) { return state.local.flagged[keyOf(uid)] === true; }
+
+  function findMessage(uid) {
+    for (var index = 0; index < state.messages.length; index += 1) {
+      if (state.messages[index].uid === uid) return state.messages[index];
+    }
+    return null;
+  }
+
+  /* ---- cache of opened letters --------------------------------------- */
+
+  function cacheGet(uid) {
+    for (var index = 0; index < state.cache.length; index += 1) {
+      if (state.cache[index].key === keyOf(uid)) return state.cache[index].message;
+    }
+    return null;
+  }
+
+  function cachePut(message) {
+    if (!message) return;
+    var key = keyOf(message.uid);
+    for (var index = 0; index < state.cache.length; index += 1) {
+      if (state.cache[index].key === key) { state.cache.splice(index, 1); break; }
+    }
+    state.cache.unshift({ key: key, message: message });
+    if (state.cache.length > CACHE_LIMIT) state.cache.length = CACHE_LIMIT;
+  }
+
+  /* ---- list selection ------------------------------------------------ */
+
+  function matchesShelf(message, shelf) {
+    var later = isLater(message.uid);
+    if (shelf === "later") return later;
+    if (later) return false;
+    if (shelf === "unread") return !message.seen;
+    if (shelf === "notice") return message.notice === true;
+    if (shelf === "flagged") return isFlagged(message.uid);
+    return true;
+  }
+
+  function shelfItems(shelf) {
+    return state.messages.filter(function (message) { return matchesShelf(message, shelf); });
+  }
+
+  function items() {
+    var query = state.query.trim().toLowerCase();
+    return state.messages.filter(function (message) {
+      if (!matchesShelf(message, state.shelf)) return false;
+      if (!query) return true;
+      var haystack = [
+        message.subject || "", message.preview || "",
+        message.from && message.from.name ? message.from.name : "",
+        message.from && message.from.address ? message.from.address : ""
+      ].join(" ").toLowerCase();
+      return haystack.indexOf(query) >= 0;
+    });
+  }
+
+  /* ---- rendering: band, rail ---------------------------------------- */
+
+  function renderBand() {
+    var current = account();
+    els.bandAccount.textContent = current ? current.address : "通过 IMAP 直接读取";
+    if (state.view !== "mail") {
+      els.syncNote.textContent = "";
+      els.syncNote.classList.remove("bad");
+      return;
+    }
+    if (state.syncing) {
+      els.syncNote.textContent = "正在收取…";
+      els.syncNote.classList.remove("bad");
+      return;
+    }
+    if (state.syncError) {
+      els.syncNote.textContent = state.syncError;
+      els.syncNote.classList.add("bad");
+      return;
+    }
+    els.syncNote.classList.remove("bad");
+    if (state.syncedAt) {
+      els.syncNote.textContent = shortTime(state.syncedAt) + " 收取 · 最近 " + state.messages.length + " 封 · 收件箱 " + state.total + " 封";
+    } else {
+      els.syncNote.textContent = "";
+    }
+  }
+
+  function renderShelves() {
+    els.shelves.textContent = "";
+    SHELVES.forEach(function (shelf) {
+      var button = node("button", "shelf" + (state.shelf === shelf.id ? " on" : ""));
+      button.type = "button";
+      button.dataset.shelf = shelf.id;
+      button.appendChild(node("span", "shelf-name", shelf.label));
+      var count = shelfItems(shelf.id).length;
+      button.appendChild(node("span", "count", count ? String(count) : ""));
+      button.addEventListener("click", function () {
+        state.shelf = shelf.id;
+        state.query = "";
+        els.search.value = "";
+        var first = items()[0];
+        renderShelves();
+        renderList();
+        if (first) openMessage(first.uid); else clearReader();
+      });
+      els.shelves.appendChild(button);
+    });
+  }
+
+  function renderAccountFoot() {
+    var current = account();
+    els.accountBadge.textContent = current ? monogram(current.name || current.address) : "·";
+    els.accountBadge.classList.toggle("hot", !!current);
+    els.accountName.textContent = current ? (current.name || current.address) : "未连接";
+    els.accountAddress.textContent = current ? current.address : "";
+    els.accountBtn.title = state.accounts.length > 1 ? "切换邮箱（" + state.accounts.length + " 个）" : "设置";
+  }
+
+  /* ---- rendering: list ---------------------------------------------- */
+
+  function renderList() {
+    var list = els.list;
+    var visible = items();
+    var scroll = list.scrollTop;
+    list.textContent = "";
+
+    var shelf = null;
+    for (var index = 0; index < SHELVES.length; index += 1) {
+      if (SHELVES[index].id === state.shelf) shelf = SHELVES[index];
+    }
+    els.listTitle.textContent = state.query.trim() ? "搜索「" + state.query.trim() + "」" : (shelf ? shelf.label : "来信");
+    var total = state.query.trim() ? visible.length : shelfItems(state.shelf).length;
+    els.listCount.textContent = total ? total + " 封" : "";
+
+    els.listError.hidden = !state.syncError;
+    els.listErrorText.textContent = state.syncError || "";
+
+    if (!visible.length) {
+      var emptyText = "";
+      if (state.query.trim()) emptyText = "没有找到匹配「" + state.query.trim() + "」的来信。";
+      else if (state.syncing) emptyText = "正在收取…";
+      else if (state.shelf === "unread") emptyText = "都读过了。新的来信会出现在这里。";
+      else if (state.shelf === "notice") emptyText = "没有通知类的邮件。验证码、回执与订单会归到这里。";
+      else if (state.shelf === "later") emptyText = "没有稍后处理的书信。按 S 可以把一封信放到这里。";
+      else if (state.shelf === "flagged") emptyText = "还没有标星的信。按 F 可以标记一封。";
+      else emptyText = "收件箱是空的。";
+      els.listEmpty.textContent = emptyText;
+      els.listEmpty.hidden = false;
+    } else {
+      els.listEmpty.hidden = true;
+    }
+
+    // A mail list longer than a screen is rare, so the whole list redraws;
+    // the scroll position survives it.
+    visible.forEach(function (message) {
+      list.appendChild(rowNode(message));
+    });
+    list.scrollTop = scroll;
+  }
+
+  function rowNode(message) {
+    var item = node("li", "row");
+    if (!message.seen) item.classList.add("unread");
+    if (message.uid === state.selectedUid) item.classList.add("on");
+    var button = node("button", "row-btn");
+    button.type = "button";
+    button.setAttribute("aria-label", message.subject || "（无主题）");
+
+    var badge = node("span", "mono-badge" + (message.seen ? "" : " hot"), monogram(displayName(message.from)));
+    button.appendChild(badge);
+
+    var main = node("span", "row-main");
+    var top = node("span", "row-top");
+    top.appendChild(node("span", "row-from", displayName(message.from)));
+    var side = node("span", "row-side");
+    if (isFlagged(message.uid)) {
+      var flag = node("span", "row-flag");
+      flag.appendChild(icon("i-star"));
+      side.appendChild(flag);
+    }
+    if (!message.seen) side.appendChild(node("span", "dot"));
+    side.appendChild(node("span", "row-time", shortTime(message.date)));
+    top.appendChild(side);
+    main.appendChild(top);
+    main.appendChild(node("span", "row-subject", message.subject || "（无主题）"));
+    if (state.prefs.preview && message.preview) {
+      main.appendChild(node("span", "row-preview", message.preview));
+    }
+    button.appendChild(main);
+    button.addEventListener("click", function () { openMessage(message.uid); });
+    item.appendChild(button);
+    return item;
+  }
+
+  /* ---- rendering: reader -------------------------------------------- */
+
+  function renderReader() {
+    var ready = state.readerState === "ready" && state.message;
+    els.readerIdle.hidden = state.readerState !== "idle";
+    els.readerLoading.hidden = state.readerState !== "loading";
+    els.readerError.hidden = state.readerState !== "error";
+    els.letter.hidden = !ready;
+    els.readerTools.hidden = !ready;
+    els.readerErrorText.textContent = state.readerError || "";
+    renderSnoozeValues();
+    if (!ready) return;
+    renderTools();
+    drawLetter(state.message);
+  }
+
+  function renderTools() {
+    var message = state.message;
+    if (!message) return;
+    els.toolReadLabel.textContent = message.seen ? "标为未读" : "标为已读";
+    els.toolFlag.classList.toggle("on", isFlagged(message.uid));
+    els.toolFlagLabel.textContent = isFlagged(message.uid) ? "已标星" : "标星";
+    var links = message.body && message.body.links ? message.body.links : [];
+    els.toolCopy.hidden = links.length === 0;
+    els.toolSnooze.classList.toggle("on", isLater(message.uid));
+  }
+
+  function drawLetter(message) {
+    var from = message.from || {};
+    els.letterEyebrow.textContent = message.notice ? "来信 · 通知" : "来信";
+    els.letterSubject.textContent = message.subject || "（无主题）";
+    els.letterBadge.textContent = monogram(displayName(from));
+    els.letterBadge.classList.toggle("hot", !message.seen);
+    els.letterFrom.textContent = displayName(from);
+    els.letterAddress.textContent = from.address || "";
+    els.letterDate.textContent = fullTime(message.date);
+    els.letterDate.setAttribute("datetime", message.date || "");
+
+    els.letterBody.textContent = message.body && message.body.text ? message.body.text : "";
+    if (!els.letterBody.textContent) {
+      els.letterBody.textContent = "（这封邮件没有可显示的纯文本内容。）";
+    }
+    if (message.note) {
+      els.letterNote.textContent = message.note;
+      els.letterNote.hidden = false;
+    } else {
+      els.letterNote.hidden = true;
+      els.letterNote.textContent = "";
+    }
+
+    var links = message.body && message.body.links ? message.body.links : [];
+    els.letterLinks.hidden = links.length === 0;
+    els.letterLinksTitle.textContent = "链接 · " + links.length;
+    els.linkList.textContent = "";
+    links.forEach(function (link, index) {
+      var row = node("div", "link-row");
+      row.appendChild(node("span", "index", two(index + 1)));
+      row.appendChild(node("span", "link-label", link.text || link.url));
+      row.appendChild(node("span", "link-url", link.url));
+      var copy = node("button", "icon-btn");
+      copy.type = "button";
+      copy.title = "复制链接";
+      copy.setAttribute("aria-label", "复制链接");
+      copy.appendChild(icon("i-copy"));
+      copy.addEventListener("click", function () {
+        copyText(link.url).then(function () { toast("链接已复制"); }).catch(toastError);
+      });
+      row.appendChild(copy);
+      els.linkList.appendChild(row);
+    });
+
+    var files = message.body && message.body.attachments ? message.body.attachments : [];
+    els.letterFiles.hidden = files.length === 0;
+    els.letterFilesTitle.textContent = "附件 · " + files.length;
+    els.fileList.textContent = "";
+    files.forEach(function (file) {
+      var chip = node("span", "file");
+      chip.appendChild(icon("i-clip"));
+      chip.appendChild(node("span", "file-name", file.name || "附件"));
+      var size = bytes(file.size);
+      if (size) chip.appendChild(node("span", "file-size", size));
+      els.fileList.appendChild(chip);
+    });
+  }
+
+  function renderSnoozeValues() {
+    var message = state.message;
+    if (!message) return;
+    var clear = els.snoozePopover.querySelector('[data-snooze="clear"]');
+    if (clear) clear.hidden = !isLater(message.uid);
+  }
+
+  function renderSettings() {
+    els.settingsAccounts.textContent = "";
+    if (!state.accounts.length) {
+      els.settingsAccounts.appendChild(node("p", "why", "还没有邮箱。"));
+    }
+    state.accounts.forEach(function (entry) {
+      var row = node("div", "account-row");
+      row.appendChild(node("span", "mono-badge", monogram(entry.name || entry.address)));
+      var grow = node("span", "grow");
+      grow.appendChild(node("span", "address", entry.address + (entry.name ? " · " + entry.name : "")));
+      var where = entry.host + " · " + entry.port +
+        (entry.auth === "oauth" ? " · 浏览器登录" : " · 授权码");
+      grow.appendChild(node("span", "where", where));
+      if (entry.auth === "oauth" && !entry.authorized) {
+        grow.appendChild(node("span", "where danger", "授权已失效，需要重新登录"));
+      }
+      row.appendChild(grow);
+
+      if (entry.id !== state.accountId) {
+        var use = node("button", "ghost", "使用");
+        use.type = "button";
+        use.addEventListener("click", function () {
+          closeSettings();
+          selectAccount(entry.id);
+        });
+        row.appendChild(use);
+      }
+
+      if (entry.auth === "oauth") {
+        var reauth = node("button", "ghost", entry.authorized ? "重新授权" : "去授权");
+        reauth.type = "button";
+        reauth.addEventListener("click", function () {
+          reauth.disabled = true;
+          reauth.textContent = "等待浏览器…";
+          ask("auth.begin", { id: entry.id }).then(function (data) {
+            state.accounts = data.accounts || state.accounts;
+            renderSettings();
+            renderAccountFoot();
+            toast("已用浏览器登录");
+            if (state.view === "mail") sync();
+          }).catch(function (error) {
+            reauth.disabled = false;
+            reauth.textContent = entry.authorized ? "重新授权" : "去授权";
+            toastError(error);
+          });
+        });
+      }
+
+      var test = node("button", "ghost", "测试");
+      test.type = "button";
+      test.addEventListener("click", function () {
+        test.disabled = true;
+        test.textContent = "连接中…";
+        ask("account.test", {
+          account: {
+            id: entry.id, address: entry.address, provider: entry.provider,
+            host: entry.host, port: entry.port, username: entry.username
+          }
+        }).then(function (data) {
+          toast("连接成功，收件箱里有 " + (data.exists || 0) + " 封邮件");
+        }).catch(toastError).then(function () {
+          test.disabled = false;
+          test.textContent = "测试";
+        });
+      });
+      row.appendChild(test);
+      if (reauth) row.appendChild(reauth);
+
+      var edit = node("button", "ghost", "编辑");
+      edit.type = "button";
+      edit.addEventListener("click", function () {
+        closeSettings();
+        openSetup("edit", entry);
+      });
+      row.appendChild(edit);
+
+      var remove = node("button", "ghost", "移除");
+      remove.type = "button";
+      remove.addEventListener("click", function () {
+        if (remove.dataset.armed !== "1") {
+          remove.dataset.armed = "1";
+          remove.textContent = "确认移除";
+          remove.classList.add("danger");
+          clearTimeout(removeTimer);
+          removeTimer = setTimeout(function () {
+            delete remove.dataset.armed;
+            remove.textContent = "移除";
+            remove.classList.remove("danger");
+          }, 3200);
+          return;
+        }
+        clearTimeout(removeTimer);
+        remove.disabled = true;
+        ask("account.remove", { id: entry.id }).then(function (data) {
+          state.accounts = data.accounts || [];
+          if (state.accountId === entry.id) {
+            state.accountId = state.accounts.length ? state.accounts[0].id : "";
+            state.messages = [];
+            state.message = null;
+            state.selectedUid = 0;
+            state.cache = [];
+          }
+          renderSettings();
+          renderAccountFoot();
+          renderBand();
+          if (!state.accounts.length) {
+            closeSettings();
+            openSetup("first");
+            return;
+          }
+          if (state.view === "mail") { sync(); }
+        }).catch(function (error) {
+          remove.disabled = false;
+          toastError(error);
+        });
+      });
+      row.appendChild(remove);
+      els.settingsAccounts.appendChild(row);
+    });
+
+    els.prefLimit.value = String(state.prefs.limit);
+    els.prefSeen.setAttribute("aria-checked", state.prefs.markSeen ? "true" : "false");
+    els.prefPreview.setAttribute("aria-checked", state.prefs.preview ? "true" : "false");
+    els.aboutVersion.textContent = state.version;
+  }
+
+  /* ---- views --------------------------------------------------------- */
+
+  function showView(name) {
+    state.view = name;
+    els.viewSetup.hidden = name !== "setup";
+    els.viewMail.hidden = name !== "mail";
+  }
+
+  function showMail() {
+    showView("mail");
+    renderBand();
+    renderAccountFoot();
+    renderShelves();
+    renderList();
+    renderReader();
+  }
+
+  function openSetup(mode, entry) {
+    state.setup.mode = mode;
+    state.setup.id = entry ? entry.id : "";
+    state.setup.busy = false;
+    var pick = entry ? (WORD_TO_PICK[entry.provider] || "custom") : "gmail";
+    state.setup.provider = pick;
+    state.setup.storedAuth = entry ? (entry.auth || "password") : "";
+    // A new Gmail or Outlook mailbox starts on the browser sign-in; an account
+    // that already logs in with a code keeps that choice until changed.
+    state.setup.auth = entry && entry.auth === "password" ? "password" : "oauth";
+
+    els.setupEyebrow.textContent = mode === "first" ? "初次设置" : mode === "add" ? "添加邮箱" : "修改邮箱";
+    els.setupTitle.textContent = mode === "first" ? "把这台电脑，接到你的邮箱。"
+      : mode === "add" ? "再接一个邮箱。" : "改一下这个邮箱。";
+    els.setupCancel.hidden = mode === "first";
+    els.setupPassword.value = "";
+    els.setupPassword.placeholder = mode === "edit" ? "已保存，留空则不修改" : "16 位授权码";
+    els.setupClient.value = "";
+    els.setupCopyLink.hidden = true;
+    els.setupCopyLink.dataset.url = "";
+    els.setupAddress.value = entry ? entry.address : "";
+    els.setupName.value = entry && entry.name ? entry.name : "";
+    els.setupHost.value = entry ? entry.host : PROVIDERS.gmail.host;
+    els.setupPort.value = entry ? String(entry.port) : "993";
+    renderPicks();
+    applyPick();
+    showFormError("");
+    els.setupResult.textContent = "";
+    els.setupSave.disabled = false;
+    els.setupTest.disabled = false;
+    showView("setup");
+    (mode === "first" ? els.setupAddress
+      : authIsBrowser() ? els.setupSave : els.setupPassword).focus();
+  }
+
+  // authIsBrowser is the one place that answers whether the form will open a
+  // browser for this provider right now.
+  function authIsBrowser() {
+    return state.setup.auth === "oauth" && Boolean(PROVIDERS[state.setup.provider].web);
+  }
+
+  function renderPicks() {
+    els.picks.textContent = "";
+    PROVIDER_ORDER.forEach(function (name) {
+      var button = node("button", "pick" + (state.setup.provider === name ? " on" : ""), PROVIDERS[name].label);
+      button.type = "button";
+      button.addEventListener("click", function () {
+        state.setup.provider = name;
+        renderPicks();
+        applyPick();
+      });
+      els.picks.appendChild(button);
+    });
+  }
+
+  function applyPick() {
+    var name = state.setup.provider;
+    var provider = PROVIDERS[name];
+    els.customFields.hidden = name !== "custom";
+    if (name !== "custom") {
+      els.setupHost.value = provider.host;
+      els.setupPort.value = "993";
+    } else if (!els.setupHost.value) {
+      els.setupPort.value = "993";
+    }
+    if (!provider.web) state.setup.auth = "password";
+    else if (state.setup.auth !== "password") state.setup.auth = "oauth";
+    syncAuthChoice();
+  }
+
+  // syncAuthChoice repaints the two sign-in choices and shows exactly one of
+  // the credential fields.
+  function syncAuthChoice() {
+    var provider = PROVIDERS[state.setup.provider];
+    var useBrowser = authIsBrowser();
+    els.authField.hidden = !provider.web;
+    els.authWeb.classList.toggle("on", useBrowser);
+    els.authCode.classList.toggle("on", !useBrowser);
+    els.authWeb.setAttribute("aria-checked", useBrowser ? "true" : "false");
+    els.authCode.setAttribute("aria-checked", useBrowser ? "false" : "true");
+    els.passwordField.hidden = useBrowser;
+    els.clientField.hidden = !useBrowser;
+    // A browser account that is not saved yet has nothing to test yet; an
+    // existing one can still be tested against its stored grant.
+    els.setupTest.hidden = useBrowser && state.setup.mode !== "edit";
+    els.setupPasswordLabel.textContent = state.setup.provider === "custom" ? "密码或授权码" : "应用专用密码";
+    els.setupSave.textContent = useBrowser && state.setup.mode !== "edit" ? "用浏览器登录"
+      : state.setup.mode === "edit" ? "保存" : "保存并开始";
+    els.setupHint.textContent = useBrowser && provider.webHint ? provider.webHint : provider.hint;
+  }
+
+  function readForm() {
+    var address = els.setupAddress.value.trim();
+    if (!address || address.indexOf("@") <= 0) return { error: "请填写邮箱地址。" };
+    var name = state.setup.provider;
+    var useBrowser = authIsBrowser();
+    var password = els.setupPassword.value;
+    // Editing an account keeps its stored code; switching one from the browser
+    // back to a code needs a fresh one.
+    var needsCode = !useBrowser && !password &&
+      (state.setup.mode !== "edit" || state.setup.storedAuth === "oauth");
+    if (needsCode) return { error: "请填写授权码或应用专用密码。" };
+    var host = name === "custom" ? els.setupHost.value.trim().toLowerCase() : PROVIDERS[name].host;
+    if (!host) return { error: "请填写 IMAP 服务器地址。" };
+    var port = name === "custom" ? parseInt(els.setupPort.value, 10) : 993;
+    if (!port || port < 1 || port > 65535) return { error: "端口必须在 1 到 65535 之间。" };
+    return {
+      account: {
+        id: state.setup.mode === "edit" ? state.setup.id : undefined,
+        name: els.setupName.value.trim(),
+        address: address,
+        provider: PROVIDER_WORDS[name] || "custom",
+        host: host,
+        port: port,
+        auth: useBrowser ? "oauth" : "password",
+        clientId: useBrowser ? els.setupClient.value.trim() : "",
+        password: useBrowser ? "" : password
+      }
+    };
+  }
+
+  function setSetupBusy(busy, label) {
+    state.setup.busy = busy;
+    els.setupSave.disabled = busy;
+    els.setupTest.disabled = busy;
+    if (label) els.setupResult.textContent = label;
+  }
+
+  function showFormError(text) {
+    els.setupError.textContent = text;
+    els.setupError.hidden = !text;
+  }
+
+  function saveAccount(event) {
+    event.preventDefault();
+    if (state.setup.busy) return;
+    var form = readForm();
+    if (form.error) { showFormError(form.error); return; }
+    showFormError("");
+    setSetupBusy(true, "正在保存…");
+    var editing = state.setup.mode === "edit";
+    ask("account.save", { account: form.account }).then(function (data) {
+      state.accounts = data.accounts || [];
+      state.accountId = data.savedId || state.accountId;
+      state.messages = [];
+      state.message = null;
+      state.selectedUid = 0;
+      state.cache = [];
+      // A browser account without a grant cannot read mail: saving only
+      // records it, and the login itself happens in the browser right after.
+      if (form.account.auth === "oauth" && !grantedFor(state.accountId)) {
+        return beginBrowserLogin();
+      }
+      setSetupBusy(false, "");
+      showMail();
+      sync();
+      if (editing) toast("已保存");
+    }).catch(function (error) {
+      setSetupBusy(false, "");
+      showFormError(error.message);
+    });
+  }
+
+  function grantedFor(accountId) {
+    for (var index = 0; index < state.accounts.length; index += 1) {
+      if (state.accounts[index].id === accountId) {
+        return Boolean(state.accounts[index].authorized);
+      }
+    }
+    return false;
+  }
+
+  // beginBrowserLogin waits for the runtime's loopback login. The browser
+  // window closes itself back to the provider; the person only has to return.
+  function beginBrowserLogin() {
+    setSetupBusy(true, "在浏览器里完成登录…");
+    return ask("auth.begin", { id: state.accountId }).then(function (data) {
+      state.accounts = data.accounts || state.accounts;
+      setSetupBusy(false, "");
+      showMail();
+      sync();
+      toast("已用浏览器登录");
+    }).catch(function (error) {
+      setSetupBusy(false, "");
+      showFormError(error.message);
+      var address = loginAddress(error.message);
+      els.setupCopyLink.hidden = !address;
+      els.setupCopyLink.dataset.url = address;
+    });
+  }
+
+  // loginAddress finds the consent page inside the runtime's "open it by hand"
+  // message, so the person can copy it when the browser refused to start.
+  function loginAddress(text) {
+    var found = /https?:\/\/[^\s，。]+/.exec(String(text || ""));
+    return found ? found[0] : "";
+  }
+
+  function testAccount() {
+    if (state.setup.busy) return;
+    var form = readForm();
+    if (form.error) { showFormError(form.error); return; }
+    showFormError("");
+    setSetupBusy(true, "正在连接…");
+    ask("account.test", { account: form.account }).then(function (data) {
+      setSetupBusy(false, "");
+      els.setupResult.textContent = "连接成功，收件箱里有 " + (data.exists || 0) + " 封邮件。";
+    }).catch(function (error) {
+      setSetupBusy(false, "");
+      showFormError(error.message);
+    });
+  }
+
+  /* ---- reading actions ---------------------------------------------- */
+
+  function openMessage(uid) {
+    if (!uid || !state.accountId) return;
+    var sameMessage = state.readerState === "ready" && state.message && state.message.uid === uid;
+    state.selectedUid = uid;
+    renderList();
+    if (sameMessage) { renderTools(); return; }
+
+    var cached = cacheGet(uid);
+    state.message = null;
+    state.readerError = "";
+    if (cached) {
+      state.readerState = "ready";
+      state.message = cached;
+      renderReader();
+      return;
+    }
+    state.readerState = "loading";
+    renderReader();
+    var token = ++state.loadToken;
+    ask("message", { id: state.accountId, uid: uid }).then(function (data) {
+      if (token !== state.loadToken) return;
+      if (!data.message) throw new Error("这封邮件没有返回内容");
+      cachePut(data.message);
+      state.message = data.message;
+      state.readerState = "ready";
+      renderReader();
+      var row = findMessage(uid);
+      if (row && row.seen !== data.message.seen) {
+        row.seen = data.message.seen;
+        renderList();
+      }
+    }).catch(function (error) {
+      if (token !== state.loadToken) return;
+      state.readerState = "error";
+      state.readerError = error.message;
+      renderReader();
+    });
+  }
+
+  function clearReader() {
+    state.selectedUid = 0;
+    state.message = null;
+    state.readerState = "idle";
+    state.readerError = "";
+    renderReader();
+    renderList();
+  }
+
+  /* A mark can move the open letter out of the shelf being read; then the
+     next letter in that shelf takes its place. */
+  function advanceIfHidden() {
+    var message = state.message;
+    if (!message) return;
+    if (matchesShelf(message, state.shelf)) { renderTools(); return; }
+    var next = items()[0] || null;
+    if (next) openMessage(next.uid); else clearReader();
+  }
+
+  function setSeen(seen) {
+    var message = state.message;
+    if (!message || state.accountId === "") return;
+    els.toolRead.disabled = true;
+    ask("seen", { id: state.accountId, uid: message.uid, seen: seen }).then(function () {
+      message.seen = seen;
+      cachePut(message);
+      var row = findMessage(message.uid);
+      if (row) row.seen = seen;
+      renderShelves();
+      renderList();
+      renderReader();
+      toast(seen ? "已标为已读" : "已标为未读");
+    }).catch(toastError).then(function () { els.toolRead.disabled = false; });
+  }
+
+  function saveLocal() {
+    return ask("local.save", { local: state.local }).catch(toastError);
+  }
+
+  function toggleFlag() {
+    var message = state.message;
+    if (!message) return;
+    var key = keyOf(message.uid);
+    if (state.local.flagged[key]) delete state.local.flagged[key];
+    else state.local.flagged[key] = true;
+    renderShelves();
+    renderList();
+    saveLocal();
+    toast(state.local.flagged[key] ? "已标星" : "已取消标星");
+    advanceIfHidden();
+  }
+
+  function snoozeTime(kind) {
+    var now = new Date();
+    if (kind === "hour") return now.getTime() + 3600000;
+    if (kind === "week") return now.getTime() + 7 * 86400000;
+    var tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0, 0, 0);
+    return tomorrow.getTime();
+  }
+
+  function applySnooze(kind) {
+    var message = state.message;
+    els.snoozePopover.hidden = true;
+    if (!message) return;
+    var key = keyOf(message.uid);
+    if (kind === "clear") delete state.local.snoozed[key];
+    else state.local.snoozed[key] = snoozeTime(kind);
+    saveLocal();
+    renderShelves();
+    renderList();
+    toast(kind === "clear" ? "已取消稍后" : "已放入稍后");
+    advanceIfHidden();
+  }
+
+  /* ---- sync ---------------------------------------------------------- */
+
+  function sync() {
+    if (!state.accountId || state.syncing) return Promise.resolve();
+    state.syncing = true;
+    state.syncError = "";
+    renderBand();
+    renderList();
+    return ask("sync", { id: state.accountId }).then(function (data) {
+      state.syncing = false;
+      state.messages = data.messages || [];
+      state.total = data.total || 0;
+      state.syncedAt = data.syncedAt || "";
+      if (state.message) {
+        var fresh = findMessage(state.message.uid);
+        if (!fresh) { state.message = null; state.readerState = "idle"; state.selectedUid = 0; }
+        else if (fresh.seen !== state.message.seen) {
+          state.message.seen = fresh.seen;
+          cachePut(state.message);
+        }
+      }
+      renderBand();
+      renderShelves();
+      renderList();
+      renderReader();
+      if (state.readerState === "idle") {
+        var first = items()[0];
+        if (first) openMessage(first.uid);
+      }
+    }).catch(function (error) {
+      state.syncing = false;
+      state.syncError = error.message;
+      renderBand();
+      renderList();
+      renderReader();
+    });
+  }
+
+  function selectAccount(nextId) {
+    if (!nextId || nextId === state.accountId) return;
+    state.accountId = nextId;
+    state.messages = [];
+    state.total = 0;
+    state.syncedAt = "";
+    state.selectedUid = 0;
+    state.message = null;
+    state.readerState = "idle";
+    state.syncError = "";
+    state.cache = [];
+    renderAccountFoot();
+    renderBand();
+    renderShelves();
+    renderList();
+    renderReader();
+    sync();
+  }
+
+  /* ---- settings ------------------------------------------------------ */
+
+  function openSettings() {
+    renderSettings();
+    els.sheet.hidden = false;
+    var panel = els.sheet.querySelector(".sheet-panel");
+    if (panel) panel.focus();
+  }
+
+  function closeSettings() {
+    els.sheet.hidden = true;
+  }
+
+  function savePrefs(changes) {
+    var next = {
+      limit: state.prefs.limit, markSeen: state.prefs.markSeen, preview: state.prefs.preview
+    };
+    Object.assign(next, changes);
+    return ask("prefs.save", { prefs: next }).then(function (data) {
+      state.prefs = data.prefs || next;
+      renderSettings();
+      renderList();
+      return state.prefs;
+    }).catch(function (error) {
+      toastError(error);
+      renderSettings();
+    });
+  }
+
+  /* ---- events -------------------------------------------------------- */
+
+  function bind() {
+    var names = [
+      "view-setup", "view-mail", "band-account", "sync-note", "refresh", "settings",
+      "setup-eyebrow", "setup-title", "setup-hint", "setup-error", "setup-save", "setup-test",
+      "setup-cancel", "setup-copy-link", "setup-result", "custom-fields", "picks", "account-form",
+      "auth-field", "auth-choice", "auth-web", "auth-code", "password-field", "client-field",
+      "shelves", "account-btn", "account-badge", "account-name", "account-address",
+      "search", "list-title", "list-count", "list", "list-empty", "list-error", "list-error-text",
+      "list-retry", "reader", "reader-tools", "reader-idle", "reader-loading", "reader-error",
+      "reader-error-text", "reader-retry", "letter", "letter-eyebrow", "letter-subject",
+      "letter-badge", "letter-from", "letter-address", "letter-date", "letter-body",
+      "letter-note", "letter-links", "letter-links-title", "link-list", "letter-files",
+      "letter-files-title", "file-list", "tool-read", "tool-read-label", "tool-flag",
+      "tool-flag-label", "tool-snooze", "tool-copy", "snooze-popover", "sheet", "sheet-close",
+      "settings-accounts", "add-account", "pref-limit", "pref-seen", "pref-preview",
+      "about-version", "toast"
+    ];
+    names.forEach(function (name) {
+      els[name.replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); })] = id(name);
+    });
+    els.setupAddress = id("f-address");
+    els.setupPassword = id("f-password");
+    els.setupPasswordLabel = id("f-password-label");
+    els.setupClient = id("f-client");
+    els.setupName = id("f-name");
+    els.setupHost = id("f-host");
+    els.setupPort = id("f-port");
+    els.search = id("search");
+
+    els.authWeb.addEventListener("click", function () {
+      state.setup.auth = "oauth";
+      syncAuthChoice();
+    });
+    els.authCode.addEventListener("click", function () {
+      state.setup.auth = "password";
+      syncAuthChoice();
+      els.setupPassword.focus();
+    });
+    els.setupCopyLink.addEventListener("click", function () {
+      var address = els.setupCopyLink.dataset.url;
+      if (!address) return;
+      copyText(address).then(function () { toast("登录链接已复制"); }).catch(toastError);
+    });
+    els.refresh.addEventListener("click", function () { sync(); });
+    els.settings.addEventListener("click", openSettings);
+    els.sheetClose.addEventListener("click", closeSettings);
+    els.sheet.addEventListener("click", function (event) {
+      if (event.target === els.sheet) closeSettings();
+    });
+    els.accountBtn.addEventListener("click", openSettings);
+    els.accountForm.addEventListener("submit", saveAccount);
+    els.setupTest.addEventListener("click", testAccount);
+    els.setupCancel.addEventListener("click", function () {
+      showMail();
+      if (!state.messages.length && state.accountId) sync();
+    });
+    els.addAccount.addEventListener("click", function () {
+      closeSettings();
+      openSetup("add");
+    });
+    els.listRetry.addEventListener("click", function () { sync(); });
+    els.readerRetry.addEventListener("click", function () {
+      var uid = state.selectedUid || (state.message ? state.message.uid : 0);
+      if (uid) { state.cache = state.cache.filter(function (entry) { return entry.key !== keyOf(uid); }); openMessage(uid); }
+    });
+    els.toolRead.addEventListener("click", function () {
+      if (state.message) setSeen(!state.message.seen);
+    });
+    els.toolFlag.addEventListener("click", toggleFlag);
+    els.toolSnooze.addEventListener("click", function (event) {
+      event.stopPropagation();
+      els.snoozePopover.hidden = !els.snoozePopover.hidden;
+    });
+    els.snoozePopover.addEventListener("click", function (event) {
+      var target = event.target.closest("[data-snooze]");
+      if (!target) return;
+      applySnooze(target.dataset.snooze);
+    });
+    els.toolCopy.addEventListener("click", function () {
+      var message = state.message;
+      if (!message || !message.body || !message.body.links) return;
+      var text = message.body.links.map(function (link) { return link.url; }).join("\n");
+      copyText(text).then(function () { toast(message.body.links.length + " 个链接已复制"); }).catch(toastError);
+    });
+    document.addEventListener("click", function (event) {
+      if (!els.snoozePopover.hidden && !event.target.closest("#snooze-popover") && !event.target.closest("#tool-snooze")) {
+        els.snoozePopover.hidden = true;
+      }
+    });
+
+    var searchTimer = 0;
+    els.search.addEventListener("input", function () {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        state.query = els.search.value;
+        renderList();
+        var first = items()[0];
+        if (first) openMessage(first.uid); else clearReader();
+      }, 120);
+    });
+
+    els.prefLimit.textContent = "";
+    LIMITS.forEach(function (limit) {
+      var option = node("option", "", String(limit) + " 封");
+      option.value = String(limit);
+      els.prefLimit.appendChild(option);
+    });
+    els.prefLimit.addEventListener("change", function () {
+      savePrefs({ limit: parseInt(els.prefLimit.value, 10) || 40 });
+    });
+    els.prefSeen.addEventListener("click", function () {
+      savePrefs({ markSeen: els.prefSeen.getAttribute("aria-checked") !== "true" });
+    });
+    els.prefPreview.addEventListener("click", function () {
+      savePrefs({ preview: els.prefPreview.getAttribute("aria-checked") !== "true" });
+    });
+
+    els.reader.addEventListener("scroll", function () {
+      els.readerTools.classList.toggle("scrolled", els.reader.scrollTop > 4);
+    });
+
+    document.addEventListener("keydown", onKey);
+  }
+
+  function onKey(event) {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    var target = event.target;
+    var typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" ||
+      target.tagName === "TEXTAREA" || target.isContentEditable);
+
+    if (event.key === "Escape") {
+      if (!els.sheet.hidden) { closeSettings(); return; }
+      if (!els.snoozePopover.hidden) { els.snoozePopover.hidden = true; return; }
+      if (typing && target !== els.search) return;
+      if (typing && target === els.search) { target.blur(); return; }
+      if (state.view === "setup") {
+        if (state.setup.mode === "first") return;
+        showMail();
+        if (!state.messages.length && state.accountId) sync();
+        return;
+      }
+      if (state.view !== "mail") return;
+      clearReader();
+      return;
+    }
+    if (typing) return;
+    if (state.view !== "mail" || !els.sheet.hidden) return;
+
+    if (event.key === "/") {
+      event.preventDefault();
+      els.search.focus();
+      els.search.select();
+      return;
+    }
+    if (event.key === "r" || event.key === "R") { event.preventDefault(); sync(); return; }
+    if (state.readerState !== "ready" && event.key !== "j" && event.key !== "k" &&
+      event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+
+    if (event.key === "j" || event.key === "ArrowDown") {
+      event.preventDefault();
+      move(1);
+      return;
+    }
+    if (event.key === "k" || event.key === "ArrowUp") {
+      event.preventDefault();
+      move(-1);
+      return;
+    }
+    if (event.key === "u" || event.key === "U") {
+      if (state.message) { event.preventDefault(); setSeen(!state.message.seen); }
+      return;
+    }
+    if (event.key === "f" || event.key === "F") {
+      if (state.message) { event.preventDefault(); toggleFlag(); }
+      return;
+    }
+    if (event.key === "s" || event.key === "S") {
+      if (state.message) { event.preventDefault(); els.snoozePopover.hidden = !els.snoozePopover.hidden; }
+    }
+  }
+
+  function move(step) {
+    var visible = items();
+    if (!visible.length) return;
+    var index = -1;
+    for (var cursor = 0; cursor < visible.length; cursor += 1) {
+      if (visible[cursor].uid === state.selectedUid) { index = cursor; break; }
+    }
+    if (index < 0) index = step > 0 ? -1 : visible.length;
+    var next = index + step;
+    if (next < 0 || next >= visible.length) return;
+    openMessage(visible[next].uid);
+  }
+
+  /* ---- boot ---------------------------------------------------------- */
+
+  function boot() {
+    bind();
+    post({ v: 1, type: "ready" });
+    ask("load").then(function (data) {
+      state.version = data.version || state.version;
+      state.accounts = data.accounts || [];
+      state.prefs = data.prefs || state.prefs;
+      state.local = normalizeLocal(data.local);
+      if (!state.accounts.length) {
+        openSetup("first");
+        return;
+      }
+      state.accountId = state.accounts[0].id;
+      showMail();
+      sync();
+    }).catch(function (error) {
+      openSetup("first");
+      showFormError("读取本地设置失败：" + error.message);
+    });
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
