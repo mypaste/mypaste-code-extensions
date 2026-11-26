@@ -47,7 +47,6 @@
   :root {
     color-scheme: light;
     --bg: var(--mp-surface-solid, #f6f2ea);
-    --surface: var(--mp-surface-raised, #fbf8f2);
     --ink: var(--mp-ink, #241f19);
     --muted: var(--mp-ink-soft, #776b5c);
     --line: var(--mp-line, rgba(60, 45, 25, 0.16));
@@ -72,7 +71,6 @@
   :root[data-scheme="dark"] {
     color-scheme: dark;
     --bg: var(--mp-surface-solid, #171412);
-    --surface: var(--mp-surface-raised, #201c18);
     --ink: var(--mp-ink, #f0e6d9);
     --muted: var(--mp-ink-soft, #9a8c7b);
     --line: var(--mp-line, rgba(255, 236, 214, 0.14));
@@ -104,9 +102,10 @@
   body {
     display: flex;
     flex-direction: column;
-    /* The canvas, not a page with a card on it: the ground behind the band and
-       the status bar is the code paper itself. */
-    background: var(--editor-bg);
+    /* The page's ground carries the chrome; the code paper is the canvas
+       between the two strips. Neither strip paints a fill of its own, so the
+       band is never the host's white raised card pasted on the page. */
+    background: var(--bg);
     color: var(--ink);
     font-family: var(--font);
     font-size: 13px;
@@ -117,7 +116,8 @@
   .icon { display: block; width: 14px; height: 14px; }
 
   /* One 46px band carries the document, its two layout choices and its tools:
-     the page has a single row of chrome, and the status bar closes the frame. */
+     the page has a single row of chrome, and the status bar closes the frame.
+     Neither strip paints a fill — the page's ground is already the chrome. */
   .doc-head {
     display: flex;
     align-items: center;
@@ -125,7 +125,6 @@
     min-height: 46px;
     padding: 0 10px 0 16px;
     border-bottom: 1px solid var(--line);
-    background: var(--surface);
     flex: none;
   }
   .doc-id {
@@ -278,6 +277,9 @@
   .workspace {
     flex: 1;
     min-height: 0;
+    /* The canvas is the code paper (D-1046), edge to edge between the band and
+       the status bar; the page's ground around it is the chrome. */
+    background: var(--editor-bg);
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(220px, 264px);
     gap: 0;
@@ -515,7 +517,6 @@
     min-height: 30px;
     padding: 0 16px;
     border-top: 1px solid var(--line);
-    background: var(--surface);
     color: var(--muted);
     font-size: 11px;
     flex: none;
