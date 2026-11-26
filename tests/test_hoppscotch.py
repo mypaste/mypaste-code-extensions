@@ -327,14 +327,19 @@ class PageTests(unittest.TestCase):
         for function in ("pickTreeRow(event)", "togglePick(id)", "extendPicks(id)",
                          "pickedItems()", "movePicked(destination)",
                          "mergeCollection(collection, destination)",
-                         "openMoveDialog()", "confirmMove()", "treeCheck(id)"):
+                         "openMoveDialog()", "confirmMove()"):
             self.assertIn(f"function {function}", PAGE)
         self.assertIn("var picked = {};", PAGE)
         self.assertIn('id="rail-pick"', PAGE)
         self.assertIn('$("rail-pick-count").textContent = "已选 " + count + " 项";', PAGE)
-        # Command-click, Shift-click and the row's own check all pick.
+        # Command-click and Shift-click pick; the rows carry no checkbox,
+        # because a row that already drags does not need a second control to
+        # say it is in the batch. Its fill is the mark the batch leaves.
         self.assertIn("if (event.metaKey || event.ctrlKey) {", PAGE)
         self.assertIn("if (event.shiftKey && pickAnchor) {", PAGE)
+        self.assertNotIn("tree-check", PAGE)
+        self.assertNotIn("treeCheck", PAGE)
+        self.assertIn(".tree-row.is-picked { background: var(--control-fill); }", PAGE)
         self.assertIn('$("collections").addEventListener("click", pickTreeRow, true);', PAGE)
         # A batch drags as one and lands in the collection under the pointer.
         self.assertIn("multi: picked[row.dataset.id] && pickedCount() > 1 ?", PAGE)
@@ -349,10 +354,74 @@ class PageTests(unittest.TestCase):
         self.assertIn("refreshSource();\n    collapsed[destination.id] = false;", PAGE)
         # The destination is named in a dialog, not guessed from a drop.
         self.assertIn('id="dialog-move"', PAGE)
-        self.assertIn('"dialog-import", "dialog-move"]', PAGE)
+        self.assertIn('"dialog-import", "dialog-move", "dialog-keys"]', PAGE)
         self.assertIn('$("move-confirm").addEventListener("click", confirmMove);', PAGE)
         # A batch says how many rows it carries, not one row's name.
         self.assertIn("if (treeDrag && treeDrag.multi) return treeDrag.multi.length + \" 项\";", PAGE)
+
+    def test_a_collection_adds_a_request_in_place(self) -> None:
+        # The collection row's ＋ adds a row, not a draft: the request lands
+        # at the collection's root, opens in the editor with the address
+        # focused, and the workspace saves it like any other. Its name is the
+        # placeholder until a double-click gives it one.
+        self.assertIn('iconButton("plus", "在这个集合下新建请求"', PAGE)
+        self.assertIn('iconButton("file", "把当前请求保存到这个集合"', PAGE)
+        self.assertIn("function addRequest(collection)", PAGE)
+        self.assertIn(
+            'normalizeRequest({ id: uid(), name: "未命名请求", method: "GET" })', PAGE)
+        self.assertIn("collection.requests.push(request);", PAGE)
+        self.assertIn("openSavedRequest(collection, request);\n    scheduleSave();", PAGE)
+        self.assertIn("function renameRequest(collection, request)", PAGE)
+        self.assertIn("renameRequest(collection, request);", PAGE)
+        # Without a collection there is nowhere to put it: the page says so
+        # and opens the form that makes one.
+        self.assertIn('notify("先新建一个集合，再新增请求", "error");', PAGE)
+        self.assertIn('$("collection-add").click();', PAGE)
+
+    def test_the_page_owns_its_own_shortcuts(self) -> None:
+        # Every command of this page is one row of one table: the listener,
+        # the sheet and the saved document all read that table, so a command
+        # is added or rebound in one place. None of it is host state — the
+        # only key the host owns is the one that opens this window.
+        for fragment in (
+            'id: "new-request", label: "新建请求", chord: "Mod+P",',
+            'id: "send", label: "发送请求", chord: "Mod+Enter",',
+            'id: "save", label: "保存请求", chord: "Mod+S",',
+            'id: "search", label: "搜索集合与历史", chord: "Mod+F",',
+        ):
+            self.assertIn(fragment, PAGE)
+        # One listener runs them, and the old hard-coded send chord is gone.
+        self.assertIn("runShortcut(event);", PAGE)
+        self.assertNotIn('&& event.key === "Enter") {', PAGE)
+        # A layer is modal: no command fires behind a dialog or a question.
+        self.assertIn(
+            'if (!$("overlay").hidden || !$("side-overlay").hidden) return;', PAGE)
+        # A stored chord always carries Mod or Alt, so text typed into a field
+        # never fires one, and a chord another command holds is refused while
+        # recording instead of silently shadowing it.
+        self.assertIn('if (!held.Mod && !held.Alt) return "";', PAGE)
+        self.assertIn('error.textContent = "组合键里要有 ⌘ 或 ⌥";', PAGE)
+        self.assertIn(
+            'error.textContent = chordLabel(chord) + " 已经给了「" + clash.label + "」";',
+            PAGE)
+        # Only what the reader changed is saved; an untouched command keeps
+        # the table's default, so a later version can move one.
+        self.assertIn("function normalizeShortcuts(raw)", PAGE)
+        self.assertIn("next.shortcuts = normalizeShortcuts(raw.shortcuts);", PAGE)
+        self.assertIn("shortcuts: {}", PAGE)
+        self.assertIn('id="dialog-keys"', PAGE)
+        self.assertIn('id="key-list"', PAGE)
+        self.assertIn('$("keys-open").addEventListener("click", openKeysDialog);', PAGE)
+        self.assertIn('$("keys-defaults").addEventListener("click", resetShortcuts);', PAGE)
+        # The control that runs an action carries its chord, so a rebound key
+        # shows where the action lives instead of leaving a stale title.
+        self.assertIn("function syncShortcutHints()", PAGE)
+        self.assertIn('target: "send", hint: "发送请求",', PAGE)
+        # ⌫ while recording takes one row back to its default; every command
+        # keeps a key, so there is no unbound state to explain.
+        self.assertIn(
+            'if (event.key === "Backspace" || event.key === "Delete") {', PAGE)
+        self.assertNotIn("⌫ 清除绑定", PAGE)
 
     def test_the_page_writes_a_markdown_document(self) -> None:
         # Documents are generated from the same request shape the send button
@@ -673,7 +742,7 @@ class PageTests(unittest.TestCase):
                         "codeGoSession", "codeNodeSession", "codePhpSession"):
             self.assertIn(f"function {builder}(", PAGE)
         self.assertIn('id="generate-code"', PAGE)
-        self.assertIn('"dialog-import", "dialog-move"]', PAGE)
+        self.assertIn('"dialog-import", "dialog-move", "dialog-keys"]', PAGE)
         # A session's snippets say what the one-shot session does.
         self.assertIn("等收集窗口结束后关闭", PAGE)
 
