@@ -9,12 +9,12 @@
     /*
      * The host's resolved tokens arrive as --mp-* (D-1043); every value below
      * prefers them and keeps this document's own palette as the fallback for
-     * an older host or a local preview. Syntax colours come from the host's
-     * code palette, which is designed for the code surface, so the editor
-     * takes that surface and ink too.
+     * an older host or a local preview. The page is an editor shell, the same
+     * one the host's own document pages draw (D-1097): a band at the top, the
+     * code paper in the middle and a status strip at the bottom, all edge to
+     * edge. The canvas is therefore the host's code surface (D-1046), not a
+     * card floated on a margin.
      */
-    --bg: var(--mp-surface-solid, #f3ece1);
-    --solid: var(--mp-surface-solid, #f3ece1);
     --surface: var(--mp-surface-raised, #fbf7f0);
     --ink: var(--mp-ink, #2f261e);
     --muted: var(--mp-ink-soft, #8b7c6a);
@@ -36,6 +36,9 @@
     --tok-property: var(--mp-code-property, #6b4423);
     --tok-tag: var(--mp-code-tag, #9a3f1d);
     --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    /* One fixed line box for the gutter and the code, so the numbers stay on
+       their lines however the two font sizes round. */
+    --code-line: 21px;
   }
   /*
    * The scheme comes from the host's theme message (D-1042): the frame's own
@@ -44,8 +47,6 @@
    */
   :root[data-scheme="dark"] {
     color-scheme: dark;
-    --bg: var(--mp-surface-solid, #171412);
-    --solid: var(--mp-surface-solid, #171412);
     --surface: var(--mp-surface-raised, #201c18);
     --ink: var(--mp-ink, #f0e6d9);
     --muted: var(--mp-ink-soft, #9a8c7b);
@@ -69,11 +70,12 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   body {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    background: var(--editor-bg);
     color: var(--ink);
     font: 13px/1.5 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    overflow: hidden;
   }
   button {
     font-family: inherit;
@@ -81,60 +83,54 @@
   }
 
   /*
-   * The document header. The page owns the whole card now (D-1097), so this is
-   * one 44px band instead of a strip holding an empty tab: the editable title
-   * sits at the left with an accent rule beneath it, and the document's actions
-   * sit at the right, every one of them a 28px control so the row has a single
-   * size (D-1051). Closing is set apart by a hairline and is the only control
-   * the page does not tint.
+   * One band carries the document and its tools, and the status strip closes
+   * the page: two chrome strips around the code paper, lines between zones
+   * rather than boxes around them. A menu has no item, so the language
+   * control stands where a title would — it is the one thing an unsaved
+   * buffer really knows about itself. An item keeps its editable name there,
+   * marked with the accent rule the host's pages give the name they hold.
+   * Every control is 28px tall so the row has a single size (D-1051).
    */
   .doc-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 12px;
-    height: 44px;
-    padding: 0 12px 0 16px;
+    height: 46px;
+    padding: 0 10px 0 16px;
     border-bottom: 1px solid var(--line);
     background: var(--surface);
+    flex: none;
   }
   .doc-id {
-    position: relative;
     display: flex;
     align-items: center;
+    align-self: stretch;
     gap: 8px;
     min-width: 0;
-    height: 100%;
+    flex: 0 1 auto;
+    margin-right: auto;
     padding-right: 8px;
+    position: relative;
   }
-  .doc-id::after {
+  /* The host's mark for a document's own name; a menu page's name is the tab
+     above, which already carries the selection rule (D-1234). */
+  body:not([data-mode="menu"]) .doc-id::after {
     content: "";
     position: absolute;
     left: 0;
-    right: 0;
+    right: 8px;
     bottom: 0;
     height: 2px;
+    border-radius: var(--radius-pill);
     background: var(--accent);
   }
+  body[data-mode="menu"] .doc-id { display: none; }
   .doc-icon { width: 15px; height: 15px; flex: none; color: var(--muted); }
-  /*
-   * A menu page has no item and therefore no title (D-1234). Its buffer is
-   * still a document, so the identity slot says which one: an untitled
-   * document, named where the editable title would sit. It keeps the accent
-   * rule because it is the same slot, not a second kind of band.
-   */
-  .doc-untitled {
-    display: none;
-    color: var(--ink);
-    font: 600 13px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
-    white-space: nowrap;
-  }
-  body[data-mode="menu"] .doc-untitled { display: inline; }
   /* The title is sized to its text by fitTitle(), so it reads as a filename. */
   #doc-title {
     min-width: 48px;
-    max-width: calc(100vw - 340px);
-    height: 26px;
+    max-width: calc(100vw - 420px);
+    height: 24px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -151,118 +147,124 @@
     background: var(--accent);
   }
   #doc-dirty[hidden] { display: none; }
-  .doc-actions { display: flex; align-items: center; gap: 4px; }
+  .doc-lang { display: inline-flex; }
+  /* In a menu the language control answers for the buffer, so it takes the
+     left edge and pushes the commands to the right. */
+  body[data-mode="menu"] .doc-lang { margin-right: auto; }
+  .doc-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+  /*
+   * A command is a labelled control on the band, quiet until hovered: the
+   * band's fill is the edge, so a box around each command would draw a
+   * second row of frames. "复制" is filled in a menu, where it is what the
+   * page is for; "保存" is filled in an item, where it is.
+   */
   .doc-action {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    width: 28px;
+    gap: 5px;
     height: 28px;
-    padding: 0;
-    border: 0;
+    padding: 0 9px;
+    border: 1px solid transparent;
     background: transparent;
     color: var(--muted);
+    font: 600 11px/1 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    white-space: nowrap;
   }
-  .doc-action .icon { width: 15px; height: 15px; }
+  .doc-action .icon { width: 14px; height: 14px; flex: none; }
   .doc-action:hover:not(:disabled) {
     background: color-mix(in srgb, var(--ink) 8%, transparent);
     color: var(--ink);
   }
   .doc-action:focus-visible {
-    outline: none;
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
-  .doc-action:disabled { opacity: 0.4; cursor: default; }
+  .doc-action:disabled { opacity: 0.45; cursor: default; }
   .doc-action[data-action="save"] {
+    border-color: transparent;
     background: var(--accent);
     color: var(--accent-ink);
   }
   .doc-action[data-action="save"]:hover:not(:disabled) {
     background: var(--accent);
     color: var(--accent-ink);
-    filter: brightness(1.08);
+    filter: brightness(1.06);
   }
-  .doc-sep { width: 1px; height: 16px; flex: none; margin: 0 4px; background: var(--line); }
+  .doc-action[data-action="save"]:focus-visible { outline: 2px solid var(--focus); }
   .doc-close {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 28px;
     height: 28px;
+    margin-left: 6px;
     padding: 0;
     border: 0;
     background: transparent;
     color: var(--muted);
   }
-  .doc-close .icon { width: 14px; height: 14px; }
+  .doc-close .icon { width: 13px; height: 13px; }
   /* A menu page sits inside the host's tab and canvas (D-1234): the tab names
      the page, closing is the host's own control, and a save has no item to
      attach to. The copy records what is typed instead, so it is the band's
-     one filled control and the hairline before it stays; the hairline before
-     the disappearing close goes with it. */
-  body[data-mode="menu"] #doc-title,
-  body[data-mode="menu"] #doc-dirty,
+     one filled control. */
   body[data-mode="menu"] .doc-action[data-action="save"],
-  body[data-mode="menu"] .doc-sep[data-sep="close"],
   body[data-mode="menu"] .doc-close { display: none; }
   body[data-mode="menu"] .doc-action[data-action="copy"] {
+    border-color: transparent;
     background: var(--accent);
     color: var(--accent-ink);
   }
   body[data-mode="menu"] .doc-action[data-action="copy"]:hover:not(:disabled) {
     background: var(--accent);
     color: var(--accent-ink);
-    filter: brightness(1.08);
-  }
-  body[data-mode="menu"] .doc-action[data-action="copy"]:focus-visible {
-    color: var(--accent-ink);
-    box-shadow: inset 0 0 0 1px var(--accent-ink);
+    filter: brightness(1.06);
   }
   .doc-close:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
   .doc-close:focus-visible {
-    outline: none;
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
 
   /*
-   * The header's dropdowns: ghost text triggers rather than boxed chips, so
-   * the band holds one kind of control and the title stays the only filled
-   * element at the left. Their menus are fixed sheets, so the header never
-   * clips them.
+   * The band's two dropdowns read as quiet pickers, not as form fields: the
+   * current value plus a chevron, no box around them (the same shape the
+   * SQL page gives its layout choices). An open picker turns accent so the
+   * band says which list the user is looking at.
    */
-  .doc-actions .menu-root { position: relative; display: inline-flex; }
+  .menu-root { position: relative; display: inline-flex; }
   .menu-trigger {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 28px;
-    padding: 0 8px;
+    height: 26px;
+    padding: 0 6px;
     border: 0;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
-    font: 12px/1 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    font: 500 11px/1 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    white-space: nowrap;
   }
   .menu-trigger:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
     color: var(--ink);
   }
   .menu-trigger:focus-visible {
-    outline: none;
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
   }
   .menu-trigger[aria-expanded="true"] { color: var(--accent); }
   .menu-trigger:disabled { opacity: 0.45; cursor: default; }
-  .menu-trigger .trigger-chevron { width: 12px; height: 12px; flex: none; }
+  .menu-trigger .trigger-chevron { width: 11px; height: 11px; flex: none; opacity: 0.8; }
   #doc-language-badge { font-family: var(--mono); font-size: 11.5px; }
 
   /*
    * A dropdown is an opaque raised sheet (a transient popup, not a ghost over
-   * the editor): it sits on --solid, drops a soft shadow, and its rows are
-   * transparent with a hover tint and a leading accent bar for the selected
-   * or focused row. The 本地 group is set off by a hairline, not by a title.
+   * the editor): it takes the raised fill, drops a soft shadow, and its rows
+   * are transparent with a hover tint and a leading accent bar for the
+   * selected or focused row. The 本地 group is set off by a hairline, not by
+   * a title.
    */
   .menu {
     position: fixed;
@@ -273,9 +275,7 @@
     overflow-y: auto;
     padding: 4px;
     border: 1px solid var(--line);
-    background:
-      linear-gradient(var(--surface), var(--surface)),
-      var(--solid);
+    background: var(--surface);
     color: var(--ink);
     box-shadow: 0 12px 28px color-mix(in srgb, var(--ink) 20%, transparent);
   }
@@ -329,15 +329,15 @@
   }
 
   /*
-   * The buffer sits on a sheet of its own (D-1099's card radius), inset from
-   * the header and status line the way the SQL page's editor pane is: on a
-   * menu window's pale page the empty canvas then reads as a bounded document
-   * instead of the window's own leftover background.
+   * The canvas is the code paper itself (D-1046), edge to edge between the
+   * band and the status strip: the page already paints it, so the pane adds
+   * no fill and no corner of its own. Only the gutter's hairline separates
+   * the numbers from the code, in the editor ink rather than the chrome line.
    */
   .canvas {
     display: flex;
+    flex: 1;
     min-height: 0;
-    padding: 12px 14px 0;
   }
   .editor {
     display: grid;
@@ -346,22 +346,19 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--editor-bg);
   }
   /* The caret is the editor's focus material. A frame around the whole canvas
      would read as a selected pane, and the editor owns the window's only
      keyboard region anyway. */
   #editor-gutter {
-    min-width: 46px;
+    min-width: 48px;
     margin: 0;
-    padding: 14px 10px 14px 12px;
+    padding: 12px 8px 12px 0;
     overflow: hidden;
-    border-right: 1px solid var(--line);
-    background: color-mix(in srgb, var(--editor-bg) 82%, var(--surface));
-    color: var(--mp-code-comment, var(--muted));
-    font: 12.5px/1.65 var(--mono);
+    border-right: 1px solid color-mix(in srgb, var(--editor-ink) 13%, transparent);
+    background: transparent;
+    color: color-mix(in srgb, var(--editor-ink) 38%, transparent);
+    font: 12px/var(--code-line) var(--mono);
     text-align: right;
     white-space: pre;
     user-select: none;
@@ -376,9 +373,9 @@
     position: absolute;
     inset: 0;
     margin: 0;
-    padding: 14px 16px;
+    padding: 12px 16px 24px;
     border: 0;
-    font: 12.5px/1.65 var(--mono);
+    font: 12.5px/var(--code-line) var(--mono);
     white-space: pre;
     tab-size: 2;
     overflow: auto;
@@ -398,7 +395,7 @@
   }
   #editor-input::selection { background: var(--selection); }
   /*
-   * An empty buffer says what it is for in the middle of its sheet rather than
+   * An empty buffer says what it is for in the middle of its paper rather than
    * opening as a blank page with one grey line in the corner. The layer takes
    * no pointer events, so a click anywhere still lands in the textarea and the
    * caret stays at line 1. The first keystroke hides it (render sets
@@ -411,8 +408,8 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 0 32px 24px;
+    gap: 8px;
+    padding: 0 32px;
     text-align: center;
     pointer-events: none;
   }
@@ -420,14 +417,14 @@
   body[data-buffer="empty"] .idle { display: flex; }
   .idle-title {
     margin: 0;
-    color: var(--editor-ink);
-    font: 600 14px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    color: color-mix(in srgb, var(--editor-ink) 92%, transparent);
+    font: 600 15px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
   }
   .idle-hint {
     margin: 0;
-    max-width: 380px;
-    color: color-mix(in srgb, var(--editor-ink) 58%, transparent);
-    font: 11px/1.7 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    max-width: 400px;
+    color: color-mix(in srgb, var(--editor-ink) 55%, transparent);
+    font: 11.5px/1.75 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
   }
   .for-menu { display: none; }
   body[data-mode="menu"] .for-menu { display: block; }
@@ -444,26 +441,28 @@
   .tok-tag { color: var(--tok-tag); }
 
   /*
-   * The status bar mirrors GitHub's editor footer: the action result on the
-   * left, the buffer's language, caret and indent on the right.
+   * The status strip closes the page the way the band opens it: the action
+   * result on the left, the caret, indent and encoding on the right, the same
+   * raised fill as the band and one hairline under the canvas.
    */
   .statusbar {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    min-height: 26px;
-    margin-top: 8px;
-    padding: 4px 12px;
+    gap: 14px;
+    min-height: 30px;
+    padding: 0 16px;
     border-top: 1px solid var(--line);
-    background: var(--bg);
+    background: var(--surface);
     color: var(--muted);
-    font: 11px/1.4 var(--mono);
+    font: 11px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    flex: none;
   }
   .statusbar-right {
     display: flex;
     align-items: center;
     gap: 14px;
+    margin-left: auto;
+    font-family: var(--mono);
     white-space: nowrap;
   }
   #doc-status {
@@ -500,7 +499,6 @@
   .menu-empty {
     border-radius: var(--radius-sm);
   }
-  .doc-id::after,
   .menu-separator {
     border-radius: var(--radius-pill);
   }
@@ -513,22 +511,21 @@
         <path d="M3 2.5h6l3 3v8h-9z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
         <path d="M9 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
       </svg>
-      <span class="doc-untitled">未命名</span>
       <input id="doc-title" type="text" maxlength="120" spellcheck="false"
         autocomplete="off" aria-label="文档名称">
       <span id="doc-dirty" aria-label="未保存" hidden></span>
     </div>
+    <div class="doc-lang menu-root" id="doc-language-root">
+      <button type="button" class="menu-trigger" id="doc-language-toggle"
+        aria-haspopup="menu" aria-expanded="false" aria-label="选择语言" title="语言">
+        <span id="doc-language-badge">自动识别</span>
+        <svg class="trigger-chevron" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <div class="menu" id="doc-language-menu" role="menu" aria-label="语言" tabindex="-1" hidden></div>
+    </div>
     <div class="doc-actions">
-      <div class="menu-root" id="doc-language-root">
-        <button type="button" class="menu-trigger" id="doc-language-toggle"
-          aria-haspopup="menu" aria-expanded="false" aria-label="选择语言" title="语言">
-          <span id="doc-language-badge">自动识别</span>
-          <svg class="trigger-chevron" viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-        </button>
-        <div class="menu" id="doc-language-menu" role="menu" aria-label="语言" tabindex="-1" hidden></div>
-      </div>
       <div class="menu-root" id="doc-format-root">
         <button type="button" class="menu-trigger" id="doc-format-toggle"
           aria-haspopup="menu" aria-expanded="false" aria-label="格式化与本地操作" title="格式化">
@@ -539,12 +536,12 @@
         </button>
         <div class="menu" id="doc-format-menu" role="menu" aria-label="格式化与本地操作" tabindex="-1" hidden></div>
       </div>
-      <span class="doc-sep" data-sep="copy" aria-hidden="true"></span>
       <button type="button" data-action="copy" class="doc-action" title="复制文本" aria-label="复制文本">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
           <rect x="5.5" y="5.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
           <path d="M3.5 10.5v-7h7" fill="none" stroke="currentColor" stroke-width="1.4"/>
         </svg>
+        <span>复制</span>
       </button>
       <button type="button" class="doc-action" data-action="save" title="保存为新条目" aria-label="保存为新条目">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
@@ -554,8 +551,8 @@
             <path d="M5 13.5v-4h6v4"/>
           </g>
         </svg>
+        <span>保存</span>
       </button>
-      <span class="doc-sep" data-sep="close" aria-hidden="true"></span>
       <button type="button" class="doc-close" id="doc-close" title="关闭" aria-label="关闭">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor"
@@ -584,7 +581,7 @@
     <span id="doc-status" role="status" aria-live="polite" hidden></span>
     <div class="statusbar-right">
       <span id="doc-caret">行 1，列 1</span>
-      <span class="status-static">空格: 2</span>
+      <span class="status-static">缩进: 2</span>
       <span class="status-static">UTF-8</span>
     </div>
   </footer>
