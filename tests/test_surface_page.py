@@ -138,6 +138,8 @@ const documentListeners = new Map();
 const edits = [];
 globalThis.document = {
   documentElement: { dataset: {}, style: { setProperty() {} } },
+  // The page records its mode and buffer state on the body (D-1234).
+  body: { dataset: {} },
   querySelector: (selector) => elements[selector] ?? null,
   createElement: (tag) => new ElementStub(tag),
   addEventListener(type, listener) {

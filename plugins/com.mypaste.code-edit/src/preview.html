@@ -117,6 +117,19 @@
     background: var(--accent);
   }
   .doc-icon { width: 15px; height: 15px; flex: none; color: var(--muted); }
+  /*
+   * A menu page has no item and therefore no title (D-1234). Its buffer is
+   * still a document, so the identity slot says which one: an untitled
+   * document, named where the editable title would sit. It keeps the accent
+   * rule because it is the same slot, not a second kind of band.
+   */
+  .doc-untitled {
+    display: none;
+    color: var(--ink);
+    font: 600 13px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    white-space: nowrap;
+  }
+  body[data-mode="menu"] .doc-untitled { display: inline; }
   /* The title is sized to its text by fitTitle(), so it reads as a filename. */
   #doc-title {
     min-width: 48px;
@@ -185,12 +198,27 @@
   .doc-close .icon { width: 14px; height: 14px; }
   /* A menu page sits inside the host's tab and canvas (D-1234): the tab names
      the page, closing is the host's own control, and a save has no item to
-     attach to. The copy records what is typed instead. */
+     attach to. The copy records what is typed instead, so it is the band's
+     one filled control and the hairline before it stays; the hairline before
+     the disappearing close goes with it. */
   body[data-mode="menu"] #doc-title,
   body[data-mode="menu"] #doc-dirty,
   body[data-mode="menu"] .doc-action[data-action="save"],
-  body[data-mode="menu"] .doc-sep,
+  body[data-mode="menu"] .doc-sep[data-sep="close"],
   body[data-mode="menu"] .doc-close { display: none; }
+  body[data-mode="menu"] .doc-action[data-action="copy"] {
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  body[data-mode="menu"] .doc-action[data-action="copy"]:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-ink);
+    filter: brightness(1.08);
+  }
+  body[data-mode="menu"] .doc-action[data-action="copy"]:focus-visible {
+    color: var(--accent-ink);
+    box-shadow: inset 0 0 0 1px var(--accent-ink);
+  }
   .doc-close:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
   .doc-close:focus-visible {
     outline: none;
@@ -300,19 +328,38 @@
     background: var(--line);
   }
 
+  /*
+   * The buffer sits on a sheet of its own (D-1099's card radius), inset from
+   * the header and status line the way the SQL page's editor pane is: on a
+   * menu window's pale page the empty canvas then reads as a bounded document
+   * instead of the window's own leftover background.
+   */
+  .canvas {
+    display: flex;
+    min-height: 0;
+    padding: 12px 14px 0;
+  }
   .editor {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
+    flex: 1;
+    min-width: 0;
     min-height: 0;
     overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
     background: var(--editor-bg);
   }
-  .editor:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+  /* The caret is the editor's focus material. A frame around the whole canvas
+     would read as a selected pane, and the editor owns the window's only
+     keyboard region anyway. */
   #editor-gutter {
+    min-width: 46px;
     margin: 0;
-    padding: 14px 10px 14px 14px;
+    padding: 14px 10px 14px 12px;
     overflow: hidden;
-    border-right: 1px solid color-mix(in srgb, var(--editor-ink) 14%, transparent);
+    border-right: 1px solid var(--line);
+    background: color-mix(in srgb, var(--editor-bg) 82%, var(--surface));
     color: var(--mp-code-comment, var(--muted));
     font: 12.5px/1.65 var(--mono);
     text-align: right;
@@ -350,7 +397,41 @@
     outline: none;
   }
   #editor-input::selection { background: var(--selection); }
-  #editor-input::placeholder { color: var(--muted); }
+  /*
+   * An empty buffer says what it is for in the middle of its sheet rather than
+   * opening as a blank page with one grey line in the corner. The layer takes
+   * no pointer events, so a click anywhere still lands in the textarea and the
+   * caret stays at line 1. The first keystroke hides it (render sets
+   * data-buffer); the two sentences of the hint belong to their own mount.
+   */
+  .idle {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 32px 24px;
+    text-align: center;
+    pointer-events: none;
+  }
+  /* Only a mounted, empty buffer explains itself. */
+  body[data-buffer="empty"] .idle { display: flex; }
+  .idle-title {
+    margin: 0;
+    color: var(--editor-ink);
+    font: 600 14px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+  }
+  .idle-hint {
+    margin: 0;
+    max-width: 380px;
+    color: color-mix(in srgb, var(--editor-ink) 58%, transparent);
+    font: 11px/1.7 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+  }
+  .for-menu { display: none; }
+  body[data-mode="menu"] .for-menu { display: block; }
+  body[data-mode="menu"] .for-item { display: none; }
 
   .tok-keyword { color: var(--tok-keyword); }
   .tok-string { color: var(--tok-string); }
@@ -372,9 +453,10 @@
     justify-content: space-between;
     gap: 12px;
     min-height: 26px;
+    margin-top: 8px;
     padding: 4px 12px;
     border-top: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--bg);
     color: var(--muted);
     font: 11px/1.4 var(--mono);
   }
@@ -431,6 +513,7 @@
         <path d="M3 2.5h6l3 3v8h-9z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
         <path d="M9 2.5v3h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
       </svg>
+      <span class="doc-untitled">未命名</span>
       <input id="doc-title" type="text" maxlength="120" spellcheck="false"
         autocomplete="off" aria-label="文档名称">
       <span id="doc-dirty" aria-label="未保存" hidden></span>
@@ -456,7 +539,7 @@
         </button>
         <div class="menu" id="doc-format-menu" role="menu" aria-label="格式化与本地操作" tabindex="-1" hidden></div>
       </div>
-      <span class="doc-sep" aria-hidden="true"></span>
+      <span class="doc-sep" data-sep="copy" aria-hidden="true"></span>
       <button type="button" data-action="copy" class="doc-action" title="复制文本" aria-label="复制文本">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
           <rect x="5.5" y="5.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
@@ -472,7 +555,7 @@
           </g>
         </svg>
       </button>
-      <span class="doc-sep" aria-hidden="true"></span>
+      <span class="doc-sep" data-sep="close" aria-hidden="true"></span>
       <button type="button" class="doc-close" id="doc-close" title="关闭" aria-label="关闭">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor"
@@ -481,12 +564,20 @@
       </button>
     </div>
   </header>
-  <div class="editor">
-    <pre id="editor-gutter" aria-hidden="true"></pre>
-    <div class="editor-code">
-      <pre id="editor-highlight" aria-hidden="true"></pre>
-      <textarea id="editor-input" spellcheck="false" autocomplete="off"
-        autocapitalize="off" wrap="off" aria-label="文档内容"></textarea>
+  <div class="canvas">
+    <div class="editor">
+      <pre id="editor-gutter" aria-hidden="true"></pre>
+      <div class="editor-code">
+        <pre id="editor-highlight" aria-hidden="true"></pre>
+        <textarea id="editor-input" spellcheck="false" autocomplete="off"
+          autocapitalize="off" wrap="off" aria-label="文档内容"></textarea>
+        <div class="idle" id="doc-idle">
+          <p class="idle-title for-menu">粘贴或输入代码</p>
+          <p class="idle-hint for-menu">支持语法高亮与格式化；复制会写入剪贴板，并记成一条新记录。</p>
+          <p class="idle-title for-item">这条条目是空的</p>
+          <p class="idle-hint for-item">粘贴或输入代码后，可以复制，或另存为新条目。</p>
+        </div>
+      </div>
     </div>
   </div>
   <footer class="statusbar">

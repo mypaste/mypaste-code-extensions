@@ -36,6 +36,11 @@
    * One band carries the document, its two layout choices and its actions; the
    * editor takes the rest, and only a document with findings gives the rail a
    * column. The status bar reports size, caret and the first finding.
+   *
+   * Each edge has exactly one owner, and a fill is preferred to a line: the
+   * band is told apart by its surface, the editor by its paper, the rail and
+   * the status bar by the page's own ground. One hairline is drawn in the
+   * whole page — the gutter's, where the numbers meet the code.
    */
   :root {
     color-scheme: light;
@@ -115,7 +120,6 @@
     gap: 12px;
     min-height: 46px;
     padding: 0 10px 0 16px;
-    border-bottom: 1px solid var(--line);
     background: var(--surface);
     flex: none;
   }
@@ -141,8 +145,8 @@
   .doc-kind {
     flex: none;
     padding: 2px 6px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--muted) 12%, transparent);
     color: var(--muted);
     font-family: var(--mono);
     font-size: 10px;
@@ -209,12 +213,7 @@
     color: var(--accent);
   }
   .action[disabled] { opacity: 0.45; cursor: default; }
-  .doc-close {
-    margin-left: 4px;
-    padding-left: 10px;
-    border-left: 1px solid var(--line);
-    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  }
+  .doc-close { margin-left: 6px; }
   .doc-close .icon { width: 13px; height: 13px; }
   /* A menu page sits inside the host's tab and canvas (D-1234): closing the
      window is the host's own control, and a second X would do the same thing
@@ -260,11 +259,12 @@
     grid-template-rows: minmax(0, 1fr);
   }
   .problems[hidden] { display: none; }
+  /* The paper is the frame: its own fill against the page's ground, no
+     outline. One line survives inside it, where the gutter meets the code. */
   .editor-pane {
     display: flex;
     min-width: 0;
     min-height: 0;
-    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--editor-bg);
     overflow: hidden;
@@ -377,14 +377,13 @@
     text-underline-offset: 3px;
   }
 
-  /* Findings rail: a quiet header, one card row per problem. */
+  /* Findings rail: a column on the page's own ground, not a card. The
+     heading names it, and each row keeps its own rhythm; a line here would
+     just be another frame around the same words. */
   .problems {
     display: flex;
     flex-direction: column;
     min-height: 0;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--bg);
     overflow: hidden;
   }
   .problems-head {
@@ -392,9 +391,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 34px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--line);
+    min-height: 26px;
+    padding: 0 8px 6px;
     flex: none;
   }
   .problems-title {
@@ -426,26 +424,26 @@
     gap: 6px;
     flex: 1;
     min-height: 0;
-    padding: 8px;
+    padding: 0 0 4px;
     overflow: auto;
   }
   .problem-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
   }
   .problem-row {
     display: flex;
     flex-direction: column;
     gap: 2px;
     width: 100%;
-    padding: 7px 9px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
-    background: var(--surface);
+    padding: 7px 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
     text-align: left;
   }
-  .problem-row:hover { border-color: color-mix(in srgb, var(--ink) 26%, transparent); }
+  .problem-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
   .problem-row:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
@@ -471,8 +469,7 @@
   }
   .problems-note {
     margin: 0;
-    padding: 7px 9px;
-    border-top: 1px solid var(--line);
+    padding: 7px 8px;
     color: var(--muted);
     font-size: 11px;
     line-height: 1.45;
@@ -480,15 +477,16 @@
   }
 
   /* Status bar: what the last action said, then the first finding, the size of
-     the buffer and the caret — one place for everything the editor reports. */
+     the buffer and the caret — one place for everything the editor reports.
+     It is a caption under the paper, not a third frame: 11px muted type on the
+     page's ground reads as a footer without a rule. */
   .statusbar {
     display: flex;
     align-items: center;
     gap: 14px;
     min-height: 30px;
     padding: 0 16px;
-    border-top: 1px solid var(--line);
-    margin-top: 8px;
+    margin-top: 6px;
     color: var(--muted);
     font-size: 11px;
     flex: none;

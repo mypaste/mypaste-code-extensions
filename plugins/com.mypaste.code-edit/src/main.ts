@@ -210,6 +210,8 @@ function render(): void {
   // the buffer). The built-ins follow the language, so rebuild them when it
   // changes; enable states are cheap and stay in refreshActionState.
   if (resolvedLanguage() !== actionLanguage) rebuildActions();
+  // An empty sheet says what it is for; the first character clears the layer.
+  document.body.dataset.buffer = input.value === "" ? "empty" : "filled";
   renderBuiltinHighlight();
   renderGutter();
   renderCaret();
@@ -683,10 +685,14 @@ bridge.onItem((item) => {
 // A menu page has no entry (D-1234): the reader types or pastes code into the
 // empty buffer, and the copy writes both the clipboard and a new record. The
 // host tab already names the page, so the header drops the title field and the
-// save action, which would have nothing to attach to.
+// save action, which would have nothing to attach to; the identity slot names
+// the untitled document instead. The first render has to happen here, because
+// a surface otherwise gets it from the item: without it the gutter of an empty
+// document shows nothing at all. The instruction sits in the sheet's idle
+// layer, where the eye already is, not in the status line.
 bridge.onMenu(() => {
   document.body.dataset.mode = "menu";
-  setStatus("粘贴或输入代码；复制会记成一条新记录");
+  render();
   updateButtons();
   void loadCommandActions();
   input.focus();
