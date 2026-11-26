@@ -169,13 +169,22 @@ class CredentialTests(unittest.TestCase):
         self.assertIn("AuthenticateXOAUTH2", MAIN)
         self.assertIn('case "auth.begin"', MAIN)
 
-    def test_the_package_client_ids_hold_no_secret(self) -> None:
+    def test_the_package_ships_public_client_ids_only(self) -> None:
+        # A client ID identifies the app in the consent page and shows up in the
+        # browser's address bar: it is public and ships in the archive. A client
+        # secret would be neither, and none belongs here.
         config = json.loads(
             (PACKAGE / "src" / "internal" / "oauth" / "oauth.config.json").read_text(
                 encoding="utf-8"))
         self.assertEqual(set(config), {"gmail", "outlook"})
         for provider, client_id in config.items():
-            self.assertEqual(client_id, "", provider)
+            if client_id:
+                self.assertRegex(client_id, r"^[A-Za-z0-9._-]{20,}$", provider)
+            self.assertNotIn("secret", provider.lower())
+        if config["gmail"]:
+            self.assertTrue(
+                config["gmail"].endswith(".apps.googleusercontent.com"),
+                "a Google client ID ends in .apps.googleusercontent.com")
 
     def test_fetching_a_body_never_marks_it_seen(self) -> None:
         # BODY.PEEK leaves the \Seen flag alone; only the explicit store does.

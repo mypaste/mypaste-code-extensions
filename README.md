@@ -907,8 +907,8 @@ typed or stored. The refresh token sits in the same private document as a
 password would, an access token is refreshed shortly before it expires, and
 the page learns only `auth` (`oauth` or `password`) and `authorized`. The two
 client IDs are public configuration, not secrets: `oauth.config.json` carries
-the package's own registrations (empty until the publisher registers them) and
-one account may paste its own. Google's `https://mail.google.com/` scope needs
+the package's own registrations (the Gmail one ships in the archive, the
+Outlook one is added the same way) and one account may paste its own. Google's `https://mail.google.com/` scope needs
 a verified app — while an app sits in Testing its refresh tokens last seven
 days, so the account has to sign in again weekly until verification. The shelves are
 来信 / 待读 / 通知 / 稍后 / 标星; the last two are local marks in `local.json`

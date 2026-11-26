@@ -685,8 +685,8 @@ runtime 在本地回环端口上接下那一次重定向（Google 用 `127.0.0.1
 `AUTHENTICATE XOAUTH2` 登录，全程没有密码被输入或保存。刷新令牌和密码一样只写在
 私有文档里，访问令牌在过期前不久刷新，页面只知道 `auth`（`oauth` 或
 `password`）与 `authorized`。两个客户端 ID 是公开配置而不是密文：
-`oauth.config.json` 放扩展自带的注册（发布者注册之前为空），单个账户也可以贴
-自己的。Google 的 `https://mail.google.com/` 权限范围要求应用已通过验证——应用
+`oauth.config.json` 放扩展自带的注册（Gmail 的随包发布，Outlook 的照同样方式补
+上），单个账户也可以贴自己的。Google 的 `https://mail.google.com/` 权限范围要求应用已通过验证——应用
 还在 Testing 状态时刷新令牌只有七天，验证通过前需要每周重新登录一次。分类是
 来信 / 待读 / 通知 / 稍后 / 标星，
 后两个是 `local.json` 里按账户与 UID 记的本地标记，不是服务器上的文件夹，服务器
