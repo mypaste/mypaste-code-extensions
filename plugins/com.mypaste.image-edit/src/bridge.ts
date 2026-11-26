@@ -25,6 +25,14 @@ export interface SurfaceBridge {
   readonly item: SurfaceItem | null;
   /** Registers the one receiver for the item; it fires at most once. */
   onItem(listener: (item: SurfaceItem) => void): void;
+  /**
+   * True once the host mounted this page as a settings menu page (D-1234):
+   * it has no item and no way to reach one, so the page explains where its
+   * editing lives instead of waiting for an image that will never arrive.
+   */
+  readonly menu: boolean;
+  /** Registers the one receiver for the menu notice; at most once. */
+  onMenu(listener: () => void): void;
   save(dataURL: string, title: string): Promise<BridgeResult>;
   copy(dataURL: string): Promise<BridgeResult>;
   close(): void;
@@ -32,6 +40,11 @@ export interface SurfaceBridge {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+/** The host's first message to a menu page, before the theme (D-1234). */
+function isMenuMode(data: unknown): boolean {
+  return isRecord(data) && data.v === 1 && data.type === "menu";
 }
 
 function parseItem(data: unknown): SurfaceItem | null {
@@ -107,6 +120,8 @@ function applyTheme(theme: ParsedTheme): void {
 export function connectSurface(): SurfaceBridge {
   let item: SurfaceItem | null = null;
   let itemListener: ((item: SurfaceItem) => void) | null = null;
+  let menu = false;
+  let menuListener: (() => void) | null = null;
   let nextRequest = 1;
   const pending = new Map<number, (result: BridgeResult) => void>();
   // Until the host sends its theme, the system appearance is the best guess;
@@ -124,6 +139,12 @@ export function connectSurface(): SurfaceBridge {
 
   window.addEventListener("message", (event) => {
     if (event.source !== window.parent) return;
+    if (isMenuMode(event.data)) {
+      if (menu) return;
+      menu = true;
+      menuListener?.();
+      return;
+    }
     const theme = parseTheme(event.data);
     if (theme) {
       applyTheme(theme);
@@ -162,6 +183,13 @@ export function connectSurface(): SurfaceBridge {
     onItem(listener) {
       itemListener = listener;
       if (item) listener(item);
+    },
+    get menu() {
+      return menu;
+    },
+    onMenu(listener) {
+      menuListener = listener;
+      if (menu) listener();
     },
     save(dataURL, title) {
       return request({ type: "save", image: { dataURL, title } });

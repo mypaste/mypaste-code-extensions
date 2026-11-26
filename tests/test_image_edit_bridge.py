@@ -104,6 +104,18 @@ bridge.close();
 assert.deepEqual(posted.at(-1), { v: 1, type: "close" });
 checks.push("close is one message with no request id");
 
+// The host's menu notice (D-1234): the page was mounted as a settings menu
+// page, which carries no item and says so once, before the theme.
+assert.equal(bridge.menu, false);
+let menuNotices = 0;
+bridge.onMenu(() => { menuNotices += 1; });
+emit({ v: 1, type: "menu" });
+assert.equal(bridge.menu, true);
+assert.equal(menuNotices, 1);
+emit({ v: 1, type: "menu" });
+assert.equal(menuNotices, 1);
+checks.push("the menu notice puts the bridge in menu mode exactly once");
+
 console.log(JSON.stringify(checks));
 """
 
@@ -160,6 +172,7 @@ class ImageEditBridgeTest(unittest.TestCase):
             "save keeps its host result path",
             "copy keeps its host result path",
             "close is one message with no request id",
+            "the menu notice puts the bridge in menu mode exactly once",
         ])
 
 

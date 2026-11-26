@@ -58,6 +58,8 @@ const checks = [];
 const bridge = connectSurface();
 assert.deepEqual(posted[0], { v: 1, type: "ready" });
 checks.push("ready carries no v2 feature or action declaration");
+assert.equal(bridge.menu, false);
+checks.push("a surface mount starts outside menu mode");
 
 let received = null;
 bridge.onItem((item) => { received = item; });
@@ -173,6 +175,17 @@ assert.equal(textRefusal("a\u0000b"), "内容包含无法处理的字符");
 assert.equal(textRefusal("plain"), "");
 checks.push("a control character is refused before the page applies it");
 
+// The host's menu notice (D-1234): the page was mounted as a settings menu
+// page, which carries no item and says so once, before the theme.
+let menuNotices = 0;
+bridge.onMenu(() => { menuNotices += 1; });
+emit({ v: 1, type: "menu" });
+assert.equal(bridge.menu, true);
+assert.equal(menuNotices, 1);
+emit({ v: 1, type: "menu" });
+assert.equal(menuNotices, 1);
+checks.push("the menu notice puts the bridge in menu mode exactly once");
+
 console.log(JSON.stringify(checks));
 """
 
@@ -222,6 +235,7 @@ class SurfaceBridgeTest(unittest.TestCase):
         checks = json.loads(self.result.stdout.strip().splitlines()[-1])
         self.assertEqual(checks, [
             "ready carries no v2 feature or action declaration",
+            "a surface mount starts outside menu mode",
             "the text item reaches onItem and the bridge",
             "a second or non-text item is dropped",
             "the theme sets the scheme and only valid token names",
@@ -235,6 +249,7 @@ class SurfaceBridgeTest(unittest.TestCase):
             "a highlight command's render tokens reach the page",
             "a malformed token list is dropped whole, not partially painted",
             "a control character is refused before the page applies it",
+            "the menu notice puts the bridge in menu mode exactly once",
         ])
 
 

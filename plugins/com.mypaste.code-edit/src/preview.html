@@ -183,6 +183,14 @@
     color: var(--muted);
   }
   .doc-close .icon { width: 14px; height: 14px; }
+  /* A menu page sits inside the host's tab and canvas (D-1234): the tab names
+     the page, closing is the host's own control, and a save has no item to
+     attach to. The copy records what is typed instead. */
+  body[data-mode="menu"] #doc-title,
+  body[data-mode="menu"] #doc-dirty,
+  body[data-mode="menu"] .doc-action[data-action="save"],
+  body[data-mode="menu"] .doc-sep,
+  body[data-mode="menu"] .doc-close { display: none; }
   .doc-close:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
   .doc-close:focus-visible {
     outline: none;

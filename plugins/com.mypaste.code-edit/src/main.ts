@@ -183,7 +183,9 @@ function renderCaret(): void {
 }
 
 function renderDirty(): void {
-  dirtyMark.hidden = input.value === originalText;
+  // A menu page has nothing to save (D-1234), so its typed text is never a
+  // pending change.
+  dirtyMark.hidden = bridge.menu || input.value === originalText;
 }
 
 function syncScroll(): void {
@@ -217,10 +219,16 @@ function render(): void {
   refreshActionState();
 }
 
+/** A surface draws the delivered item; a menu page types its own text (D-1234). */
+function hasText(): boolean {
+  return bridge.item !== null || bridge.menu;
+}
+
 function updateButtons(): void {
-  const disabled = busy || bridge.item === null;
+  const disabled = busy || !hasText();
   copyButton.disabled = disabled;
-  saveButton.disabled = disabled;
+  // A menu page never saves: its copy is what records the text (D-1234).
+  saveButton.disabled = disabled || bridge.menu;
   // The dropdowns open even without a capability package: the language list
   // and the local actions' empty state still belong to the user.
   languageToggle.disabled = disabled;
@@ -263,7 +271,10 @@ function copy(): Promise<void> {
   return run(async () => {
     setStatus("正在复制…");
     const result = await bridge.copy(input.value);
-    setStatus(result.ok ? "已复制编辑后的文本" : (result.message || "复制失败"), !result.ok);
+    // A menu page's copy is also the record (D-1234); a surface's copy of an
+    // item that already exists is just the clipboard.
+    const done = bridge.menu ? "已复制，并记成一条新记录" : "已复制编辑后的文本";
+    setStatus(result.ok ? done : (result.message || "复制失败"), !result.ok);
   });
 }
 
@@ -320,7 +331,7 @@ function actionContext(): EditorContext {
 }
 
 function actionDisabled(action: EditorAction, context: EditorContext): boolean {
-  return busy || bridge.item === null || !action.isEnabled(context);
+  return busy || !hasText() || !action.isEnabled(context);
 }
 
 /**
@@ -542,7 +553,9 @@ function rebuildActions(): void {
 async function loadCommandActions(): Promise<void> {
   let commands: SurfaceCommand[] = [];
   try {
-    commands = await bridge.list(["text"]);
+    // A menu page has no registry in its channel (D-1234): the package's own
+    // built-ins stay, and external capabilities are a surface's business.
+    if (!bridge.menu) commands = await bridge.list(["text"]);
   } catch {
     commands = [];
   }
@@ -665,6 +678,18 @@ bridge.onItem((item) => {
   input.focus();
   input.setSelectionRange(0, 0);
   renderCaret();
+});
+
+// A menu page has no entry (D-1234): the reader types or pastes code into the
+// empty buffer, and the copy writes both the clipboard and a new record. The
+// host tab already names the page, so the header drops the title field and the
+// save action, which would have nothing to attach to.
+bridge.onMenu(() => {
+  document.body.dataset.mode = "menu";
+  setStatus("粘贴或输入代码；复制会记成一条新记录");
+  updateButtons();
+  void loadCommandActions();
+  input.focus();
 });
 
 updateButtons();

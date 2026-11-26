@@ -698,13 +698,21 @@ class JSONSurfacePageTest(unittest.TestCase):
         manifest = json.loads(
             (PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["manifestVersion"], 3)
-        self.assertEqual(manifest["version"], "3.7.0")
+        self.assertEqual(manifest["version"], "3.8.0")
         self.assertEqual(manifest["capabilities"], ["entity.read"])
         self.assertNotIn("runtime", manifest)
         self.assertNotIn("commands", manifest)
         self.assertEqual(manifest["surface"]["entry"], "preview.html")
         self.assertEqual(manifest["surface"]["forms"], ["text"])
         self.assertEqual(manifest["surface"]["role"], "open")
+        # The same document is the settings menu page (D-1234): one page, two
+        # mounts, and the host composes the frame either way.
+        self.assertEqual(manifest["menus"], [{
+            "id": "json.panel",
+            "title": "JSON",
+            "entry": "preview.html",
+            "order": 61,
+        }])
         # The claim is also the eligibility gate (D-1147): a JSON object or
         # array is the only body this editor can hold, so plain prose no longer
         # sees it in the picker or as the double-click default.

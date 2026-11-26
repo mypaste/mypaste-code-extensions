@@ -668,7 +668,10 @@ editor.addEventListener("paste", (event) => {
 async function copy(text: string, what: string): Promise<void> {
   if (text === "") return;
   const answer = await bridge.copy(text);
-  setStatus(answer.ok ? `已复制${what}。` : `复制失败：${answer.message ?? "宿主没有响应"}`);
+  // A menu page's copy is also the record (D-1234); a surface's copy of an
+  // item that already exists is just the clipboard.
+  const done = bridge.menu ? `已复制${what}，并记成一条新记录。` : `已复制${what}。`;
+  setStatus(answer.ok ? done : `复制失败：${answer.message ?? "宿主没有响应"}`);
 }
 
 copyJson.addEventListener("click", () => {
@@ -736,4 +739,14 @@ clearWhenEmpty();
 
 bridge.onItem(({ item }) => {
   void load(item.text, item.title);
+});
+
+// A menu page has no entry (D-1234): the reader types or pastes JSON into the
+// left pane and the copy writes both the clipboard and a new record. The host
+// tab already names the page, so the header says how to start instead of
+// waiting for an item that will never come.
+bridge.onMenu(() => {
+  document.body.dataset.mode = "menu";
+  summary.textContent = "粘贴或输入 JSON；复制会记成一条新记录";
+  editor.focus();
 });
