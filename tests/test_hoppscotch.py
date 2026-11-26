@@ -481,6 +481,14 @@ class PageTests(unittest.TestCase):
         self.assertIn("railFilter = this.value;\n      renderCollections();\n" +
                       "      renderHistory();\n      scheduleSave();", PAGE)
 
+    def test_a_host_row_names_the_site(self) -> None:
+        # The runtime writes a Host row as the request's own Host (Go ignores
+        # the header map's), and the page says so where the row is typed. The
+        # Go snippet it exports does the same, or the pasted code would 502.
+        self.assertIn("Host 行让同一个地址按指定的站点应答", PAGE)
+        self.assertIn('if (row.name.toLowerCase() === "host") {', PAGE)
+        self.assertIn('lines.push("\\trequest.Host = " + jsonString(row.value));', PAGE)
+
     def test_the_page_writes_a_markdown_document(self) -> None:
         # Documents are generated from the same request shape the send button
         # uses and are never stored; an Authorization value stays out of the
