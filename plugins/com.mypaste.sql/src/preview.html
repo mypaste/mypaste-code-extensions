@@ -37,10 +37,12 @@
    * editor takes the rest, and only a document with findings gives the rail a
    * column. The status bar reports size, caret and the first finding.
    *
-   * Each edge has exactly one owner, and a fill is preferred to a line: the
-   * band is told apart by its surface, the editor by its paper, the rail and
-   * the status bar by the page's own ground. One hairline is drawn in the
-   * whole page — the gutter's, where the numbers meet the code.
+   * The page is an editor shell, the same one the host's own document pages
+   * draw: two chrome strips (the band and the status bar) close the top and
+   * bottom, and the canvas between them runs edge to edge — no card floating
+   * in a margin. Lines separate zones, never boxes: one under the band, one
+   * over the status bar, and inside the canvas the softer editor-ink hairlines
+   * where the gutter and the findings rail meet the code.
    */
   :root {
     color-scheme: light;
@@ -102,7 +104,9 @@
   body {
     display: flex;
     flex-direction: column;
-    background: var(--bg);
+    /* The canvas, not a page with a card on it: the ground behind the band and
+       the status bar is the code paper itself. */
+    background: var(--editor-bg);
     color: var(--ink);
     font-family: var(--font);
     font-size: 13px;
@@ -120,22 +124,36 @@
     gap: 12px;
     min-height: 46px;
     padding: 0 10px 0 16px;
+    border-bottom: 1px solid var(--line);
     background: var(--surface);
     flex: none;
   }
   .doc-id {
     display: flex;
     align-items: center;
+    align-self: stretch;
     gap: 8px;
     min-width: 0;
     flex: 1 1 auto;
+    position: relative;
+  }
+  /* The document's own mark, the accent rule the host's pages give the name
+     they hold. A menu page has no name of its own — the tab above carries it
+     and is already marked — so the rule stays away. */
+  body:not([data-mode="menu"]) .doc-id::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 8px;
+    bottom: 0;
+    height: 2px;
+    background: var(--accent);
   }
   /* A menu page sits inside the host's tab and canvas (D-1234): the tab already
-     names the page, so only the mark stays; the title band says the name once
-     (D-1231). */
-  body[data-mode="menu"] .doc-kind,
-  body[data-mode="menu"] .doc-title { display: none; }
-  body[data-mode="menu"] .doc-id { flex: 0 0 auto; }
+     names the page and is already marked (D-1231), so the identity block stands
+     down and the band's left belongs to the layout choices. */
+  body[data-mode="menu"] .doc-id { display: none; }
+  body[data-mode="menu"] .doc-options { margin-left: 0; margin-right: auto; }
   .doc-icon {
     width: 16px;
     height: 16px;
@@ -169,13 +187,15 @@
     align-items: center;
     gap: 12px;
     flex: none;
+    margin-left: auto;
   }
+  /* Only one block owns the gap before the tools: a menu page has no title, and
+     two auto margins would strand the pickers in the middle of the band. */
   .doc-actions {
     display: flex;
     align-items: center;
     gap: 2px;
     flex: none;
-    margin-left: auto;
   }
   .action {
     display: inline-flex;
@@ -220,53 +240,59 @@
      from inside the page. */
   body[data-mode="menu"] .doc-close { display: none; }
 
+  /* The two layout choices read as quiet pickers beside the tools, not as a
+     form: the current value plus a chevron, no box around them. Their labels
+     live for screen readers only — in this band "SQL 标准" and "80 列" say
+     what they are. */
   .field {
     display: flex;
     align-items: center;
-    gap: 6px;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
     white-space: nowrap;
   }
   .field select {
+    appearance: none;
+    -webkit-appearance: none;
     height: 26px;
-    padding: 0 22px 0 8px;
-    border: 1px solid var(--line);
+    padding: 0 20px 0 6px;
+    border: 0;
     border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--ink);
+    background-color: transparent;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='6' viewBox='0 0 9 6' fill='none'%3E%3Cpath d='M1 1.2l3.5 3.5L8 1.2' stroke='%23948a7c' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 5px center;
+    color: var(--muted);
     font-size: 11px;
     font-weight: 500;
+  }
+  .field select:hover {
+    background-color: color-mix(in srgb, var(--ink) 6%, transparent);
+    color: var(--ink);
   }
   .field select:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
   }
-  /* The editor and the findings rail share the rest of the frame. The rail
-     exists only when it has something to say; a clean or empty document gets
-     the whole width instead of a large empty card. */
+  /* The canvas runs from the band to the status bar without a margin of its
+     own. The rail exists only when it has something to say; a clean or empty
+     document gets the whole width. */
   .workspace {
     flex: 1;
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(220px, 264px);
-    gap: 10px;
-    margin: 12px 14px 0;
+    gap: 0;
   }
   .workspace[data-rail="closed"] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
-  .problems[hidden] { display: none; }
-  /* The paper is the frame: its own fill against the page's ground, no
-     outline. One line survives inside it, where the gutter meets the code. */
+  /* The canvas is the paper: the page already paints it, so the pane adds no
+     fill and no corner of its own. */
   .editor-pane {
     display: flex;
     min-width: 0;
     min-height: 0;
-    border-radius: var(--radius-md);
-    background: var(--editor-bg);
+    background: transparent;
     overflow: hidden;
     position: relative;
   }
@@ -274,8 +300,7 @@
     width: 48px;
     flex: none;
     padding: 12px 6px 12px 0;
-    border-right: 1px solid var(--line);
-    background: color-mix(in srgb, var(--editor-bg) 80%, var(--surface));
+    border-right: 1px solid color-mix(in srgb, var(--editor-ink) 13%, transparent);
     overflow: hidden;
     user-select: none;
   }
@@ -377,27 +402,30 @@
     text-underline-offset: 3px;
   }
 
-  /* Findings rail: a column on the page's own ground, not a card. The
-     heading names it, and each row keeps its own rhythm; a line here would
-     just be another frame around the same words. */
+  /* Findings rail: a column of the same canvas, cut off by the same soft
+     hairline the gutter uses — not a card. The heading names it, and each row
+     keeps its own rhythm. */
   .problems {
     display: flex;
     flex-direction: column;
     min-height: 0;
     overflow: hidden;
+    padding: 10px 8px 0 10px;
+    border-left: 1px solid color-mix(in srgb, var(--editor-ink) 13%, transparent);
   }
+  .problems[hidden] { display: none; }
   .problems-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    min-height: 26px;
-    padding: 0 8px 6px;
+    min-height: 24px;
+    padding: 0 2px 8px;
     flex: none;
   }
   .problems-title {
     margin: 0;
-    color: var(--muted);
+    color: color-mix(in srgb, var(--editor-ink) 60%, transparent);
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -406,8 +434,8 @@
     min-width: 20px;
     padding: 1px 6px;
     border-radius: var(--radius-pill);
-    background: color-mix(in srgb, var(--ink) 8%, transparent);
-    color: var(--muted);
+    background: color-mix(in srgb, var(--editor-ink) 9%, transparent);
+    color: color-mix(in srgb, var(--editor-ink) 62%, transparent);
     font-family: var(--mono);
     font-size: 10px;
     font-weight: 600;
@@ -443,7 +471,7 @@
     background: transparent;
     text-align: left;
   }
-  .problem-row:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .problem-row:hover { background: color-mix(in srgb, var(--editor-ink) 7%, transparent); }
   .problem-row:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
@@ -455,7 +483,7 @@
     font-variant-numeric: tabular-nums;
   }
   .problem-message {
-    color: var(--ink);
+    color: var(--editor-ink);
     font-size: 11px;
     line-height: 1.45;
     overflow-wrap: anywhere;
@@ -463,14 +491,14 @@
   .problems-empty {
     margin: auto;
     padding: 16px 12px;
-    color: var(--muted);
+    color: color-mix(in srgb, var(--editor-ink) 58%, transparent);
     font-size: 11px;
     text-align: center;
   }
   .problems-note {
     margin: 0;
-    padding: 7px 8px;
-    color: var(--muted);
+    padding: 7px 2px;
+    color: color-mix(in srgb, var(--editor-ink) 58%, transparent);
     font-size: 11px;
     line-height: 1.45;
     flex: none;
@@ -478,15 +506,16 @@
 
   /* Status bar: what the last action said, then the first finding, the size of
      the buffer and the caret — one place for everything the editor reports.
-     It is a caption under the paper, not a third frame: 11px muted type on the
-     page's ground reads as a footer without a rule. */
+     The lower chrome strip, matched to the band above so the canvas reads as
+     the page between them. */
   .statusbar {
     display: flex;
     align-items: center;
     gap: 14px;
     min-height: 30px;
     padding: 0 16px;
-    margin-top: 6px;
+    border-top: 1px solid var(--line);
+    background: var(--surface);
     color: var(--muted);
     font-size: 11px;
     flex: none;
@@ -526,20 +555,31 @@
     white-space: nowrap;
   }
 
+  /* Too narrow for two columns: the rail takes the lower band and the canvas
+     boundary turns horizontal — the same soft hairline, the same column. */
   @media (max-width: 720px) {
     .workspace {
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: minmax(0, 1fr) minmax(112px, 34%);
-      gap: 8px;
+      gap: 0;
     }
     .workspace[data-rail="closed"] { grid-template-rows: minmax(0, 1fr); }
+    .problems {
+      padding: 8px 12px 0;
+      border-left: 0;
+      border-top: 1px solid color-mix(in srgb, var(--editor-ink) 13%, transparent);
+    }
+    .problems-head { padding: 0 2px 6px; }
   }
   /* Too narrow for one row: the identity keeps the top, the choices and tools
      share the row below rather than squeezing a select off the edge. */
   @media (max-width: 640px) {
     .doc-head { flex-wrap: wrap; row-gap: 4px; padding-top: 5px; padding-bottom: 5px; }
     body:not([data-mode="menu"]) .doc-id { flex-basis: 100%; }
-    .doc-options { flex: 1 1 auto; }
+    /* The mark belongs to a one-row band; once the band wraps it would read as
+       a rule between the two rows instead. */
+    .doc-id::after { display: none; }
+    .doc-options { margin-left: 0; flex: 1 1 auto; }
   }
   @media (max-height: 520px) {
     .doc-head { min-height: 40px; }
@@ -562,11 +602,13 @@
       <h1 class="doc-title" id="doc-title">等待条目…</h1>
     </div>
     <div class="doc-options" role="group" aria-label="SQL 排版选项">
-      <label class="field">方言
-        <select id="dialect" aria-label="SQL 方言"></select>
+      <label class="field">
+        <span class="sr-only">方言</span>
+        <select id="dialect" aria-label="SQL 方言" title="SQL 方言"></select>
       </label>
-      <label class="field">目标行宽
-        <select id="width" aria-label="目标行宽">
+      <label class="field">
+        <span class="sr-only">目标行宽</span>
+        <select id="width" aria-label="目标行宽" title="目标行宽">
           <option value="80" selected>80 列</option>
           <option value="100">100 列</option>
           <option value="120">120 列</option>
