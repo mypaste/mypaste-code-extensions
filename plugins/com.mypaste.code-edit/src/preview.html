@@ -15,6 +15,7 @@
      * edge. The canvas is therefore the host's code surface (D-1046), not a
      * card floated on a margin.
      */
+    --bg: var(--mp-surface-solid, #f3ece1);
     --surface: var(--mp-surface-raised, #fbf7f0);
     --ink: var(--mp-ink, #2f261e);
     --muted: var(--mp-ink-soft, #8b7c6a);
@@ -24,10 +25,6 @@
     --focus: color-mix(in srgb, var(--mp-accent, #a65d2e) 35%, transparent);
     --editor-bg: var(--mp-code-surface, var(--surface));
     --editor-ink: var(--mp-code-ink, var(--ink));
-    /* The band and the status strip are the paper's own chrome: a step of the
-       editor ink mixed into the code surface, never the white raised card the
-       host uses for panels above this page. */
-    --chrome-bg: color-mix(in srgb, var(--editor-ink) 5%, var(--editor-bg));
     --selection: color-mix(in srgb, var(--editor-ink) 22%, transparent);
     --tok-keyword: var(--mp-code-keyword, #9a3f1d);
     --tok-string: var(--mp-code-string, #3f6b3a);
@@ -51,6 +48,7 @@
    */
   :root[data-scheme="dark"] {
     color-scheme: dark;
+    --bg: var(--mp-surface-solid, #171412);
     --surface: var(--mp-surface-raised, #201c18);
     --ink: var(--mp-ink, #f0e6d9);
     --muted: var(--mp-ink-soft, #9a8c7b);
@@ -60,7 +58,6 @@
     --focus: color-mix(in srgb, var(--mp-accent, #e2955f) 35%, transparent);
     --editor-bg: var(--mp-code-surface, var(--surface));
     --editor-ink: var(--mp-code-ink, var(--ink));
-    --chrome-bg: color-mix(in srgb, var(--editor-ink) 5%, var(--editor-bg));
     --selection: color-mix(in srgb, var(--editor-ink) 26%, transparent);
     --tok-keyword: var(--mp-code-keyword, #e7a07a);
     --tok-string: var(--mp-code-string, #a8c48a);
@@ -77,7 +74,7 @@
   body {
     display: flex;
     flex-direction: column;
-    background: var(--editor-bg);
+    background: var(--bg);
     color: var(--ink);
     font: 13px/1.5 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
     overflow: hidden;
@@ -99,11 +96,10 @@
   .doc-head {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     height: 46px;
-    padding: 0 10px 0 16px;
+    padding: 0 14px 0 16px;
     border-bottom: 1px solid var(--line);
-    background: var(--chrome-bg);
     flex: none;
   }
   .doc-id {
@@ -335,14 +331,16 @@
 
   /*
    * The canvas is the code paper itself (D-1046), edge to edge between the
-   * band and the status strip: the page already paints it, so the pane adds
-   * no fill and no corner of its own. Only the gutter's hairline separates
-   * the numbers from the code, in the editor ink rather than the chrome line.
+   * band and the status strip: the page's own ground carries the chrome, and
+   * only this pane takes the code surface, with no corner of its own. Only
+   * the gutter's hairline separates the numbers from the code, in the editor
+   * ink rather than the chrome line.
    */
   .canvas {
     display: flex;
     flex: 1;
     min-height: 0;
+    background: var(--editor-bg);
   }
   .editor {
     display: grid;
@@ -454,10 +452,9 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    min-height: 30px;
-    padding: 0 16px;
+    min-height: 26px;
+    padding: 4px 16px;
     border-top: 1px solid var(--line);
-    background: var(--chrome-bg);
     color: var(--muted);
     font: 11px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
     flex: none;
