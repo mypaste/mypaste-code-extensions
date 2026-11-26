@@ -642,16 +642,21 @@ class PageTests(unittest.TestCase):
 
     def test_the_document_close_never_sits_inside_the_script(self) -> None:
         # The host mounts a menu page by inserting its own sheet and lane
-        # script before the first "</body>" of the source. A raw close inside
-        # the page's script would take that insertion — and the host script's
-        # own "</script>" — into the middle of the script, ending it early:
-        # the rest of the page then renders as text and every binding after
-        # that point never runs. The preview builder's closing tags are
-        # escaped for that reason, so the one raw "</body>" is the document's.
-        self.assertEqual(PAGE.count("</body>"), 1)
-        self.assertGreater(PAGE.rfind("</body>"), PAGE.rfind("</script>"))
-        self.assertIn('+ "<\\/body><\\/html>"', PAGE)
-        self.assertNotIn("</body></html>", PAGE)
+        # script before the first "</body>" of the document. A literal one
+        # inside the page's script takes that insertion — the host script's
+        # own "</script>" included — into the middle of the script: the rest
+        # never parses, the theme and state messages are never answered, and
+        # clicks do nothing (shipped on 1.0.8, fixed in 1.0.9). The source
+        # builds its close tags from pieces because escaping "<\/body>" does
+        # not survive the minifier, so the check runs on what ships.
+        for page in (PAGE, BUILT_PAGE):
+            closes = [match.start() for match in
+                      re.finditer(r"</body\s*>", page, re.I)]
+            self.assertEqual(len(closes), 1)
+            self.assertGreater(closes[0], page.rfind("</script>"))
+        self.assertIn('close("body")', PAGE)
+        self.assertIn('close("head")', PAGE)
+        self.assertIn('return "<" + "/" + name + ">";', PAGE)
 
     def test_the_page_generates_the_request_as_code(self) -> None:
         # Postman's code action: the shape the send button would use, written
