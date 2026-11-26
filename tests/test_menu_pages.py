@@ -15,14 +15,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Package id -> the menu the manifest declares: (id, title, order).
+# Package id -> the menu the manifest declares: (id, title, order, icon).
+# The icon word comes from the host's closed glyph set (D-1238); a word the
+# host does not draw is refused when the package is read.
 MENUS = {
-    "com.mypaste.json": ("json.panel", "JSON", 61),
-    "com.mypaste.sql": ("sql.panel", "SQL", 62),
-    "com.mypaste.code-edit": ("code-edit.panel", "代码编辑", 63),
-    "com.mypaste.code-card": ("code-card.panel", "代码卡片", 64),
-    "com.mypaste.httpstat": ("httpstat.panel", "httpstat", 65),
-    "com.mypaste.image-edit": ("image-edit.panel", "图片编辑", 66),
+    "com.mypaste.json": ("json.panel", "JSON", 61, "braces"),
+    "com.mypaste.sql": ("sql.panel", "SQL", 62, "database"),
+    "com.mypaste.code-edit": ("code-edit.panel", "代码编辑", 63, "code"),
+    "com.mypaste.code-card": ("code-card.panel", "代码卡片", 64, "card"),
+    "com.mypaste.httpstat": ("httpstat.panel", "httpstat", 65, "gauge"),
+    "com.mypaste.image-edit": ("image-edit.panel", "图片编辑", 66, "image"),
 }
 
 
@@ -33,13 +35,14 @@ def manifest_of(package_id: str) -> dict:
 
 class MenuDeclarationTests(unittest.TestCase):
     def test_each_package_declares_its_one_menu_page(self) -> None:
-        for package_id, (menu_id, title, order) in MENUS.items():
+        for package_id, (menu_id, title, order, icon) in MENUS.items():
             with self.subTest(package=package_id):
                 manifest = manifest_of(package_id)
                 self.assertEqual(manifest["menus"], [{
                     "id": menu_id,
                     "title": title,
                     "entry": "preview.html",
+                    "icon": icon,
                     "order": order,
                 }])
                 # One document, two mounts: the menu page is the surface page,
@@ -51,7 +54,7 @@ class MenuDeclarationTests(unittest.TestCase):
                 self.assertLessEqual(len(title), 24)
 
     def test_menu_orders_are_distinct(self) -> None:
-        orders = [order for _, _, order in MENUS.values()]
+        orders = [order for _, _, order, _ in MENUS.values()]
         self.assertEqual(len(orders), len(set(orders)))
 
     def test_the_menu_entry_ships_with_the_package(self) -> None:
