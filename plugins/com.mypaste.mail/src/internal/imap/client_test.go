@@ -209,6 +209,11 @@ func TestReadMailbox(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FetchSummaries: %v", err)
 	}
+	// The line goes to real servers byte for byte; Gmail rejects a doubled
+	// space in the argument list instead of tolerating it.
+	server.assertCommand(t, `A0005 UID FETCH 1:2,5 (UID FLAGS INTERNALDATE RFC822.SIZE `+
+		`BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE `+
+		`CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.64>)`)
 	if len(records) != 2 {
 		t.Fatalf("records = %d", len(records))
 	}

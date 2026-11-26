@@ -343,7 +343,9 @@ func (c *Client) FetchSummaries(ctx context.Context, uids []uint32, previewBytes
 		return nil, nil
 	}
 	fields := "(FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING)"
-	sections := " BODY.PEEK[HEADER.FIELDS " + fields + "]"
+	// One space between arguments: Gmail answers BAD "Could not parse command"
+	// to a doubled space after RFC822.SIZE instead of ignoring it.
+	sections := "BODY.PEEK[HEADER.FIELDS " + fields + "]"
 	command := "UID FETCH " + uidSet(uids) + " (UID FLAGS INTERNALDATE RFC822.SIZE " + sections
 	if previewBytes > 0 {
 		command += fmt.Sprintf(" BODY.PEEK[TEXT]<0.%d>", previewBytes)
