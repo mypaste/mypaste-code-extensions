@@ -908,7 +908,11 @@ password would, an access token is refreshed shortly before it expires, and
 the page learns only `auth` (`oauth` or `password`) and `authorized`. The two
 client IDs are public configuration, not secrets: `oauth.config.json` carries
 the package's own registrations (the Gmail one ships in the archive, the
-Outlook one is added the same way) and one account may paste its own. Google's `https://mail.google.com/` scope needs
+Outlook one is added the same way) and one account may paste its own. Where a
+provider's token endpoint still asks for a client secret at exchange time —
+Google's does for desktop clients registered after March 2025 — the shipped
+registration carries that too; it rides in the archive like gcloud's does, and
+PKCE with the loopback redirect stays what actually protects the exchange. Google's `https://mail.google.com/` scope needs
 a verified app — while an app sits in Testing its refresh tokens last seven
 days, so the account has to sign in again weekly until verification. The shelves are
 来信 / 待读 / 通知 / 稍后 / 标星; the last two are local marks in `local.json`

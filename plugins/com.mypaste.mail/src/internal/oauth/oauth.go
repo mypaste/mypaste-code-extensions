@@ -131,13 +131,14 @@ var httpClient = &http.Client{Timeout: 20 * time.Second}
 // Flow is one pending browser login: a loopback listener, the address that
 // carries the code back, and the PKCE secret that finishes the exchange.
 type Flow struct {
-	provider    Provider
-	clientID    string
-	listener    net.Listener
-	redirectURI string
-	state       string
-	verifier    string
-	url         string
+	provider     Provider
+	clientID     string
+	clientSecret string
+	listener     net.Listener
+	redirectURI  string
+	state        string
+	verifier     string
+	url          string
 }
 
 // URL is the consent page to open.
@@ -147,7 +148,9 @@ func (f *Flow) URL() string { return f.url }
 func (f *Flow) Close() error { return f.listener.Close() }
 
 // Start prepares one login for the provider. The client ID may come from the
-// package's configuration or from the person's own app registration.
+// package's configuration or from the person's own app registration; a
+// registration that also carries a client secret presents it only at the
+// token endpoint, never in the consent address.
 func Start(provider, clientID string) (*Flow, error) {
 	known, err := providerFor(provider)
 	if err != nil {
@@ -156,6 +159,10 @@ func Start(provider, clientID string) (*Flow, error) {
 	clientID = strings.TrimSpace(clientID)
 	if clientID == "" {
 		return nil, errors.New("还没有 " + known.Label + " 的客户端 ID：在扩展的配置文件里填一个，或在这一栏贴上自己的")
+	}
+	secret := ""
+	if configured := Configured(provider); configured.ClientID == clientID {
+		secret = configured.ClientSecret
 	}
 	listener, err := netListen(known.RedirectHost)
 	if err != nil {
@@ -173,7 +180,7 @@ func Start(provider, clientID string) (*Flow, error) {
 		return nil, err
 	}
 	flow := &Flow{
-		provider: known, clientID: clientID, listener: listener,
+		provider: known, clientID: clientID, clientSecret: secret, listener: listener,
 		redirectURI: fmt.Sprintf("http://%s:%d/", known.RedirectHost, port),
 		state:       state, verifier: verifier,
 	}
@@ -253,6 +260,12 @@ func (f *Flow) exchange(ctx context.Context, code string) (Tokens, error) {
 	form.Set("client_id", f.clientID)
 	form.Set("code_verifier", f.verifier)
 	form.Set("redirect_uri", f.redirectURI)
+	if f.clientSecret != "" {
+		// Some providers accept only confidential clients at their token
+		// endpoint even for a desktop registration; the secret is public
+		// configuration, and PKCE stays the actual proof of the redirect.
+		form.Set("client_secret", f.clientSecret)
+	}
 	return postToken(ctx, f.provider, form, false)
 }
 
@@ -270,6 +283,9 @@ func Refresh(ctx context.Context, provider, clientID, refresh string) (Tokens, e
 	form.Set("grant_type", "refresh_token")
 	form.Set("refresh_token", refresh)
 	form.Set("client_id", clientID)
+	if configured := Configured(provider); configured.ClientID == clientID && configured.ClientSecret != "" {
+		form.Set("client_secret", configured.ClientSecret)
+	}
 	return postToken(ctx, known, form, true)
 }
 

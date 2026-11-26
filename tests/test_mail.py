@@ -169,21 +169,30 @@ class CredentialTests(unittest.TestCase):
         self.assertIn("AuthenticateXOAUTH2", MAIN)
         self.assertIn('case "auth.begin"', MAIN)
 
-    def test_the_package_ships_public_client_ids_only(self) -> None:
-        # A client ID identifies the app in the consent page and shows up in the
-        # browser's address bar: it is public and ships in the archive. A client
-        # secret would be neither, and none belongs here.
+    def test_the_package_ships_public_registrations(self) -> None:
+        # Each entry is an app registration: a client ID plus, where the
+        # provider's token endpoint still asks for one at exchange time, the
+        # client secret. Both ship in the archive as public configuration —
+        # gcloud distributes the same pair — so what protects the exchange is
+        # PKCE plus the loopback redirect, not either value being hidden. What
+        # may never appear here is a secret meant to stay private (a signing
+        # key, a personal token, a password).
         config = json.loads(
             (PACKAGE / "src" / "internal" / "oauth" / "oauth.config.json").read_text(
                 encoding="utf-8"))
         self.assertEqual(set(config), {"gmail", "outlook"})
-        for provider, client_id in config.items():
+        for provider, registration in config.items():
+            self.assertEqual(set(registration), {"clientId", "clientSecret"},
+                             provider)
+            client_id = registration["clientId"]
             if client_id:
                 self.assertRegex(client_id, r"^[A-Za-z0-9._-]{20,}$", provider)
-            self.assertNotIn("secret", provider.lower())
-        if config["gmail"]:
+            if registration["clientSecret"]:
+                self.assertLess(len(registration["clientSecret"]), 200, provider)
+        if config["gmail"]["clientId"]:
             self.assertTrue(
-                config["gmail"].endswith(".apps.googleusercontent.com"),
+                config["gmail"]["clientId"].endswith(
+                    ".apps.googleusercontent.com"),
                 "a Google client ID ends in .apps.googleusercontent.com")
 
     def test_fetching_a_body_never_marks_it_seen(self) -> None:

@@ -44,6 +44,24 @@ func useProvider(t *testing.T, key string, token string) {
 			delete(providers, key)
 		}
 	})
+	useRegistration(t, key, Registration{ClientID: "client-123"})
+}
+
+// useRegistration sets the shipped registration one test sees, restoring it
+// afterwards. It resets configOnce through a pointer so the swap never copies
+// the Once itself.
+func useRegistration(t *testing.T, key string, value Registration) {
+	t.Helper()
+	original, had := configured[key]
+	configOnce.Do(func() {})
+	configured = map[string]Registration{key: value}
+	t.Cleanup(func() {
+		if had {
+			configured[key] = original
+		} else {
+			delete(configured, key)
+		}
+	})
 }
 
 func TestChallengeMatchesRFC7636(t *testing.T) {
@@ -244,5 +262,102 @@ func TestAProviderFailureIsASentence(t *testing.T) {
 func TestAnEmptyGrantIsRefused(t *testing.T) {
 	if _, err := Refresh(context.Background(), "gmail", "client-123", ""); err == nil {
 		t.Fatal("an account with no grant refreshed")
+	}
+}
+
+func TestTheRegistrationSecretFinishesTheExchange(t *testing.T) {
+	// Some providers accept only confidential clients at their token endpoint
+	// even for a desktop registration; the shipped secret then rides along and
+	// PKCE stays the actual proof.
+	server := fakeToken(t, func(form url.Values) (int, string) {
+		if form.Get("client_secret") != "shipped-secret" {
+			t.Errorf("client_secret = %q, want the shipped one", form.Get("client_secret"))
+		}
+		if form.Get("code_verifier") == "" {
+			t.Error("the secret replaced PKCE instead of riding along")
+		}
+		return http.StatusOK, `{"access_token":"access-one","refresh_token":"refresh-one"}`
+	})
+	useProvider(t, "gmail", server.URL)
+	useRegistration(t, "gmail", Registration{ClientID: "client-123", ClientSecret: "shipped-secret"})
+	flow, err := Start("gmail", "client-123")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	defer flow.Close()
+	_, err = flow.Wait(context.Background(), func(address string) error {
+		parsed, _ := url.Parse(address)
+		go func() {
+			redirect := parsed.Query().Get("redirect_uri")
+			response, getErr := http.Get(redirect + "?code=abc&state=" +
+				url.QueryEscape(parsed.Query().Get("state")))
+			if getErr == nil {
+				response.Body.Close()
+			}
+		}()
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+	// Refresh carries it too.
+	useRegistration(t, "gmail", Registration{ClientID: "client-123", ClientSecret: "shipped-secret"})
+	server2 := fakeToken(t, func(form url.Values) (int, string) {
+		if form.Get("client_secret") != "shipped-secret" {
+			t.Errorf("refresh client_secret = %q", form.Get("client_secret"))
+		}
+		return http.StatusOK, `{"access_token":"access-two"}`
+	})
+	providers["gmail"] = Provider{Token: server2.URL}
+	if _, err = Refresh(context.Background(), "gmail", "client-123", "refresh-one"); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+}
+
+func TestAPastedClientIDSkipsTheShippedSecret(t *testing.T) {
+	// A person's own registration has its own secret, which this build does
+	// not know; nothing of the shipped one may leak onto their exchange.
+	server := fakeToken(t, func(form url.Values) (int, string) {
+		if form.Get("client_secret") != "" {
+			t.Errorf("a pasted client id sent the shipped secret")
+		}
+		return http.StatusOK, `{"access_token":"access-one","refresh_token":"refresh-one"}`
+	})
+	useProvider(t, "gmail", server.URL)
+	useRegistration(t, "gmail", Registration{ClientID: "client-123", ClientSecret: "shipped-secret"})
+	flow, err := Start("gmail", "my-own-client")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	defer flow.Close()
+	_, err = flow.Wait(context.Background(), func(address string) error {
+		parsed, _ := url.Parse(address)
+		go func() {
+			redirect := parsed.Query().Get("redirect_uri")
+			response, getErr := http.Get(redirect + "?code=abc&state=" +
+				url.QueryEscape(parsed.Query().Get("state")))
+			if getErr == nil {
+				response.Body.Close()
+			}
+		}()
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("wait: %v", err)
+	}
+}
+
+func TestTheSecretNeverRidesTheConsentAddress(t *testing.T) {
+	useProvider(t, "gmail", fakeToken(t, func(url.Values) (int, string) {
+		return http.StatusOK, `{}`
+	}).URL)
+	useRegistration(t, "gmail", Registration{ClientID: "client-123", ClientSecret: "shipped-secret"})
+	flow, err := Start("gmail", "client-123")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	defer flow.Close()
+	if strings.Contains(flow.URL(), "shipped-secret") {
+		t.Fatal("the consent address carries the secret")
 	}
 }
