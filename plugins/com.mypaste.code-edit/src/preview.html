@@ -24,6 +24,10 @@
     --focus: color-mix(in srgb, var(--mp-accent, #a65d2e) 35%, transparent);
     --editor-bg: var(--mp-code-surface, var(--surface));
     --editor-ink: var(--mp-code-ink, var(--ink));
+    /* The band and the status strip are the paper's own chrome: a step of the
+       editor ink mixed into the code surface, never the white raised card the
+       host uses for panels above this page. */
+    --chrome-bg: color-mix(in srgb, var(--editor-ink) 5%, var(--editor-bg));
     --selection: color-mix(in srgb, var(--editor-ink) 22%, transparent);
     --tok-keyword: var(--mp-code-keyword, #9a3f1d);
     --tok-string: var(--mp-code-string, #3f6b3a);
@@ -56,6 +60,7 @@
     --focus: color-mix(in srgb, var(--mp-accent, #e2955f) 35%, transparent);
     --editor-bg: var(--mp-code-surface, var(--surface));
     --editor-ink: var(--mp-code-ink, var(--ink));
+    --chrome-bg: color-mix(in srgb, var(--editor-ink) 5%, var(--editor-bg));
     --selection: color-mix(in srgb, var(--editor-ink) 26%, transparent);
     --tok-keyword: var(--mp-code-keyword, #e7a07a);
     --tok-string: var(--mp-code-string, #a8c48a);
@@ -98,7 +103,7 @@
     height: 46px;
     padding: 0 10px 0 16px;
     border-bottom: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--chrome-bg);
     flex: none;
   }
   .doc-id {
@@ -443,7 +448,7 @@
   /*
    * The status strip closes the page the way the band opens it: the action
    * result on the left, the caret, indent and encoding on the right, the same
-   * raised fill as the band and one hairline under the canvas.
+   * paper chrome as the band and one hairline under the canvas.
    */
   .statusbar {
     display: flex;
@@ -452,7 +457,7 @@
     min-height: 30px;
     padding: 0 16px;
     border-top: 1px solid var(--line);
-    background: var(--surface);
+    background: var(--chrome-bg);
     color: var(--muted);
     font: 11px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
     flex: none;

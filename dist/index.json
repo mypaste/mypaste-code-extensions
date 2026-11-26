@@ -170,11 +170,11 @@
     {
       "id": "com.mypaste.code-edit",
       "name": "代码编辑",
-      "version": "3.9.3",
+      "version": "3.9.4",
       "kind": "ui",
       "description": "在本地编辑代码或纯文本：行号、语法高亮、语言识别与格式化都随包提供，所有语言的格式化都在扩展内完成，不依赖本机安装 gofmt、rustfmt、Python、Prettier 或其它工具；本机有 Node 时，CSS、YAML、JavaScript 与 TypeScript 会改用包内 Prettier 或内置脚本，排版更完整，没有也照常可用；顶部是可编辑标题的文档头，「语言」与「格式化」两个下拉按当前语言列出内置格式化与 SQL 压缩；高亮完全本地，不依赖其它能力包。可另存为新的历史条目或复制到剪贴板，原条目保持不变，不联网、不读取其它条目。",
-      "fileName": "com.mypaste.code-edit-3.9.3.mypaste-plugin",
-      "sha256": "3c3d00aad976fe46a0fcfcb9a607d36c1539a438285a710a6eae7955393b078c",
+      "fileName": "com.mypaste.code-edit-3.9.4.mypaste-plugin",
+      "sha256": "b7a25a49fab3b88463cefd2178da2fbc9c54f5767a6a3b61db17fa23369b908b",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.code-edit"
     },
