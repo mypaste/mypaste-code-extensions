@@ -423,6 +423,64 @@ class PageTests(unittest.TestCase):
             'if (event.key === "Backspace" || event.key === "Delete") {', PAGE)
         self.assertNotIn("⌫ 清除绑定", PAGE)
 
+    def test_a_saved_request_saves_itself(self) -> None:
+        # A request that already lives in a collection writes itself back a
+        # moment after the last keystroke; ⌘S stays the explicit commit. The
+        # timer hangs off the funnel every edit already passes through, so no
+        # edit path can forget it.
+        self.assertIn("var autoSaveTimer = 0;", PAGE)
+        self.assertIn("function scheduleAutoSave() {", PAGE)
+        self.assertIn("autoSaveTimer = setTimeout(commitAutoSave, 700);", PAGE)
+        self.assertIn("if (dirty) scheduleAutoSave();", PAGE)
+        # A send holds the commit back rather than writing under its answer.
+        self.assertIn("if (busy) { scheduleAutoSave(); return; }", PAGE)
+        for fragment in (
+            "assignRequest(saved, current);\n    renderCollections();\n" +
+            "    updateSourceHint();\n    scheduleSave();",
+            'window.addEventListener("pagehide", flushEditor);',
+            'window.addEventListener("blur", flushEditor);',
+        ):
+            self.assertIn(fragment, PAGE)
+        # Losing the front of the page is what a detach looks like from here,
+        # so the pending edit and document are written before the next view
+        # reads them.
+        self.assertIn("function flushEditor() {", PAGE)
+        self.assertIn("clearTimeout(saveTimer);\n    saveTimer = null;\n    flushSave();", PAGE)
+        # A draft has no collection to write into, so it rides the document.
+        self.assertIn("else if (!linked && !draftIsEmpty()) scheduleSave();", PAGE)
+        self.assertIn("return comparable(current) === comparable(blankRequest());", PAGE)
+        # The form rows are compared by isDirty; leaving them out of the copy
+        # made every save of a form request look unsaved.
+        self.assertIn("target.bodyFields = clone(origin.bodyFields || []);", PAGE)
+
+    def test_the_editor_reopens_where_it_was(self) -> None:
+        # The host opens ⌘D as a second view and a relaunch is a new page, so
+        # the editor's place travels in the workspace document: the open
+        # request, its copy (an edit newer than the collection, or a draft),
+        # the tab and the rail's search.
+        self.assertIn("session: null", PAGE)
+        self.assertIn("next.session = normalizeSession(raw.session);", PAGE)
+        self.assertIn("function normalizeSession(raw) {", PAGE)
+        self.assertIn("      tab: activeTab,\n      filter: railFilter", PAGE)
+        # The copy wins over the collection's, which may be older.
+        self.assertIn(
+            "current = session.current ? session.current : " +
+            "normalizeRequest(clone(saved));", PAGE)
+        # Restoring never overwrites what the reader did while loading.
+        self.assertIn("          foldWholeTree();\n          restoreSession(loaded.session);", PAGE)
+        # The tab words are one list, read by both the switch and the restore.
+        self.assertIn(
+            'var EDITOR_TABS = ["params", "headers", "body", "messages", "auth"];', PAGE)
+        self.assertIn("EDITOR_TABS.forEach(function (pane) {", PAGE)
+        self.assertIn("activeTab = name;", PAGE)
+        # Opening, switching, starting over and searching are each written
+        # down, so the place is recorded without waiting for an edit.
+        self.assertIn('switchTab("params");\n    // Which request is open belongs', PAGE)
+        self.assertIn("// An empty editor is a place too", PAGE)
+        self.assertIn("switchTab(this.dataset.tab);\n        // The open tab is part", PAGE)
+        self.assertIn("railFilter = this.value;\n      renderCollections();\n" +
+                      "      renderHistory();\n      scheduleSave();", PAGE)
+
     def test_the_page_writes_a_markdown_document(self) -> None:
         # Documents are generated from the same request shape the send button
         # uses and are never stored; an Authorization value stays out of the
