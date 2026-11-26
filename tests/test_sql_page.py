@@ -19,6 +19,7 @@ contract:
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import tempfile
@@ -27,6 +28,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "plugins" / "com.mypaste.sql"
+MANIFEST = json.loads((PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
 ESBUILD = ROOT / "node_modules" / ".bin" / "esbuild"
 NODE = shutil.which("node")
 
@@ -278,6 +280,52 @@ class SQLSurfacePageTest(unittest.TestCase):
         self.assertGreater(text.index('id="counts"'), footer)
         self.assertGreater(text.index('id="position"'), footer)
         self.assertLess(text.index('id="counts"'), text.index("</footer>"))
+
+
+def declared_shortcuts() -> list[tuple[Path, str]]:
+    """Every chord a package claims, whichever entry claims it."""
+    rows = []
+    for path in sorted(ROOT.glob("plugins/*/mypaste.plugin.json")):
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        surface = manifest.get("surface") or {}
+        if surface.get("shortcut"):
+            rows.append((path, surface["shortcut"]))
+        for menu in manifest.get("menus") or []:
+            if menu.get("shortcut"):
+                rows.append((path, menu["shortcut"]))
+    return rows
+
+
+class SQLManifestShortcutTest(unittest.TestCase):
+    """The page can be reached with one chord for the current entry (D-1215).
+
+    The package ships menus, so its surface chord is system-wide: the shell
+    registers it and the dock opens the page for the card under the eye. The
+    field is a default the reader may rebind, so the test pins the declaration,
+    not a preference.
+    """
+
+    def test_the_surface_shortcut_opens_the_current_item(self) -> None:
+        surface = MANIFEST["surface"]
+        # The default is named in the package description, so the two move
+        # together; the system grammar needs two modifiers.
+        self.assertEqual(surface["shortcut"], "Ctrl+Alt+S")
+        self.assertRegex(
+            surface["shortcut"],
+            r"^(?:Cmd|Ctrl|Alt|Shift)\+(?:Cmd|Ctrl|Alt|Shift)\+",
+        )
+        self.assertIn(surface["shortcut"], MANIFEST["description"])
+
+    def test_no_other_entry_claims_the_chord(self) -> None:
+        chord = MANIFEST["surface"]["shortcut"]
+        for path, declared in declared_shortcuts():
+            if path == PACKAGE / "mypaste.plugin.json":
+                continue
+            self.assertNotEqual(declared, chord, f"{path} already registers {chord}")
+        # A menu's chord is registered together with the surface's, so they
+        # must differ inside one package too.
+        for menu in MANIFEST.get("menus") or []:
+            self.assertNotEqual(menu.get("shortcut"), chord, menu["id"])
 
 
 if __name__ == "__main__":
