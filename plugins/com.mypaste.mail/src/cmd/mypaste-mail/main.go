@@ -28,7 +28,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.1.9"
+const Version = "1.1.10"
 
 const (
 	commandRequest = "mail.call"
@@ -144,6 +144,7 @@ type answer struct {
 	Translation string    `json:"translation,omitempty"`
 	Source      string    `json:"source,omitempty"`
 	Target      string    `json:"target,omitempty"`
+	Service     string    `json:"service,omitempty"`
 	Message     *bodyView `json:"message,omitempty"`
 	SavedID     string    `json:"savedId,omitempty"`
 	Exists      int       `json:"exists,omitempty"`
@@ -223,26 +224,26 @@ func dispatch(ctx context.Context, repo *repository, asked request) (answer, err
 }
 
 // translate renders one block of an open letter into another language, for
-// the reader's side-by-side view. The page asks once per block, so one
+// the reader's side-by-side view. The page asks once per block, and only when
+// the person turned translation on for that letter from the toolbar, so one
 // invocation stays inside the host's per-call budget: one preferences read
-// plus the proxied requests one block needs.
+// plus the proxied requests one block needs. The preferred service comes from
+// the preferences; the runtime falls back to the other built-in service when
+// it fails.
 func (r *repository) translate(ctx context.Context, text, target string) (answer, error) {
 	prefs, err := r.prefs(ctx)
 	if err != nil {
 		return answer{}, err
 	}
-	if !prefs.Translate {
-		return answer{}, errors.New("对照翻译没有打开")
-	}
 	if target == "" {
 		target = translate.AutoTarget
 	}
-	result, err := translate.Block(ctx, r.client, text, target)
+	result, err := translate.Block(ctx, r.client, text, target, prefs.TranslateService)
 	if err != nil {
 		return answer{}, err
 	}
 	return answer{OK: true, Translation: result.Translation,
-		Source: result.Source, Target: result.Target}, nil
+		Source: result.Source, Target: result.Target, Service: result.Service}, nil
 }
 
 // --- repository -----------------------------------------------------------

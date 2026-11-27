@@ -77,7 +77,8 @@ class ManifestTests(unittest.TestCase):
             "protocolVersion": 2,
             "mode": "command",
             "entrypoint": "mail",
-            "networkHosts": ["translate.googleapis.com"],
+            "networkHosts": ["translate.googleapis.com",
+                             "api.mymemory.translated.net"],
         })
 
     def test_the_menu_page_ships_and_fits_the_host_cap(self) -> None:
@@ -335,29 +336,49 @@ class PageTests(unittest.TestCase):
         # Clearing the chord is a supported state, not an invalid one.
         self.assertIn('NormalizeChord(prefs.SwitchChord)', STORE_GO)
 
-    def test_the_side_by_side_translation_stays_gated(self) -> None:
-        # The translation rides on the host proxy: the manifest names the one
-        # host, the runtime checks the preference before any request, and the
-        # page keeps the answers in memory only — never in private storage.
+    def test_the_translation_is_asked_for_one_letter_at_a_time(self) -> None:
+        # Translation rides on the host proxy: the manifest names both hosts,
+        # the runtime asks for the preferred service from the preferences and
+        # falls back to the other one, and the page keeps every answer in
+        # memory only — never in private storage. A letter is translated only
+        # when the person presses 翻译 (or T) for that letter; there is no
+        # bulk switch anywhere.
         self.assertEqual(MANIFEST["runtime"].get("networkHosts"),
-                         ["translate.googleapis.com"])
+                         ["translate.googleapis.com",
+                          "api.mymemory.translated.net"])
         self.assertIn("network.outbound", MANIFEST["capabilities"])
         self.assertIn("network.outbound", MANIFEST["commands"][0]["capabilities"])
-        self.assertIn("translate.googleapis.com",
-                      (PACKAGE / "src" / "internal" / "translate" /
-                       "translate.go").read_text(encoding="utf-8"))
+        translate_go = (PACKAGE / "src" / "internal" / "translate" /
+                        "translate.go").read_text(encoding="utf-8")
+        self.assertIn("translate.googleapis.com", translate_go)
+        self.assertIn("api.mymemory.translated.net", translate_go)
         gate = re.search(r"func \(r \*repository\) translate\(.*?\n\}", MAIN, re.S)
         self.assertIsNotNone(gate)
-        self.assertIn("if !prefs.Translate", gate.group(0))
-        self.assertLess(gate.group(0).index("prefs.Translate"),
-                        gate.group(0).index("translate.Block"))
+        self.assertIn("prefs.TranslateService", gate.group(0))
+        self.assertNotIn("prefs.Translate ", gate.group(0))
+        self.assertIn("translate.Block(", gate.group(0))
         self.assertNotIn("r.client.Write", gate.group(0))
-        # The page draws one quiet line under each block and offers the
-        # switch in the settings sheet.
-        self.assertIn('id="pref-translate"', SOURCE)
+        # The page draws one quiet line under each block, only while that
+        # letter's toolbar switch is on, and offers the service choice in the
+        # settings sheet.
+        self.assertIn('id="tool-trans"', SOURCE)
+        self.assertIn('id="pref-trans-service"', SOURCE)
+        self.assertIn("function toggleTranslation(", SOURCE)
+        self.assertIn("function isTranslated(", SOURCE)
         self.assertIn("function addTranslation(", SOURCE)
         self.assertIn('node("div", "mail-trans', SOURCE)
-        self.assertIn("translate: state.prefs.translate", SOURCE)
+        self.assertIn("translateService: state.prefs.translateService", SOURCE)
+        # The bulk on-switch of 1.1.9 is gone: no other read of a bare
+        # "translate" preference survives in the page.
+        self.assertIsNone(re.search(r"prefs\.translate(?!Service)", SOURCE))
+        self.assertNotIn('id="pref-translate"', SOURCE)
+        # The services the page offers are the ones the runtime accepts.
+        services = re.search(r"var TRANS_SERVICES = \[(.*?)\];", SOURCE, re.S)
+        self.assertIsNotNone(services)
+        offered = re.findall(r'id: "([a-z]+)"', services.group(1))
+        declared = re.search(r"var Services = \[\]string\{([^}]*)\}", translate_go)
+        self.assertIsNotNone(declared)
+        self.assertEqual(offered, re.findall(r'"([a-z]+)"', declared.group(1)))
 
     def test_the_shipped_page_is_the_build_of_the_source(self) -> None:
         digest = hashlib.sha256((PACKAGE / "src" / "panel.html").read_bytes()).hexdigest()

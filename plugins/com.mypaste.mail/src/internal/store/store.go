@@ -19,6 +19,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/translate"
 )
 
 const (
@@ -119,8 +121,10 @@ type Prefs struct {
 	// SwitchChord is the key chord that lists the other mailboxes, in the
 	// canonical form NormalizeChord returns; empty means the shortcut is off.
 	SwitchChord string `json:"switchChord"`
-	// Translate draws a translation under every block of an open letter.
-	Translate bool `json:"translate"`
+	// TranslateService is the preferred translation service; the other one
+	// answers when it fails. Translation itself is asked for per letter from
+	// the reader's toolbar, never applied in bulk.
+	TranslateService string `json:"translateService"`
 }
 
 // Local holds the marks that belong to this machine, not to the server. Keys
@@ -133,7 +137,7 @@ type Local struct {
 // DefaultPrefs is the reader before the person changes anything.
 func DefaultPrefs() Prefs {
 	return Prefs{Limit: 40, MarkSeen: true, Preview: true, SyncEvery: DefaultSyncEvery,
-		SwitchChord: DefaultSwitchChord, Translate: false}
+		SwitchChord: DefaultSwitchChord, TranslateService: translate.DefaultService}
 }
 
 // DefaultLocal is an empty set of marks.
@@ -319,12 +323,12 @@ func Views(accounts []Account) []View {
 }
 
 type prefsJSON struct {
-	Limit       *int    `json:"limit"`
-	MarkSeen    *bool   `json:"markSeen"`
-	Preview     *bool   `json:"preview"`
-	SyncEvery   *int    `json:"syncEvery"`
-	SwitchChord *string `json:"switchChord"`
-	Translate   *bool   `json:"translate"`
+	Limit            *int    `json:"limit"`
+	MarkSeen         *bool   `json:"markSeen"`
+	Preview          *bool   `json:"preview"`
+	SyncEvery        *int    `json:"syncEvery"`
+	SwitchChord      *string `json:"switchChord"`
+	TranslateService *string `json:"translateService"`
 }
 
 // DecodePrefs reads the stored preferences, applying defaults for keys a
@@ -353,8 +357,8 @@ func DecodePrefs(raw []byte) (Prefs, error) {
 	if decoded.SwitchChord != nil {
 		prefs.SwitchChord = *decoded.SwitchChord
 	}
-	if decoded.Translate != nil {
-		prefs.Translate = *decoded.Translate
+	if decoded.TranslateService != nil {
+		prefs.TranslateService = *decoded.TranslateService
 	}
 	return NormalizePrefs(prefs)
 }
@@ -379,6 +383,7 @@ func NormalizePrefs(prefs Prefs) (Prefs, error) {
 		return Prefs{}, err
 	}
 	prefs.SwitchChord = chord
+	prefs.TranslateService = translate.NormalizeService(prefs.TranslateService)
 	return prefs, nil
 }
 
@@ -446,7 +451,7 @@ func EncodePrefs(prefs Prefs) ([]byte, error) {
 	return json.Marshal(map[string]any{
 		"limit": prefs.Limit, "markSeen": prefs.MarkSeen, "preview": prefs.Preview,
 		"syncEvery": prefs.SyncEvery, "switchChord": prefs.SwitchChord,
-		"translate": prefs.Translate,
+		"translateService": prefs.TranslateService,
 	})
 }
 

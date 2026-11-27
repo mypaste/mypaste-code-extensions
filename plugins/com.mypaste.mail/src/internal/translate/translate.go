@@ -1,11 +1,14 @@
-// Package translate speaks the public Google Translate web endpoint, the same
-// one com.mypaste.translate uses, and turns its answer into the one line the
-// mail reader draws under each block of a letter.
+// Package translate speaks the public translation services the reader offers,
+// and turns their answers into the one line the mail reader draws under each
+// block of a letter.
 //
-// The endpoint takes the text in a form-encoded body and needs no account or
-// key; the host proxy performs the request, so this runtime never sees a
-// socket or a certificate. Only translate.googleapis.com is declared in the
-// manifest, and the block's text is the only thing sent.
+// Two services are built in: Google's public web endpoint and MyMemory's keyless
+// API. The person picks a preferred one in the settings sheet; when it fails —
+// rate limited, unreachable, or answering garbage — the other one is tried in
+// the same request, so a bad day at one service does not take translation away.
+// Both endpoints need no account or key; the host proxy performs every request,
+// so this runtime never sees a socket or a certificate. Each service's host is
+// declared in the manifest, and the block's text is the only thing sent.
 package translate
 
 import (
@@ -23,24 +26,42 @@ import (
 )
 
 const (
-	endpoint = "https://translate.googleapis.com/translate_a/single"
+	googleEndpoint   = "https://translate.googleapis.com/translate_a/single"
+	myMemoryEndpoint = "https://api.mymemory.translated.net/get"
 
-	// maxChunkRunes keeps one request well below the endpoint's own length
-	// ceiling. A block is split on sentence or word boundaries first.
-	maxChunkRunes = 1200
+	// maxHostCalls mirrors the host's per-invocation budget: one page ask is
+	// one host invocation, and every chunk is one host call. The direction
+	// probe and the flipped second pass spend from the same budget, so a block
+	// is sized to leave room for both.
+	maxHostCalls = 16
+
+	// googleChunkRunes keeps one Google request well below the endpoint's own
+	// length ceiling. A block is split on sentence or word boundaries first.
+	googleChunkRunes = 1200
+
+	// myMemoryChunkRunes stays under MyMemory's documented 500-character
+	// query limit with room to spare.
+	myMemoryChunkRunes = 400
 
 	// MaxBlockRunes bounds what the page may ask to translate in one call:
-	// one host invocation carries at most 16 host calls, and a block longer
-	// than this would need more chunks than that.
-	MaxBlockRunes = 6000
+	// even the fallback service fits its chunks twice (auto direction probe
+	// plus the flipped pass) inside the host's call budget.
+	MaxBlockRunes = 2400
 
 	// AutoTarget asks the runtime to choose the direction: into Chinese for
 	// a source that is not Chinese, into English for a source that is.
 	AutoTarget = "auto"
 
+	// DefaultService is the preferred service before the person changes it.
+	DefaultService = "google"
+
 	autoTargetChinese = "zh-CN"
 	autoTargetOther   = "en"
 )
+
+// Services are the translation services the reader offers, in the order the
+// settings sheet shows them. The page mirrors this list.
+var Services = []string{"google", "mymemory"}
 
 // targetPattern is the syntax of a language code the page may ask for. The
 // page owns the offered list; the runtime only accepts the shape, so a bug in
@@ -48,7 +69,7 @@ const (
 var targetPattern = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$`)
 
 // Caller is the host proxy this package needs. It is an interface so the
-// provider can be tested without a process or a network.
+// providers can be tested without a process or a network.
 type Caller interface {
 	Network(ctx context.Context, request hook.NetworkRequest) (hook.NetworkResponse, error)
 }
@@ -58,6 +79,9 @@ type Result struct {
 	Translation string `json:"translation"`
 	Source      string `json:"source,omitempty"`
 	Target      string `json:"target"`
+	// Service names the service that actually answered — the preferred one,
+	// or the fallback when the preferred one failed.
+	Service string `json:"service"`
 }
 
 // ValidTarget reports whether the page may ask for this target.
@@ -65,10 +89,60 @@ func ValidTarget(target string) bool {
 	return target == AutoTarget || targetPattern.MatchString(target)
 }
 
+// ValidService reports whether the page may prefer this service.
+func ValidService(name string) bool {
+	for _, service := range Services {
+		if service == name {
+			return true
+		}
+	}
+	return false
+}
+
+// NormalizeService turns an unknown or empty name into the default, so a
+// preference written by an older version keeps working.
+func NormalizeService(name string) string {
+	if ValidService(name) {
+		return name
+	}
+	return DefaultService
+}
+
+// service is one provider: where to send, how much text one request may carry,
+// and how to read the answer.
+type service struct {
+	name     string
+	label    string
+	host     string
+	maxRunes int
+	ask      func(ctx context.Context, caller Caller, text, target string) (answer, error)
+}
+
+var google = service{
+	name: "google", label: "Google", host: "translate.googleapis.com",
+	maxRunes: googleChunkRunes, ask: askGoogle,
+}
+
+var myMemory = service{
+	name: "mymemory", label: "MyMemory", host: "api.mymemory.translated.net",
+	maxRunes: myMemoryChunkRunes, ask: askMyMemory,
+}
+
+// chain returns the services in the order they should be tried, preferred
+// first.
+func chain(preferred string) []service {
+	if NormalizeService(preferred) == myMemory.name {
+		return []service{myMemory, google}
+	}
+	return []service{google, myMemory}
+}
+
 // Block returns the translation of one block's text into target. With
 // AutoTarget the direction is chosen from the detected source, so Chinese
-// text is rendered into English and everything else into Chinese.
-func Block(ctx context.Context, caller Caller, text, target string) (Result, error) {
+// text is rendered into English and everything else into Chinese. The
+// preferred service is tried first and the other one second; an unknown
+// preferred service is refused rather than silently substituted.
+func Block(ctx context.Context, caller Caller, text, target, preferred string) (Result, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return Result{}, errors.New("没有可翻译的原文")
@@ -79,17 +153,25 @@ func Block(ctx context.Context, caller Caller, text, target string) (Result, err
 	if !ValidTarget(target) {
 		return Result{}, errors.New("目标语言无效")
 	}
+	if !ValidService(preferred) {
+		return Result{}, errors.New("翻译服务无效")
+	}
+	budget := maxHostCalls
 	resolved := target
 	if resolved == AutoTarget {
 		resolved = autoTargetChinese
 	}
-	answer, err := translateChunks(ctx, caller, text, resolved)
+	answer, used, err := translateChunks(ctx, caller, text, resolved, chain(preferred), &budget)
 	if err != nil {
 		return Result{}, err
 	}
 	if target == AutoTarget && strings.HasPrefix(strings.ToLower(answer.source), "zh") {
 		resolved = autoTargetOther
-		if answer, err = translateChunks(ctx, caller, text, resolved); err != nil {
+		// The service that detected the direction leads the flipped pass; the
+		// other one still stands behind it if this pass fails.
+		order := chain(used.name)
+		answer, used, err = translateChunks(ctx, caller, text, resolved, order, &budget)
+		if err != nil {
 			return Result{}, err
 		}
 	}
@@ -97,7 +179,7 @@ func Block(ctx context.Context, caller Caller, text, target string) (Result, err
 	if translation == "" {
 		return Result{}, errors.New("翻译服务没有返回译文")
 	}
-	return Result{Translation: translation, Source: answer.source, Target: resolved}, nil
+	return Result{Translation: translation, Source: answer.source, Target: resolved, Service: used.name}, nil
 }
 
 type chunked struct {
@@ -105,15 +187,37 @@ type chunked struct {
 	source      string
 }
 
-func translateChunks(ctx context.Context, caller Caller, text, target string) (chunked, error) {
-	chunks := splitChunks(text, maxChunkRunes)
+// translateChunks runs one text through the service chain and returns the
+// first complete answer. A service that fails part-way keeps whatever budget
+// it spent; the next one only gets what is left.
+func translateChunks(ctx context.Context, caller Caller, text, target string, order []service, budget *int) (chunked, service, error) {
+	var failures []string
+	for _, provider := range order {
+		answer, err := translateWith(ctx, caller, provider, text, target, budget)
+		if err == nil {
+			return answer, provider, nil
+		}
+		failures = append(failures, provider.label+"："+err.Error())
+	}
+	return chunked{}, service{}, fmt.Errorf("翻译服务不可用（%s）", strings.Join(failures, "；"))
+}
+
+func translateWith(ctx context.Context, caller Caller, provider service, text, target string, budget *int) (chunked, error) {
+	chunks := splitChunks(text, provider.maxRunes)
+	if len(chunks) > *budget {
+		return chunked{}, fmt.Errorf("这一段需要 %d 次请求，超出本次可用的 %d 次", len(chunks), *budget)
+	}
 	parts := make([]string, 0, len(chunks))
 	source := ""
 	for index, chunk := range chunks {
-		answer, err := ask(ctx, caller, chunk, target)
+		if *budget <= 0 {
+			return chunked{}, errors.New("本次请求次数已用完")
+		}
+		answer, err := provider.ask(ctx, caller, chunk, target)
+		*budget = *budget - 1
 		if err != nil {
 			if len(chunks) > 1 {
-				return chunked{}, fmt.Errorf("第 %d 段翻译失败：%w", index+1, err)
+				return chunked{}, fmt.Errorf("第 %d 段：%w", index+1, err)
 			}
 			return chunked{}, err
 		}
@@ -128,8 +232,8 @@ func translateChunks(ctx context.Context, caller Caller, text, target string) (c
 	return chunked{translation: joinParts(target, parts), source: source}, nil
 }
 
-// joinParts keeps Latin targets readable and CJK targets tight: the endpoint
-// already returns the punctuation each chunk needs.
+// joinParts keeps Latin targets readable and CJK targets tight: the services
+// already return the punctuation each chunk needs.
 func joinParts(target string, parts []string) string {
 	lower := strings.ToLower(target)
 	if strings.HasPrefix(lower, "zh") || strings.HasPrefix(lower, "ja") ||
@@ -139,8 +243,9 @@ func joinParts(target string, parts []string) string {
 	return strings.Join(parts, " ")
 }
 
-// ask performs one request and reads the endpoint's dj=1 JSON answer.
-func ask(ctx context.Context, caller Caller, text, target string) (answer, error) {
+// askGoogle performs one request against Google's web endpoint and reads its
+// dj=1 JSON answer.
+func askGoogle(ctx context.Context, caller Caller, text, target string) (answer, error) {
 	query := url.Values{
 		"client": {"gtx"},
 		"sl":     {"auto"},
@@ -149,7 +254,7 @@ func ask(ctx context.Context, caller Caller, text, target string) (answer, error
 		"dj":     {"1"},
 	}
 	response, err := caller.Network(ctx, hook.NetworkRequest{
-		URL:    endpoint + "?" + query.Encode(),
+		URL:    googleEndpoint + "?" + query.Encode(),
 		Method: "POST",
 		Headers: map[string]string{
 			"content-type": "application/x-www-form-urlencoded",
@@ -184,6 +289,69 @@ func ask(ctx context.Context, caller Caller, text, target string) (answer, error
 	}
 	result.translation = joined.String()
 	return result, nil
+}
+
+// askMyMemory performs one request against MyMemory's keyless API. It always
+// asks the source to be detected; the answer names the detected language, so
+// the reader can flip the direction for Chinese text like it does with Google.
+func askMyMemory(ctx context.Context, caller Caller, text, target string) (answer, error) {
+	query := url.Values{
+		"q":        {text},
+		"langpair": {"Autodetect|" + target},
+	}
+	response, err := caller.Network(ctx, hook.NetworkRequest{
+		URL:    myMemoryEndpoint + "?" + query.Encode(),
+		Method: "GET",
+	})
+	if err != nil {
+		return answer{}, fmt.Errorf("翻译服务不可用：%w", err)
+	}
+	switch {
+	case response.Status == 200:
+	case response.Status == 429:
+		return answer{}, errors.New("翻译服务请求过于频繁，请稍后再试")
+	case response.Status >= 500:
+		return answer{}, errors.New("翻译服务暂时不可用，请稍后再试")
+	default:
+		return answer{}, fmt.Errorf("翻译服务拒绝了这次请求（HTTP %d）", response.Status)
+	}
+	var body struct {
+		Data struct {
+			Translated string `json:"translatedText"`
+			Detected   string `json:"detectedLanguage"`
+		} `json:"responseData"`
+		Details string `json:"responseDetails"`
+		Quota   bool   `json:"quotaFinished"`
+		// Status arrives as a number on success and as a quoted string on a
+		// refusal, so it is read separately below instead of as an int.
+		Status json.RawMessage `json:"responseStatus"`
+	}
+	if err := json.Unmarshal([]byte(response.Body), &body); err != nil {
+		return answer{}, errors.New("无法解析翻译结果")
+	}
+	if !rawIs200(body.Status) {
+		if body.Details != "" {
+			return answer{}, errors.New(body.Details)
+		}
+		return answer{}, errors.New("翻译服务拒绝了这次请求")
+	}
+	if body.Quota {
+		return answer{}, errors.New("翻译服务的当日额度已用完")
+	}
+	translated := strings.TrimSpace(body.Data.Translated)
+	if strings.HasPrefix(translated, "MYMEMORY WARNING") {
+		return answer{}, errors.New("翻译服务的当日额度已用完")
+	}
+	if translated == "" {
+		return answer{}, errors.New("翻译服务没有返回译文")
+	}
+	return answer{translation: translated, source: strings.TrimSpace(body.Data.Detected)}, nil
+}
+
+// rawIs200 reads MyMemory's responseStatus, which may be 200 or "200".
+func rawIs200(raw json.RawMessage) bool {
+	trimmed := strings.TrimSpace(string(raw))
+	return trimmed == "200" || trimmed == `"200"`
 }
 
 type answer struct {

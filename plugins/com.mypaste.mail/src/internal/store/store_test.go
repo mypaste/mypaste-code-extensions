@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"testing"
+
+	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/translate"
 )
 
 func TestNormalizeAccountFillsDefaults(t *testing.T) {
@@ -170,6 +172,33 @@ func TestSwitchChordIsCanonical(t *testing.T) {
 		if chord, err := NormalizeChord(bad); err == nil {
 			t.Errorf("accepted %q as %q", bad, chord)
 		}
+	}
+}
+
+func TestPrefsCarryTheTranslationService(t *testing.T) {
+	prefs := DefaultPrefs()
+	if prefs.TranslateService != translate.DefaultService {
+		t.Fatalf("default service = %q", prefs.TranslateService)
+	}
+	raw, err := EncodePrefs(Prefs{Limit: 40, MarkSeen: true, Preview: true,
+		SyncEvery: 15, TranslateService: "mymemory"})
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	decoded, err := DecodePrefs(raw)
+	if err != nil || decoded.TranslateService != "mymemory" {
+		t.Fatalf("round trip service = %q, %v", decoded.TranslateService, err)
+	}
+	// A name the runtime does not offer — including one written by an older
+	// version — falls back to the default instead of failing the load.
+	unknown, err := DecodePrefs([]byte(`{"translateService": "deepl"}`))
+	if err != nil || unknown.TranslateService != translate.DefaultService {
+		t.Errorf("unknown service = %q, %v", unknown.TranslateService, err)
+	}
+	// The 1.1.9 boolean is gone; a stored document carrying it still loads.
+	old, err := DecodePrefs([]byte(`{"translate": true}`))
+	if err != nil || old.TranslateService != translate.DefaultService {
+		t.Errorf("old document = %q, %v", old.TranslateService, err)
 	}
 }
 

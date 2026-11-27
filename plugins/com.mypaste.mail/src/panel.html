@@ -698,6 +698,7 @@
   <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"></circle><path d="m10.3 10.3 3 3"></path></symbol>
   <symbol id="i-star" viewBox="0 0 16 16"><path d="M8 2.3 9.75 5.9l3.95.55-2.87 2.79.7 3.93L8 11.3l-3.53 1.87.7-3.93L2.3 6.45l3.95-.55Z"></path></symbol>
   <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"></circle><path d="M8 5.1V8l2 1.35"></path></symbol>
+  <symbol id="i-translate" viewBox="0 0 16 16"><path d="M2.2 3.1h6.4M5.4 1.9v1.2M2.6 3.1c.2 2.4 2 4.3 4.6 5.3M7.2 3.1c-.4 2.3-2 4.2-4.6 5.2M8.3 13.5 10.5 8l2.2 5.5M9.2 11.7h2.7"></path></symbol>
   <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.4 8.4 3 3 6.2-6.6"></path></symbol>
   <symbol id="i-mail-open" viewBox="0 0 16 16"><path d="M2.2 7.3 8 3.2l5.8 4.1v4.3a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1Z"></path><path d="m2.4 7.6 5.6 3.6 5.6-3.6"></path></symbol>
   <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.7 9.3 9.3 6.7"></path><path d="M7.7 4.6 9 3.3a2.35 2.35 0 0 1 3.3 3.3l-1.3 1.3"></path><path d="M8.3 11.4 7 12.7a2.35 2.35 0 0 1-3.3-3.3l1.3-1.3"></path></symbol>
@@ -840,6 +841,9 @@
                 <button type="button" data-snooze="clear">取消稍后</button>
               </div>
             </div>
+            <button class="ghost" id="tool-trans" type="button">
+              <svg class="icon"><use href="#i-translate"></use></svg><span id="tool-trans-label">翻译</span>
+            </button>
             <span class="spacer"></span>
             <button class="ghost" id="tool-copy" type="button" hidden>
               <svg class="icon"><use href="#i-link"></use></svg><span>复制链接</span>
@@ -849,7 +853,7 @@
           <div class="reader-idle" id="reader-idle">
             <span class="idle-ring"><svg class="icon"><use href="#i-mail-open"></use></svg></span>
             <p>选中一封信</p>
-            <p class="keys mono">J / K 翻阅 · U 未读 · F 标星 · S 稍后 · R 刷新 · / 搜索</p>
+            <p class="keys mono">J / K 翻阅 · U 未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索</p>
           </div>
           <div class="reader-loading" id="reader-loading" hidden>
             <div class="skeleton"><span></span><span></span><span></span></div>
@@ -965,19 +969,19 @@
       </div>
       <div class="setting">
         <span class="grow">
-          <span class="name">对照翻译</span>
-          <span class="why">在每段原文下方给出译文；原文分段发往 Google 翻译，译文不保存。</span>
+          <span class="name">翻译服务</span>
+          <span class="why">在信件工具栏点「翻译」时才把原文分段发出去；首选服务出错时会自动改用另一个。译文不保存。</span>
         </span>
-        <button class="switch" id="pref-translate" type="button" role="switch" aria-checked="false"><span></span></button>
+        <select id="pref-trans-service" aria-label="翻译服务"></select>
       </div>
     </div>
 
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.9</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.10</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
-        <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · R 刷新 · / 搜索 · Esc 关闭</p>
+        <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
     </div>
   </div>
@@ -1025,6 +1029,13 @@
   /* Minutes between unattended fetches; 0 fetches only when asked. The set
      matches store.SyncIntervals, which is what the runtime accepts. */
   var SYNC_EVERY = [0, 5, 15, 30, 60];
+  /* The services the runtime accepts, in the order the settings sheet offers
+     them; the runtime refuses any other name. */
+  var TRANS_SERVICES = [
+    { id: "google", label: "Google 翻译" },
+    { id: "mymemory", label: "MyMemory" }
+  ];
+  var DEFAULT_TRANS_SERVICE = "google";
   /* The chord that opens the account picker. Modifiers are spelled in the
      order store.NormalizeChord writes them, and the default matches
      store.DefaultSwitchChord. */
@@ -1042,10 +1053,10 @@
 
   var state = {
     view: "loading",
-    version: "1.1.9",
+    version: "1.1.10",
     accounts: [],
     accountId: "",
-    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translate: false },
+    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
     pickerHot: 0,
     capturing: false,
     local: { flagged: {}, snoozed: {} },
@@ -1062,6 +1073,7 @@
     readerError: "",
     loadToken: 0,
     trans: {},
+    translated: {},
     cache: [],
     setup: { mode: "first", id: "", provider: "gmail", auth: "oauth", storedAuth: "", busy: false }
   };
@@ -1462,6 +1474,8 @@
     var links = message.body && message.body.links ? message.body.links : [];
     els.toolCopy.hidden = links.length === 0;
     els.toolSnooze.classList.toggle("on", isLater(message.uid));
+    els.toolTrans.classList.toggle("on", isTranslated());
+    els.toolTransLabel.textContent = isTranslated() ? "收起译文" : "翻译";
   }
 
   function drawLetter(message) {
@@ -1530,7 +1544,7 @@
     if (!blocks.length) {
       var plain = body.text || "";
       container.textContent = plain || "（这封邮件没有可显示的内容。）";
-      if (plain && state.prefs.translate) {
+      if (plain && isTranslated()) {
         addTranslation(plain, "plain", function (line) { container.appendChild(line); });
       }
       return;
@@ -1546,7 +1560,7 @@
         var item = node("li");
         if (block.ordered && block.index) item.value = block.index;
         appendRuns(item, block.runs);
-        if (state.prefs.translate) {
+        if (isTranslated()) {
           addTranslation(block, String(index), function (line) { item.appendChild(line); });
         }
         list.appendChild(item);
@@ -1571,7 +1585,7 @@
         element.style.setProperty("--quote-depth", String(Math.min(block.depth, 4)));
       }
       container.appendChild(element);
-      if (state.prefs.translate) {
+      if (isTranslated()) {
         addTranslation(block, String(index), function (line) {
           container.insertBefore(line, element.nextSibling);
         });
@@ -1589,10 +1603,36 @@
     return (block.runs || []).map(function (run) { return run.text || ""; }).join("");
   }
 
+  /* Translation is asked for one letter at a time from the toolbar — never
+     for a whole list on some schedule — so a letter the person did not ask
+     about is never sent anywhere. */
+  function letterKey(uid) {
+    return state.accountId + "|" + (uid || 0);
+  }
+
+  function isTranslated() {
+    return !!state.translated[letterKey(state.message ? state.message.uid : 0)];
+  }
+
+  function toggleTranslation() {
+    if (!state.message) return;
+    var key = letterKey(state.message.uid);
+    if (state.translated[key]) {
+      delete state.translated[key];
+      toast("已收起译文");
+    } else {
+      if (Object.keys(state.translated).length > 400) state.translated = {};
+      state.translated[key] = true;
+      toast("正在逐段翻译");
+    }
+    renderTools();
+    drawLetter(state.message);
+  }
+
   function addTranslation(block, slot, place) {
     var text = (typeof block === "string" ? block : blockText(block)).trim();
     if (!text || block.kind === "rule") return;
-    var key = state.accountId + "|" + (state.message ? state.message.uid : 0) + "|" + slot;
+    var key = letterKey(state.message ? state.message.uid : 0) + "|" + slot;
     var done = state.trans[key];
     var line = node("div", "mail-trans");
     if (done) {
@@ -1789,12 +1829,12 @@
     els.prefSync.value = String(state.prefs.syncEvery);
     els.prefSeen.setAttribute("aria-checked", state.prefs.markSeen ? "true" : "false");
     els.prefPreview.setAttribute("aria-checked", state.prefs.preview ? "true" : "false");
-    els.prefTranslate.setAttribute("aria-checked", state.prefs.translate ? "true" : "false");
+    els.prefTransService.value = state.prefs.translateService;
     els.switchChord.textContent = state.capturing ? "按下组合键…" : chordLabel(state.prefs.switchChord);
     els.switchChord.className = "chord" +
       (state.capturing ? " waiting" : (state.prefs.switchChord ? "" : " off"));
     els.switchEdit.textContent = state.capturing ? "取消" : "更改";
-    els.aboutKeys.textContent = "J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · R 刷新 · / 搜索 · " +
+    els.aboutKeys.textContent = "J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · " +
       (state.prefs.switchChord ? chordLabel(state.prefs.switchChord) + " 切换邮箱 · " : "") + "Esc 关闭";
     els.aboutVersion.textContent = state.version;
   }
@@ -2393,7 +2433,7 @@
     var next = {
       limit: state.prefs.limit, markSeen: state.prefs.markSeen,
       preview: state.prefs.preview, syncEvery: state.prefs.syncEvery,
-      switchChord: state.prefs.switchChord, translate: state.prefs.translate
+      switchChord: state.prefs.switchChord, translateService: state.prefs.translateService
     };
     Object.assign(next, changes);
     return ask("prefs.save", { prefs: next }).then(function (data) {
@@ -2423,9 +2463,10 @@
       "letter-badge", "letter-from", "letter-address", "letter-date", "letter-body",
       "letter-note", "letter-links", "letter-links-title", "link-list", "letter-files",
       "letter-files-title", "file-list", "tool-read", "tool-read-label", "tool-flag",
-      "tool-flag-label", "tool-snooze", "tool-copy", "snooze-popover", "sheet", "sheet-close",
+      "tool-flag-label", "tool-snooze", "tool-trans", "tool-trans-label", "tool-copy",
+      "snooze-popover", "sheet", "sheet-close",
       "settings-accounts", "add-account", "pref-limit", "pref-sync", "pref-seen", "pref-preview",
-      "pref-translate",
+      "pref-trans-service",
       "switch-chord", "switch-edit", "picker", "picker-list", "picker-chord",
       "about-version", "about-keys", "toast"
     ];
@@ -2488,6 +2529,7 @@
       if (state.message) setSeen(!state.message.seen);
     });
     els.toolFlag.addEventListener("click", toggleFlag);
+    els.toolTrans.addEventListener("click", toggleTranslation);
     els.toolSnooze.addEventListener("click", function (event) {
       event.stopPropagation();
       els.snoozePopover.hidden = !els.snoozePopover.hidden;
@@ -2538,18 +2580,31 @@
     els.prefSync.addEventListener("change", function () {
       savePrefs({ syncEvery: parseInt(els.prefSync.value, 10) || 0 });
     });
+    els.prefTransService.textContent = "";
+    TRANS_SERVICES.forEach(function (service) {
+      var option = node("option", "", service.label);
+      option.value = service.id;
+      els.prefTransService.appendChild(option);
+    });
+    els.prefTransService.addEventListener("change", function () {
+      savePrefs({ translateService: els.prefTransService.value }).then(function () {
+        if (!state.message) return;
+        /* A different service means different translations: forget this
+           letter's cached lines and draw them again from the new service. */
+        var prefix = letterKey(state.message.uid) + "|";
+        Object.keys(state.trans).forEach(function (key) {
+          if (key.indexOf(prefix) === 0) delete state.trans[key];
+        });
+        if (isTranslated()) drawLetter(state.message);
+      });
+    });
     els.prefSeen.addEventListener("click", function () {
       savePrefs({ markSeen: els.prefSeen.getAttribute("aria-checked") !== "true" });
     });
     els.prefPreview.addEventListener("click", function () {
       savePrefs({ preview: els.prefPreview.getAttribute("aria-checked") !== "true" });
     });
-    els.prefTranslate.addEventListener("click", function () {
-      savePrefs({ translate: els.prefTranslate.getAttribute("aria-checked") !== "true" }).then(function () {
-        if (state.message) renderReader();
-      });
-    });
-
+    
     els.reader.addEventListener("scroll", function () {
       els.readerTools.classList.toggle("scrolled", els.reader.scrollTop > 4);
     });
@@ -2633,6 +2688,10 @@
     }
     if (event.key === "s" || event.key === "S") {
       if (state.message) { event.preventDefault(); els.snoozePopover.hidden = !els.snoozePopover.hidden; }
+      return;
+    }
+    if (event.key === "t" || event.key === "T") {
+      if (state.message) { event.preventDefault(); toggleTranslation(); }
     }
   }
 
@@ -2662,7 +2721,9 @@
       // the runtime fills the default in, and this covers a host that does
       // not.
       if (typeof state.prefs.switchChord !== "string") state.prefs.switchChord = DEFAULT_CHORD;
-    if (typeof state.prefs.translate !== "boolean") state.prefs.translate = false;
+    if (!TRANS_SERVICES.some(function (service) { return service.id === state.prefs.translateService; })) {
+      state.prefs.translateService = DEFAULT_TRANS_SERVICE;
+    }
       state.local = normalizeLocal(data.local);
       if (!state.accounts.length) {
         openSetup("first");

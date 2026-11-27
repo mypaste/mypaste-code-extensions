@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,8 +24,12 @@ type fakeHost struct {
 	mu    sync.Mutex
 	files map[string][]byte
 	// network is the body the host proxy answers a translate request with.
-	network   string
-	networked []struct {
+	network string
+	// networkStatus and networkBodies override the answer per host, so a test
+	// can fail one service while the other one still answers.
+	networkStatus map[string]int
+	networkBodies map[string]string
+	networked     []struct {
 		URL    string `json:"url"`
 		Method string `json:"method"`
 		Body   string `json:"body"`
@@ -83,7 +88,19 @@ func (h *fakeHost) call(service, method string, params json.RawMessage) (any, st
 			return nil, "参数无法读取"
 		}
 		h.networked = append(h.networked, request)
-		return map[string]any{"status": 200, "body": h.network}, ""
+		host := ""
+		if parsed, err := url.Parse(request.URL); err == nil {
+			host = parsed.Host
+		}
+		status := h.networkStatus[host]
+		if status == 0 {
+			status = 200
+		}
+		body := h.network
+		if alternative, ok := h.networkBodies[host]; ok {
+			body = alternative
+		}
+		return map[string]any{"status": status, "body": body}, ""
 	}
 	var values map[string]string
 	if err := json.Unmarshal(params, &values); err != nil {
@@ -516,23 +533,14 @@ func TestFillWindowReadsTheNewestPage(t *testing.T) {
 
 // --- the side-by-side translation -----------------------------------------
 
-func TestTranslateStaysOffUntilThePreferenceAsks(t *testing.T) {
+func TestTranslateUsesThePreferredService(t *testing.T) {
 	host := newHost(t)
 	host.network = `{"sentences":[{"trans":"你好，世界"}],"src":"en"}`
-	_, raw := invoke(t, host, map[string]any{
-		"action": "translate", "text": "Hello world",
-	})
-	if !strings.Contains(raw, "对照翻译没有打开") {
-		t.Fatalf("answer = %s", raw)
-	}
-	if len(host.networked) != 0 {
-		t.Fatalf("the service was reached while off: %+v", host.networked)
-	}
-	host.files[prefsKey] = []byte(`{"translate":true}`)
 	reply, raw := invoke(t, host, map[string]any{
 		"action": "translate", "text": "Hello world",
 	})
-	if !reply.OK || reply.Translation != "你好，世界" || reply.Target != "zh-CN" {
+	if !reply.OK || reply.Translation != "你好，世界" || reply.Target != "zh-CN" ||
+		reply.Service != "google" {
 		t.Fatalf("answer = %s", raw)
 	}
 	if len(host.networked) != 1 || host.networked[0].Method != "POST" {
@@ -541,15 +549,72 @@ func TestTranslateStaysOffUntilThePreferenceAsks(t *testing.T) {
 	if !strings.Contains(host.networked[0].URL, "translate.googleapis.com") {
 		t.Fatalf("url = %q", host.networked[0].URL)
 	}
+
+	// The person picked MyMemory in the settings sheet: it answers first.
+	host.files[prefsKey] = []byte(`{"translateService":"mymemory"}`)
+	host.networked = nil
+	host.networkBodies = map[string]string{
+		"api.mymemory.translated.net": `{"responseData":{"translatedText":"你好，世界","detectedLanguage":"en"},"responseStatus":200,"quotaFinished":false}`,
+	}
+	reply, raw = invoke(t, host, map[string]any{
+		"action": "translate", "text": "Hello world",
+	})
+	if !reply.OK || reply.Translation != "你好，世界" || reply.Service != "mymemory" {
+		t.Fatalf("answer = %s", raw)
+	}
+	if len(host.networked) != 1 || host.networked[0].Method != "GET" ||
+		!strings.Contains(host.networked[0].URL, "api.mymemory.translated.net") {
+		t.Fatalf("networked = %+v", host.networked)
+	}
+}
+
+func TestTranslateFallsBackWhenThePreferredServiceFails(t *testing.T) {
+	host := newHost(t)
+	// Google rate-limits the request; MyMemory still answers, so the reader
+	// keeps its translation and the answer says which service spoke.
+	host.networkStatus = map[string]int{"translate.googleapis.com": 429}
+	host.networkBodies = map[string]string{
+		"api.mymemory.translated.net": `{"responseData":{"translatedText":"你好，世界"},"responseStatus":200}`,
+	}
+	reply, raw := invoke(t, host, map[string]any{
+		"action": "translate", "text": "Hello world",
+	})
+	if !reply.OK || reply.Translation != "你好，世界" || reply.Service != "mymemory" {
+		t.Fatalf("answer = %s", raw)
+	}
+	if len(host.networked) != 2 {
+		t.Fatalf("networked = %+v", host.networked)
+	}
+	if !strings.Contains(host.networked[0].URL, "translate.googleapis.com") ||
+		!strings.Contains(host.networked[1].URL, "api.mymemory.translated.net") {
+		t.Fatalf("order = %+v", host.networked)
+	}
+}
+
+func TestTranslateNamesBothServicesWhenBothFail(t *testing.T) {
+	host := newHost(t)
+	host.networkStatus = map[string]int{
+		"translate.googleapis.com":    503,
+		"api.mymemory.translated.net": 429,
+	}
+	_, raw := invoke(t, host, map[string]any{
+		"action": "translate", "text": "Hello world",
+	})
+	if !strings.Contains(raw, "翻译服务不可用") ||
+		!strings.Contains(raw, "Google") || !strings.Contains(raw, "MyMemory") {
+		t.Fatalf("answer = %s", raw)
+	}
 }
 
 func TestTranslateRefusesAnUnnamedTarget(t *testing.T) {
 	host := newHost(t)
-	host.files[prefsKey] = []byte(`{"translate":true}`)
 	_, raw := invoke(t, host, map[string]any{
 		"action": "translate", "text": "Hello", "target": "zh_CN;drop",
 	})
 	if !strings.Contains(raw, "目标语言无效") {
 		t.Fatalf("answer = %s", raw)
+	}
+	if len(host.networked) != 0 {
+		t.Fatalf("a refused target reached the network: %+v", host.networked)
 	}
 }
