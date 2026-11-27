@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // A compatible service is one the reader names: the manifest declares the
@@ -17,31 +18,41 @@ import (
 // vendor's model list, or a key: the address, the model and the credential
 // all come from the reader, through the host.
 //
-// The address setting holds an origin only. The path below is the service
-// family's own, so a reader pasting an OpenAI-style base URL does not have to
-// guess which suffix the extension appends.
+// The address setting holds an origin only (D-1185), so the path is composed
+// here: the service family's own by default, or the one the reader typed when
+// their gateway serves that family under a prefix or names a deployment in the
+// path. The host compares the request's origin with the declared destination
+// and never inspects the path (D-1189), which is why the path can be a plain
+// setting of its own.
 type compatService struct {
 	Label        string
 	URLKey       string
+	PathKey      string
 	ModelKey     string
 	DefaultModel string
-	Path         string
+	DefaultPath  string
 }
+
+// maxCompatPath matches the string settings' ceiling; the host refuses a
+// longer value when it is saved, and the runtime says so as a sentence.
+const maxCompatPath = 256
 
 var (
 	openAICompat = compatService{
 		Label:        "OpenAI 兼容",
 		URLKey:       "openaiurl",
+		PathKey:      "openaipath",
 		ModelKey:     "openaimodel",
 		DefaultModel: "gpt-4o-mini",
-		Path:         "/v1/chat/completions",
+		DefaultPath:  "/v1/chat/completions",
 	}
 	claudeCompat = compatService{
 		Label:        "Claude 兼容",
 		URLKey:       "claudeurl",
+		PathKey:      "claudepath",
 		ModelKey:     "claudemodel",
 		DefaultModel: "claude-sonnet-4-5",
-		Path:         "/v1/messages",
+		DefaultPath:  "/v1/messages",
 	}
 )
 
@@ -65,11 +76,42 @@ func (service compatService) endpoint(settings map[string]any) (string, string, 
 	if err != nil {
 		return "", "", err
 	}
+	path, err := service.path(settings)
+	if err != nil {
+		return "", "", err
+	}
 	model := strings.TrimSpace(settingText(settings, service.ModelKey))
 	if model == "" {
 		model = service.DefaultModel
 	}
-	return origin + service.Path, model, nil
+	return origin + path, model, nil
+}
+
+// path resolves the request path: the reader's own when the setting holds one,
+// the service family's default otherwise. Only a path is accepted — the origin
+// belongs to the address setting, and a query or fragment would smuggle part
+// of the request past the host's origin check, so both are refused here with a
+// sentence naming the setting.
+func (service compatService) path(settings map[string]any) (string, error) {
+	raw := strings.TrimSpace(settingText(settings, service.PathKey))
+	if raw == "" {
+		return service.DefaultPath, nil
+	}
+	if len(raw) > maxCompatPath {
+		return "", fmt.Errorf("%s的请求路径过长，最多 %d 个字符", service.Label, maxCompatPath)
+	}
+	if strings.ContainsFunc(raw, unicode.IsControl) || strings.ContainsFunc(raw, unicode.IsSpace) {
+		return "", fmt.Errorf("%s的请求路径不能包含空白或控制字符", service.Label)
+	}
+	if !strings.HasPrefix(raw, "/") {
+		return "", fmt.Errorf("%s的请求路径要以 / 开头，例如 %s", service.Label, service.DefaultPath)
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme != "" || parsed.Host != "" || parsed.User != nil ||
+		parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" || parsed.Opaque != "" {
+		return "", fmt.Errorf("%s的请求路径只填路径部分，不要带协议、主机、查询或片段", service.Label)
+	}
+	return parsed.EscapedPath(), nil
 }
 
 // origin validates the one address the reader typed. The host applies the

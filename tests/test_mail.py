@@ -395,9 +395,21 @@ class PageTests(unittest.TestCase):
                          ["openaiurl", "claudeurl"])
         settings = {setting["key"]: setting for setting in MANIFEST["settings"]}
         self.assertLessEqual(len(settings), 8)
-        for key, host in (("openaiurl", None), ("claudeurl", None)):
+        for key in ("openaiurl", "claudeurl"):
             self.assertEqual(settings[key]["type"], "string")
             self.assertLessEqual(settings[key]["maxLength"], 256)
+        # The request path is the reader's own too, but it is a plain string:
+        # only the address is a configured destination, and the host compares
+        # the request's origin, never its path (D-1189).
+        for key in ("openaipath", "claudepath"):
+            self.assertEqual(settings[key]["type"], "string")
+            self.assertEqual(settings[key]["default"], "")
+            self.assertLessEqual(settings[key]["maxLength"], 256)
+            self.assertNotIn(key, MANIFEST["runtime"]["configuredHosts"])
+        translate_go = (PACKAGE / "src" / "internal" / "translate" / "compat.go").read_text(
+            encoding="utf-8")
+        for key in ("openaipath", "claudepath"):
+            self.assertIn(key, translate_go)
         self.assertEqual(settings["openaikey"]["type"], "secret")
         self.assertEqual(settings["openaikey"]["host"], "openaiurl")
         self.assertEqual(settings["claudekey"]["type"], "secret")

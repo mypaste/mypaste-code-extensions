@@ -943,7 +943,12 @@ sent anywhere. Five services are built in: three keyless ones — Google Transla
 Bilibili's Index-Translate (`index-translate.bilibili.com`, Chinese, English and
 Japanese only, streamed as server-sent events) — and two the reader names, any
 OpenAI-compatible service (`{address}/v1/chat/completions`) and any
-Anthropic-compatible one (`{address}/v1/messages`). The settings sheet picks the
+Anthropic-compatible one (`{address}/v1/messages`). The path is the reader's
+too: a gateway that serves the family under its own prefix (or a deployment
+named in the path) takes it from the 请求路径 setting, and an empty value means
+the family's own path. The address stays an origin because the host compares
+the request's origin with the declared destination and never its path (D-1185,
+D-1189). The settings sheet picks the
 preferred one (翻译服务); when it fails — rate limited, unreachable or answering
 garbage — Google or MyMemory is tried in the same request, so a bad day at one
 service does not take translation away, and a service that cannot take the

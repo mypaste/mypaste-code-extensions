@@ -530,6 +530,61 @@ func TestCompatServiceWithoutAnAddressSaysWhereToFixIt(t *testing.T) {
 	}
 }
 
+// A gateway that serves the family under its own prefix is reached at the path
+// the reader typed; the default stays the family's own path.
+func TestCompatServicesTakeTheReadersPath(t *testing.T) {
+	caller := &fakeCaller{bodies: map[string]string{
+		"api.example.com": chat("你好"),
+		"gw.example.com":  messages("你好"),
+	}}
+	openAISettings := map[string]any{
+		"openaiurl":  "https://api.example.com",
+		"openaipath": "/openai/v1/chat/completions",
+	}
+	if _, err := Block(context.Background(), caller, "Hello", AutoTarget, "openai", openAISettings); err != nil {
+		t.Fatalf("Block: %v", err)
+	}
+	if got := caller.requests[0].URL; got != "https://api.example.com/openai/v1/chat/completions" {
+		t.Fatalf("openai url = %q", got)
+	}
+	claudeSettings := map[string]any{
+		"claudeurl":  "https://gw.example.com",
+		"claudepath": "/anthropic/v1/messages",
+	}
+	if _, err := Block(context.Background(), caller, "Hello", AutoTarget, "claude", claudeSettings); err != nil {
+		t.Fatalf("Block: %v", err)
+	}
+	if got := caller.requests[1].URL; got != "https://gw.example.com/anthropic/v1/messages" {
+		t.Fatalf("claude url = %q", got)
+	}
+	// An empty path is the protocol's own.
+	for _, service := range []compatService{openAICompat, claudeCompat} {
+		path, err := service.path(map[string]any{service.PathKey: "  "})
+		if err != nil || path != service.DefaultPath {
+			t.Fatalf("%s: path = %q, %v", service.Label, path, err)
+		}
+	}
+}
+
+// The path setting holds a path and nothing else: a query, a fragment or a
+// whole address would put part of the request outside what the host compares.
+func TestCompatPathRefusesAnythingButAPath(t *testing.T) {
+	for _, raw := range []string{
+		"https://api.example.com/v1/chat/completions",
+		"/v1/chat/completions?key=1",
+		"/v1/chat/completions#frag",
+		"/v1/ chat",
+		"/v1/chat\tcompletions",
+		"v1/chat/completions",
+		"/" + strings.Repeat("a", maxCompatPath),
+	} {
+		settings := map[string]any{"openaiurl": "https://api.example.com", "openaipath": raw}
+		if _, _, err := openAICompat.endpoint(settings); err == nil {
+			t.Fatalf("%q was accepted", raw)
+		}
+	}
+}
+
 func TestChainOrder(t *testing.T) {
 	names := func(order []service) []string {
 		out := make([]string, 0, len(order))

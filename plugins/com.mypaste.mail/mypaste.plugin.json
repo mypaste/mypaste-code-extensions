@@ -3,7 +3,7 @@
   "kind": "ui",
   "id": "com.mypaste.mail",
   "name": "来信",
-  "version": "1.1.11",
+  "version": "1.1.12",
   "description": "在设置窗口里读收件箱：直接连接 IMAP（Gmail、QQ 邮箱、163、Outlook、iCloud 或自定义服务器）。按来信、待读、通知、稍后、标星分类阅读，J K 翻阅、U 标已读、F 标星、S 稍后。在信件工具栏点「翻译」时逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或你自己填写的 OpenAI / Claude 兼容服务，首选出错自动改用备用。授权码、令牌与 API 密钥只由宿主保存；这一版只读，不删除、移动或发送邮件。",
   "capabilities": [
     "entity.read",
@@ -29,7 +29,15 @@
       "key": "openaiurl",
       "type": "string",
       "title": "OpenAI 兼容服务地址",
-      "description": "只填协议、主机与端口，例如 https://api.openai.com 或 http://192.168.1.10:11434（http 会明文发送）；扩展自己拼上 /v1/chat/completions。",
+      "description": "只填协议、主机与端口，例如 https://api.openai.com 或 http://192.168.1.10:11434（http 会明文发送）；请求路径见下一项。",
+      "default": "",
+      "maxLength": 256
+    },
+    {
+      "key": "openaipath",
+      "type": "string",
+      "title": "OpenAI 兼容请求路径",
+      "description": "留空用 /v1/chat/completions；网关把接口放在别的前缀下时填自己的路径，例如 /openai/v1/chat/completions。只填以 / 开头的路径，不要带协议、主机、查询或片段。",
       "default": "",
       "maxLength": 256
     },
@@ -52,7 +60,15 @@
       "key": "claudeurl",
       "type": "string",
       "title": "Claude 兼容服务地址",
-      "description": "只填协议、主机与端口，例如 https://api.anthropic.com，或内网地址 http://192.168.1.10:11434（http 会明文发送）；扩展自己拼上 /v1/messages。",
+      "description": "只填协议、主机与端口，例如 https://api.anthropic.com，或内网地址 http://192.168.1.10:11434（http 会明文发送）；请求路径见下一项。",
+      "default": "",
+      "maxLength": 256
+    },
+    {
+      "key": "claudepath",
+      "type": "string",
+      "title": "Claude 兼容请求路径",
+      "description": "留空用 /v1/messages；网关把接口放在别的前缀下时填自己的路径，例如 /anthropic/v1/messages。只填以 / 开头的路径，不要带协议、主机、查询或片段。",
       "default": "",
       "maxLength": 256
     },
