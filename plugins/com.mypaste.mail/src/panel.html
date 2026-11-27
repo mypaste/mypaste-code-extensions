@@ -433,6 +433,20 @@
     margin-top: 7px;
     font-size: 11px; line-height: 1.6; color: var(--ink-soft);
   }
+  /* A mark inside the letter — a bullet, a rule, a spacer — is drawn as
+     itself: no picture card, no caption. A newsletter that ships a 13×14
+     bullet with a placeholder alt is not showing a broken picture. */
+  .letter-body .mail-figure.mail-mark {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    display: inline-block;
+  }
+  .letter-body .mail-figure.mail-mark img { display: inline-block; }
+  /* A picture the page could not fetch says so in place of the sender's alt. */
+  .letter-body .mail-figure.mail-failed img { display: none; }
+  .letter-body .mail-figure.mail-failed figcaption { margin-top: 0; }
   .letter-body .mail-bold { font-weight: 600; }
   .letter-body .mail-italic { font-style: italic; }
   .letter-body .mail-underline { text-decoration: underline; }
@@ -998,7 +1012,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.14</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.15</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1065,6 +1079,9 @@
   var CHORD_GLYPHS = { meta: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧" };
   var DEFAULT_CHORD = "meta+p";
   var CACHE_LIMIT = 40;
+  /* A letter's picture no larger than this in both directions is a mark the
+     letter drew — a bullet, a rule, a tracking pixel — not a picture to frame. */
+  var MARK_PX = 16;
 
   var root = document.documentElement;
   var callSeq = 0;
@@ -1075,7 +1092,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.14",
+    version: "1.1.15",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1577,7 +1594,34 @@
     picture.setAttribute("src", uri);
     picture.setAttribute("alt", block.text || "");
     figure.appendChild(picture);
-    if (block.text) figure.appendChild(node("figcaption", null, block.text));
+    var caption = block.text ? node("figcaption", null, block.text) : null;
+    if (caption) figure.appendChild(caption);
+    /* Newsletters ship their bullets, rules and tracking pixels as images, and
+       many give them a placeholder alt while the real picture loads — 「加载中...」
+       is the sender's word, not this reader's. A picture that arrives no larger
+       than a mark is drawn as the mark it is: no card around it, no caption
+       under it, so a bullet never reads as a picture that failed. */
+    function settle() {
+      if (!picture.naturalWidth) return;
+      if (picture.naturalWidth > MARK_PX && picture.naturalHeight > MARK_PX) return;
+      figure.classList.add("mail-mark");
+      /* The sender's placeholder is not this picture's name once the picture
+         turns out to be a mark; leaving it on would put 「加载中...」 in a
+         tooltip over a bullet. */
+      picture.setAttribute("alt", "");
+      if (caption && caption.parentNode) caption.parentNode.removeChild(caption);
+      caption = null;
+    }
+    picture.addEventListener("load", settle);
+    if (picture.complete) settle();
+    /* The page loads every remote picture itself, so a failed fetch has to say
+       so here; the sender's alt text alone would look like a picture still on
+       its way. */
+    picture.addEventListener("error", function () {
+      figure.classList.add("mail-failed");
+      if (caption) caption.textContent = "图片未能加载";
+      else figure.appendChild(node("figcaption", null, "图片未能加载"));
+    });
     return figure;
   }
 

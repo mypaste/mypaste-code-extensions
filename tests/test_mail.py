@@ -290,6 +290,16 @@ class PageTests(unittest.TestCase):
         self.assertIn('picture.setAttribute("src", uri)', body)
         self.assertIn('block.kind === "image"', SOURCE)
         self.assertIn("mail-figure", SOURCE)
+        # A bullet or tracking pixel the letter ships as an image is drawn as
+        # the mark it is, not as a picture card captioned with the sender's
+        # placeholder text. The size is read from the picture once it arrives.
+        self.assertIn("picture.naturalWidth > MARK_PX", body)
+        self.assertIn('figure.classList.add("mail-mark")', body)
+        self.assertIn("var MARK_PX = 16;", SOURCE)
+        self.assertIn(".mail-figure.mail-mark", SOURCE)
+        # A remote picture the page cannot fetch must say so on the page.
+        self.assertIn('figure.classList.add("mail-failed")', body)
+        self.assertIn("图片未能加载", body)
 
     def test_opening_a_letter_refreshes_the_unread_count(self) -> None:
         opened = re.search(r"function openMessage\(uid\) \{(.*?)\n  \}", SOURCE, re.S)

@@ -974,8 +974,12 @@ falls back to the alt text. The page draws those blocks with its own type,
 and clicking a link in the body copies its address. Links also become a list
 under the body, and an attachment is a chip with its name and size whose bytes
 are never fetched; the one thing a letter can make the page fetch is a remote
-picture, loaded as an `<img>` when its letter is opened. The
-version is read-only — no send, delete, move or draft — and keeps no body on
+picture, loaded as an `<img>` when its letter is opened. A picture that arrives
+no larger than a mark in both directions — a bullet, a rule, a tracking pixel,
+often shipped with a lazy-load placeholder as its alt — is drawn as the mark it
+is, with no card and no caption; and a picture the page cannot fetch says so in
+place of the sender's alt, since the page, not the runtime, does the loading.
+The version is read-only — no send, delete, move or draft — and keeps no body on
 disk: a letter is fetched each time it is opened, the list cache holds only the
 fields a row draws, and the account documents, preferences and star and snooze
 marks are otherwise what stays. The second
