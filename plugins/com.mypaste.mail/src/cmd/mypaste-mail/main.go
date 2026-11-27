@@ -28,7 +28,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.1.10"
+const Version = "1.1.11"
 
 const (
 	commandRequest = "mail.call"
@@ -56,6 +56,10 @@ type invocation struct {
 	CommandID string `json:"commandId"`
 	Deadline  int64  `json:"deadlineUnixMs"`
 	Input     *input `json:"input,omitempty"`
+	// Settings are the declared non-secret settings the host attached to this
+	// invocation (PLUGINS.md §4). Secrets never appear here: the host adds the
+	// credential to the request itself (D-1177, D-1185).
+	Settings map[string]any `json:"settings,omitempty"`
 }
 
 type failure struct {
@@ -183,7 +187,7 @@ func run(ctx context.Context, client *hook.Client, call invocation) (string, err
 	if err := json.Unmarshal([]byte(call.Input.Text), &asked); err != nil {
 		return "", errors.New("请求内容无法解析")
 	}
-	repo := &repository{client: client}
+	repo := &repository{client: client, settings: call.Settings}
 	reply, err := dispatch(ctx, repo, asked)
 	if err != nil {
 		return encode(answer{OK: false, Error: failureOf(err)})
@@ -238,7 +242,8 @@ func (r *repository) translate(ctx context.Context, text, target string) (answer
 	if target == "" {
 		target = translate.AutoTarget
 	}
-	result, err := translate.Block(ctx, r.client, text, target, prefs.TranslateService)
+	result, err := translate.Block(
+		ctx, r.client, text, target, prefs.TranslateService, r.settings)
 	if err != nil {
 		return answer{}, err
 	}
@@ -248,7 +253,12 @@ func (r *repository) translate(ctx context.Context, text, target string) (answer
 
 // --- repository -----------------------------------------------------------
 
-type repository struct{ client *hook.Client }
+// repository is one invocation's view: the host proxy it speaks through, and
+// the settings the host attached to this call.
+type repository struct {
+	client   *hook.Client
+	settings map[string]any
+}
 
 func (r *repository) load(ctx context.Context) (answer, error) {
 	accounts, err := r.accounts(ctx)

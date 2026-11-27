@@ -970,7 +970,7 @@
       <div class="setting">
         <span class="grow">
           <span class="name">翻译服务</span>
-          <span class="why">在信件工具栏点「翻译」时才把原文分段发出去；首选服务出错时会自动改用另一个。译文不保存。</span>
+          <span class="why">在信件工具栏点「翻译」时才把原文分段发出去；首选服务出错时会自动改用另一个。Google、MyMemory 与 Index-Translate 不用配置；OpenAI / Claude 兼容服务的地址与密钥在 设置 › 扩展 › 来信 里填写。译文不保存。</span>
         </span>
         <select id="pref-trans-service" aria-label="翻译服务"></select>
       </div>
@@ -979,7 +979,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.10</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.11</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1033,7 +1033,10 @@
      them; the runtime refuses any other name. */
   var TRANS_SERVICES = [
     { id: "google", label: "Google 翻译" },
-    { id: "mymemory", label: "MyMemory" }
+    { id: "mymemory", label: "MyMemory" },
+    { id: "bilibili", label: "B 站 Index-Translate" },
+    { id: "openai", label: "OpenAI 兼容" },
+    { id: "claude", label: "Claude 兼容" }
   ];
   var DEFAULT_TRANS_SERVICE = "google";
   /* The chord that opens the account picker. Modifiers are spelled in the
@@ -1053,7 +1056,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.10",
+    version: "1.1.11",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },

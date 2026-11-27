@@ -78,7 +78,9 @@ class ManifestTests(unittest.TestCase):
             "mode": "command",
             "entrypoint": "mail",
             "networkHosts": ["translate.googleapis.com",
-                             "api.mymemory.translated.net"],
+                             "api.mymemory.translated.net",
+                             "index-translate.bilibili.com"],
+            "configuredHosts": ["openaiurl", "claudeurl"],
         })
 
     def test_the_menu_page_ships_and_fits_the_host_cap(self) -> None:
@@ -345,13 +347,17 @@ class PageTests(unittest.TestCase):
         # bulk switch anywhere.
         self.assertEqual(MANIFEST["runtime"].get("networkHosts"),
                          ["translate.googleapis.com",
-                          "api.mymemory.translated.net"])
+                          "api.mymemory.translated.net",
+                          "index-translate.bilibili.com"])
         self.assertIn("network.outbound", MANIFEST["capabilities"])
         self.assertIn("network.outbound", MANIFEST["commands"][0]["capabilities"])
         translate_go = (PACKAGE / "src" / "internal" / "translate" /
                         "translate.go").read_text(encoding="utf-8")
         self.assertIn("translate.googleapis.com", translate_go)
         self.assertIn("api.mymemory.translated.net", translate_go)
+        bilibili_go = (PACKAGE / "src" / "internal" / "translate" /
+                       "bilibili.go").read_text(encoding="utf-8")
+        self.assertIn("index-translate.bilibili.com", bilibili_go)
         gate = re.search(r"func \(r \*repository\) translate\(.*?\n\}", MAIN, re.S)
         self.assertIsNotNone(gate)
         self.assertIn("prefs.TranslateService", gate.group(0))
@@ -379,6 +385,34 @@ class PageTests(unittest.TestCase):
         declared = re.search(r"var Services = \[\]string\{([^}]*)\}", translate_go)
         self.assertIsNotNone(declared)
         self.assertEqual(offered, re.findall(r'"([a-z]+)"', declared.group(1)))
+
+    def test_the_compat_services_keep_their_keys_in_the_host(self) -> None:
+        # A compatible service is one the reader names: its address is a
+        # configuredHosts setting, and its key is a secret tied to that key
+        # (D-1031, D-1185). The runtime receives only the non-secret settings;
+        # the page never sees a key at all.
+        self.assertEqual(MANIFEST["runtime"].get("configuredHosts"),
+                         ["openaiurl", "claudeurl"])
+        settings = {setting["key"]: setting for setting in MANIFEST["settings"]}
+        self.assertLessEqual(len(settings), 8)
+        for key, host in (("openaiurl", None), ("claudeurl", None)):
+            self.assertEqual(settings[key]["type"], "string")
+            self.assertLessEqual(settings[key]["maxLength"], 256)
+        self.assertEqual(settings["openaikey"]["type"], "secret")
+        self.assertEqual(settings["openaikey"]["host"], "openaiurl")
+        self.assertEqual(settings["claudekey"]["type"], "secret")
+        self.assertEqual(settings["claudekey"]["host"], "claudeurl")
+        self.assertEqual(settings["claudekey"].get("header"), "x-api-key")
+        # The runtime only ever reads the address and the model from its
+        # settings; neither a secret's key nor its value is named in the code
+        # that ships. (The test file names one to prove it is not forwarded.)
+        for name in ("src", "cmd"):
+            for path in (PACKAGE / name).rglob("*.go"):
+                if path.name.endswith("_test.go"):
+                    continue
+                text = path.read_text(encoding="utf-8")
+                self.assertNotIn("openaikey", text, path)
+                self.assertNotIn("claudekey", text, path)
 
     def test_the_shipped_page_is_the_build_of_the_source(self) -> None:
         digest = hashlib.sha256((PACKAGE / "src" / "panel.html").read_bytes()).hexdigest()

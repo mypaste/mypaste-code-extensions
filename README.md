@@ -938,12 +938,20 @@ carries a 翻译 button (T) and translation is asked for one letter at a time:
 opened, every block of the letter keeps its own line and gains a quieter
 translation underneath, and the original travels through the host's
 `network.outbound` proxy block by block — a letter nobody asked about is never
-sent anywhere. Two keyless services are built in, Google Translate
-(`translate.googleapis.com`) and MyMemory (`api.mymemory.translated.net`), both
-declared in the manifest; the settings sheet picks the preferred one (翻译服务),
-and when it fails — rate limited, unreachable or answering garbage — the other
-one is tried in the same request, so a bad day at one service does not take
-translation away. The translation is drawn only and never stored, closing the
+sent anywhere. Five services are built in: three keyless ones — Google Translate
+(`translate.googleapis.com`), MyMemory (`api.mymemory.translated.net`) and
+Bilibili's Index-Translate (`index-translate.bilibili.com`, Chinese, English and
+Japanese only, streamed as server-sent events) — and two the reader names, any
+OpenAI-compatible service (`{address}/v1/chat/completions`) and any
+Anthropic-compatible one (`{address}/v1/messages`). The settings sheet picks the
+preferred one (翻译服务); when it fails — rate limited, unreachable or answering
+garbage — Google or MyMemory is tried in the same request, so a bad day at one
+service does not take translation away, and a service that cannot take the
+target direction (Index-Translate outside zh/en/ja) is skipped rather than asked.
+A compatible service's address is a `configuredHosts` setting and its key is a
+`secret` setting tied to that address: the host saves the key and adds it to the
+one destination, so neither the runtime nor the page ever holds it (D-1031,
+D-1185). The translation is drawn only and never stored, closing the
 button removes the lines at once, and redrawing the same letter never asks
 twice. The letter
 keeps its own layout: the runtime reads the HTML part into paragraphs,

@@ -75,7 +75,7 @@ func TestBlockTranslatesOneLine(t *testing.T) {
 	caller := &fakeCaller{bodies: map[string]string{
 		"translate.googleapis.com": dj("你好，世界", "en"),
 	}}
-	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "google")
+	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "google", nil)
 	if err != nil {
 		t.Fatalf("Block: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestBlockFlipsTheDirectionForChinese(t *testing.T) {
 	caller := &fakeCaller{bodies: map[string]string{
 		"translate.googleapis.com": dj("Hello world", "zh-CN"),
 	}}
-	result, err := Block(context.Background(), caller, "你好，世界", AutoTarget, "google")
+	result, err := Block(context.Background(), caller, "你好，世界", AutoTarget, "google", nil)
 	if err != nil {
 		t.Fatalf("Block: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestBlockPrefersTheChosenService(t *testing.T) {
 	caller := &fakeCaller{bodies: map[string]string{
 		"api.mymemory.translated.net": memory("你好，世界", "en"),
 	}}
-	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "mymemory")
+	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "mymemory", nil)
 	if err != nil {
 		t.Fatalf("Block: %v", err)
 	}
@@ -137,7 +137,7 @@ func TestBlockFallsBackToTheOtherService(t *testing.T) {
 		status: map[string]int{"translate.googleapis.com": 429},
 		bodies: map[string]string{"api.mymemory.translated.net": memory("你好，世界", "en")},
 	}
-	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "google")
+	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "google", nil)
 	if err != nil {
 		t.Fatalf("Block: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestBlockNamesBothServicesWhenBothFail(t *testing.T) {
 			"translate.googleapis.com":    status,
 			"api.mymemory.translated.net": status,
 		}}
-		_, err := Block(context.Background(), caller, "Hello", "zh-CN", "google")
+		_, err := Block(context.Background(), caller, "Hello", "zh-CN", "google", nil)
 		if err == nil || !strings.Contains(err.Error(), want) ||
 			!strings.Contains(err.Error(), "Google") ||
 			!strings.Contains(err.Error(), "MyMemory") {
@@ -172,7 +172,7 @@ func TestBlockNamesBothServicesWhenBothFail(t *testing.T) {
 		"translate.googleapis.com":    "not json",
 		"api.mymemory.translated.net": "not json",
 	}}
-	if _, err := Block(context.Background(), caller, "Hello", "zh-CN", "google"); err == nil ||
+	if _, err := Block(context.Background(), caller, "Hello", "zh-CN", "google", nil); err == nil ||
 		!strings.Contains(err.Error(), "无法解析翻译结果") {
 		t.Fatalf("broken answers: err = %v", err)
 	}
@@ -189,7 +189,7 @@ func TestBlockKeepsTheWholeBlockInsideTheHostBudget(t *testing.T) {
 			"api.mymemory.translated.net": memory("A long paragraph.", "zh-CN"),
 		},
 	}
-	result, err := Block(context.Background(), caller, text, AutoTarget, "google")
+	result, err := Block(context.Background(), caller, text, AutoTarget, "google", nil)
 	if err != nil {
 		t.Fatalf("Block: %v", err)
 	}
@@ -211,18 +211,18 @@ func TestBlockKeepsTheWholeBlockInsideTheHostBudget(t *testing.T) {
 func TestBlockRefusesWhatItCannotDo(t *testing.T) {
 	caller := &fakeCaller{}
 	for _, target := range []string{"", "EN", "zh_CN", "zh-CN;drop", "../../x"} {
-		if _, err := Block(context.Background(), caller, "Hello", target, "google"); err == nil {
+		if _, err := Block(context.Background(), caller, "Hello", target, "google", nil); err == nil {
 			t.Fatalf("target %q was accepted", target)
 		}
 	}
-	if _, err := Block(context.Background(), caller, "Hello", "zh-CN", "deepl"); err == nil {
+	if _, err := Block(context.Background(), caller, "Hello", "zh-CN", "deepl", nil); err == nil {
 		t.Fatal("an unknown service was accepted")
 	}
-	if _, err := Block(context.Background(), caller, "  ", AutoTarget, "google"); err == nil {
+	if _, err := Block(context.Background(), caller, "  ", AutoTarget, "google", nil); err == nil {
 		t.Fatal("empty text was accepted")
 	}
 	if _, err := Block(context.Background(), caller,
-		strings.Repeat("a", MaxBlockRunes+1), AutoTarget, "google"); err == nil {
+		strings.Repeat("a", MaxBlockRunes+1), AutoTarget, "google", nil); err == nil {
 		t.Fatal("an over-long block was accepted")
 	}
 	if len(caller.requests) != 0 {
@@ -235,7 +235,7 @@ func TestBlockChunksALongBlock(t *testing.T) {
 		"translate.googleapis.com": dj("译文。", "en"),
 	}}
 	text := strings.Repeat("One sentence here. ", 90) // ~1710 runes
-	result, err := Block(context.Background(), caller, text, "zh-CN", "google")
+	result, err := Block(context.Background(), caller, text, "zh-CN", "google", nil)
 	if err != nil {
 		t.Fatalf("Block: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestMyMemoryChunksStayUnderItsLimit(t *testing.T) {
 		"api.mymemory.translated.net": memory("译。", "en"),
 	}}
 	text := strings.Repeat("One sentence here. ", 52) // ~1000 runes
-	result, err := Block(context.Background(), caller, text, "zh-CN", "mymemory")
+	result, err := Block(context.Background(), caller, text, "zh-CN", "mymemory", nil)
 	if err != nil {
 		t.Fatalf("Block: %v", err)
 	}
@@ -272,5 +272,281 @@ func TestMyMemoryChunksStayUnderItsLimit(t *testing.T) {
 	}
 	if result.Service != "mymemory" {
 		t.Fatalf("service = %q", result.Service)
+	}
+}
+
+// sse renders an Index-Translate answer: one delta per frame, then [DONE].
+func sse(parts ...string) string {
+	var body strings.Builder
+	for _, part := range parts {
+		encoded, err := json.Marshal(map[string]any{
+			"choices": []map[string]any{{
+				"delta":         map[string]string{"content": part},
+				"finish_reason": nil,
+			}},
+		})
+		if err != nil {
+			panic(err)
+		}
+		body.WriteString("data: " + string(encoded) + "\n\n")
+	}
+	body.WriteString("data: [DONE]\n\n")
+	return body.String()
+}
+
+func sseTruncated(part string) string {
+	encoded, err := json.Marshal(map[string]any{
+		"choices": []map[string]any{{
+			"delta":         map[string]string{"content": part},
+			"finish_reason": "length",
+		}},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return "data: " + string(encoded) + "\n\n"
+}
+
+func jsonBody(t *testing.T, request hook.NetworkRequest) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
+		t.Fatalf("body %q: %v", request.Body, err)
+	}
+	return body
+}
+
+func chat(translation string) string {
+	encoded, err := json.Marshal(map[string]any{
+		"choices": []map[string]any{{
+			"message":       map[string]string{"content": translation},
+			"finish_reason": "stop",
+		}},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return string(encoded)
+}
+
+func messages(translation string) string {
+	encoded, err := json.Marshal(map[string]any{
+		"content":     []map[string]string{{"type": "text", "text": translation}},
+		"stop_reason": "end_turn",
+	})
+	if err != nil {
+		panic(err)
+	}
+	return string(encoded)
+}
+
+func TestBilibiliTranslatesEnglishIntoChinese(t *testing.T) {
+	caller := &fakeCaller{bodies: map[string]string{
+		"index-translate.bilibili.com": sse("你好", "，世界"),
+	}}
+	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "bilibili", nil)
+	if err != nil {
+		t.Fatalf("Block: %v", err)
+	}
+	if result.Translation != "你好，世界" || result.Service != "bilibili" ||
+		result.Source != "en" || result.Target != "zh-CN" {
+		t.Fatalf("result = %+v", result)
+	}
+	if len(caller.requests) != 1 {
+		t.Fatalf("requests = %d", len(caller.requests))
+	}
+	request := caller.requests[0]
+	if request.URL != bilibiliEndpoint {
+		t.Fatalf("url = %q", request.URL)
+	}
+	body := jsonBody(t, request)
+	if body["source_lang"] != "en" || body["target_lang"] != "zh" ||
+		body["model"] != bilibiliModel {
+		t.Fatalf("body = %+v", body)
+	}
+	if body["text"] != "Hello world" {
+		t.Fatalf("text = %v", body["text"])
+	}
+	if tokens, _ := body["max_tokens"].(float64); int(tokens) != bilibiliMinTokens {
+		t.Fatalf("max_tokens = %v", body["max_tokens"])
+	}
+}
+
+func TestBilibiliTranslatesJapaneseIntoChinese(t *testing.T) {
+	caller := &fakeCaller{bodies: map[string]string{
+		"index-translate.bilibili.com": sse("你好，世界"),
+	}}
+	result, err := Block(context.Background(), caller, "こんにちは世界", AutoTarget, "bilibili", nil)
+	if err != nil {
+		t.Fatalf("Block: %v", err)
+	}
+	if result.Source != "ja" || result.Target != "zh-CN" {
+		t.Fatalf("result = %+v", result)
+	}
+	body := jsonBody(t, caller.requests[0])
+	if body["source_lang"] != "ja" || body["target_lang"] != "zh" {
+		t.Fatalf("body = %+v", body)
+	}
+}
+
+// A target Index-Translate cannot take leaves it out of the chain rather than
+// asking it and drawing its refusal.
+func TestBilibiliIsSkippedForOtherTargets(t *testing.T) {
+	caller := &fakeCaller{bodies: map[string]string{
+		"translate.googleapis.com": dj("Hallo Welt", "en"),
+	}}
+	result, err := Block(context.Background(), caller, "Hello world", "de", "bilibili", nil)
+	if err != nil {
+		t.Fatalf("Block: %v", err)
+	}
+	if result.Service != "google" {
+		t.Fatalf("result = %+v", result)
+	}
+	if len(caller.requests) != 1 ||
+		!strings.Contains(caller.requests[0].URL, "translate.googleapis.com") {
+		t.Fatalf("requests = %+v", caller.requests)
+	}
+}
+
+func TestBilibiliRefusesAPairItDoesNotHave(t *testing.T) {
+	for _, probe := range []struct{ source, target string }{
+		{"Hello", "ja"},
+		{"你好", "zh-CN"},
+		{"Hello", "ko"},
+	} {
+		if _, _, err := bilibiliPair(detectSource(probe.source), probe.target); err == nil {
+			t.Fatalf("%s → %s was accepted", probe.source, probe.target)
+		}
+	}
+}
+
+func TestBilibiliTruncationFallsBack(t *testing.T) {
+	caller := &fakeCaller{bodies: map[string]string{
+		"index-translate.bilibili.com": sseTruncated("你好"),
+		"translate.googleapis.com":     dj("你好，世界", "en"),
+	}}
+	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "bilibili", nil)
+	if err != nil {
+		t.Fatalf("Block: %v", err)
+	}
+	if result.Service != "google" {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+func TestBilibiliTokensStayInRange(t *testing.T) {
+	for text, want := range map[string]int{
+		"hi":                      bilibiliMinTokens,
+		strings.Repeat("字", 500):  628,
+		strings.Repeat("字", 2000): bilibiliMaxTokens,
+	} {
+		if got := bilibiliTokens(text); got != want {
+			t.Fatalf("%d runes: tokens = %d, want %d", len([]rune(text)), got, want)
+		}
+	}
+}
+
+func TestOpenAICompatUsesTheReadersEndpoint(t *testing.T) {
+	caller := &fakeCaller{bodies: map[string]string{
+		"api.example.com": chat("你好，世界"),
+	}}
+	settings := map[string]any{"openaiurl": "https://api.example.com", "openaimodel": "my-model"}
+	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "openai", settings)
+	if err != nil {
+		t.Fatalf("Block: %v", err)
+	}
+	if result.Translation != "你好，世界" || result.Service != "openai" {
+		t.Fatalf("result = %+v", result)
+	}
+	request := caller.requests[0]
+	if request.URL != "https://api.example.com/v1/chat/completions" {
+		t.Fatalf("url = %q", request.URL)
+	}
+	body := jsonBody(t, request)
+	if body["model"] != "my-model" || body["stream"] != false {
+		t.Fatalf("body = %+v", body)
+	}
+	if _, present := request.Headers["authorization"]; present {
+		t.Fatalf("the runtime set a credential header: %+v", request.Headers)
+	}
+}
+
+func TestClaudeCompatUsesTheMessagesProtocol(t *testing.T) {
+	caller := &fakeCaller{bodies: map[string]string{
+		"192.168.1.10:8080": messages("你好，世界"),
+	}}
+	settings := map[string]any{"claudeurl": "http://192.168.1.10:8080"}
+	result, err := Block(context.Background(), caller, "Hello world", AutoTarget, "claude", settings)
+	if err != nil {
+		t.Fatalf("Block: %v", err)
+	}
+	if result.Translation != "你好，世界" || result.Service != "claude" {
+		t.Fatalf("result = %+v", result)
+	}
+	request := caller.requests[0]
+	if request.URL != "http://192.168.1.10:8080/v1/messages" {
+		t.Fatalf("url = %q", request.URL)
+	}
+	if request.Headers["anthropic-version"] != claudeVersion {
+		t.Fatalf("headers = %+v", request.Headers)
+	}
+	body := jsonBody(t, request)
+	if body["model"] != claudeCompat.DefaultModel {
+		t.Fatalf("model = %v", body["model"])
+	}
+	if _, ok := body["system"].(string); !ok {
+		t.Fatalf("system = %v", body["system"])
+	}
+}
+
+// The key lives in the host: it never appears in the runtime's settings, its
+// request body or its headers.
+func TestCompatServicesNeverCarryTheKey(t *testing.T) {
+	const key = "sk-should-not-travel"
+	caller := &fakeCaller{bodies: map[string]string{"api.example.com": chat("你好")}}
+	settings := map[string]any{
+		"openaiurl": "https://api.example.com",
+		"openaikey": key,
+	}
+	if _, err := Block(context.Background(), caller, "Hello", AutoTarget, "openai", settings); err != nil {
+		t.Fatalf("Block: %v", err)
+	}
+	request := caller.requests[0]
+	if strings.Contains(request.Body, key) {
+		t.Fatalf("the key reached the body: %s", request.Body)
+	}
+	for name, value := range request.Headers {
+		if strings.Contains(value, key) {
+			t.Fatalf("the key reached header %s", name)
+		}
+	}
+}
+
+func TestCompatServiceWithoutAnAddressSaysWhereToFixIt(t *testing.T) {
+	caller := &fakeCaller{}
+	_, err := Block(context.Background(), caller, "Hello", AutoTarget, "openai", nil)
+	if err == nil || !strings.Contains(err.Error(), "设置 › 扩展 › 来信") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestChainOrder(t *testing.T) {
+	names := func(order []service) []string {
+		out := make([]string, 0, len(order))
+		for _, provider := range order {
+			out = append(out, provider.name)
+		}
+		return out
+	}
+	if got := strings.Join(names(chain("bilibili", "zh-CN")), ","); got != "bilibili,google,mymemory" {
+		t.Fatalf("chain = %s", got)
+	}
+	// The chosen fallback is not listed twice.
+	if got := strings.Join(names(chain("google", "en")), ","); got != "google,mymemory" {
+		t.Fatalf("chain = %s", got)
+	}
+	// Index-Translate cannot reach a Korean target, so it is left out.
+	if got := strings.Join(names(chain("bilibili", "ko")), ","); got != "google,mymemory" {
+		t.Fatalf("chain = %s", got)
 	}
 }
