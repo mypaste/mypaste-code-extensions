@@ -112,6 +112,37 @@ func (c *Client) Call(ctx context.Context, service, method string, params any) (
 	}
 }
 
+// --- network.outbound ------------------------------------------------------
+
+// NetworkRequest is one host-proxied HTTPS request. The URL must name a host
+// the manifest declared; the host proxy performs it, so this runtime never
+// opens a socket or sees a certificate.
+type NetworkRequest struct {
+	URL     string            `json:"url"`
+	Method  string            `json:"method,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+	Body    string            `json:"body,omitempty"`
+}
+
+// NetworkResponse is the bounded answer the host proxy hands back.
+type NetworkResponse struct {
+	Status int    `json:"status"`
+	Body   string `json:"body"`
+}
+
+// Network performs one HTTPS request through the host proxy.
+func (c *Client) Network(ctx context.Context, request NetworkRequest) (NetworkResponse, error) {
+	raw, err := c.Call(ctx, "network.outbound", "", request)
+	if err != nil {
+		return NetworkResponse{}, err
+	}
+	var response NetworkResponse
+	if err := json.Unmarshal(raw, &response); err != nil {
+		return NetworkResponse{}, errors.New("无法解析网络回答")
+	}
+	return response, nil
+}
+
 // --- storage.plugin -------------------------------------------------------
 
 // ErrStorageMissing is the host's answer for an absent key, matched exactly.

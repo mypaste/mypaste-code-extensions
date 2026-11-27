@@ -24,10 +24,11 @@ import (
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/mailparse"
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/oauth"
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/store"
+	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/translate"
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.1.8"
+const Version = "1.1.9"
 
 const (
 	commandRequest = "mail.call"
@@ -98,6 +99,10 @@ type request struct {
 	Seen    *bool         `json:"seen,omitempty"`
 	Prefs   *store.Prefs  `json:"prefs,omitempty"`
 	Local   *store.Local  `json:"local,omitempty"`
+	// Text and Target belong to the translate action: one block of an open
+	// letter and the language to render it into.
+	Text   string `json:"text,omitempty"`
+	Target string `json:"target,omitempty"`
 }
 
 type messageView struct {
@@ -133,12 +138,16 @@ type answer struct {
 	Total    int           `json:"total,omitempty"`
 	// Fetched counts the messages this sync downloaded: zero means the window
 	// was already current and only flags moved.
-	Fetched  int       `json:"fetched,omitempty"`
-	SyncedAt string    `json:"syncedAt,omitempty"`
-	Message  *bodyView `json:"message,omitempty"`
-	SavedID  string    `json:"savedId,omitempty"`
-	Exists   int       `json:"exists,omitempty"`
-	Error    *failure  `json:"error,omitempty"`
+	Fetched  int    `json:"fetched,omitempty"`
+	SyncedAt string `json:"syncedAt,omitempty"`
+	// Translation is the translate action's answer for one block.
+	Translation string    `json:"translation,omitempty"`
+	Source      string    `json:"source,omitempty"`
+	Target      string    `json:"target,omitempty"`
+	Message     *bodyView `json:"message,omitempty"`
+	SavedID     string    `json:"savedId,omitempty"`
+	Exists      int       `json:"exists,omitempty"`
+	Error       *failure  `json:"error,omitempty"`
 }
 
 func main() {
@@ -201,6 +210,8 @@ func dispatch(ctx context.Context, repo *repository, asked request) (answer, err
 		return repo.sync(ctx, asked.ID)
 	case "message":
 		return repo.message(ctx, asked.ID, asked.UID)
+	case "translate":
+		return repo.translate(ctx, asked.Text, asked.Target)
 	case "seen":
 		if asked.Seen == nil {
 			return answer{}, errors.New("没有说明要标为已读还是未读")
@@ -209,6 +220,29 @@ func dispatch(ctx context.Context, repo *repository, asked request) (answer, err
 	default:
 		return answer{}, errors.New("未知的操作")
 	}
+}
+
+// translate renders one block of an open letter into another language, for
+// the reader's side-by-side view. The page asks once per block, so one
+// invocation stays inside the host's per-call budget: one preferences read
+// plus the proxied requests one block needs.
+func (r *repository) translate(ctx context.Context, text, target string) (answer, error) {
+	prefs, err := r.prefs(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	if !prefs.Translate {
+		return answer{}, errors.New("对照翻译没有打开")
+	}
+	if target == "" {
+		target = translate.AutoTarget
+	}
+	result, err := translate.Block(ctx, r.client, text, target)
+	if err != nil {
+		return answer{}, err
+	}
+	return answer{OK: true, Translation: result.Translation,
+		Source: result.Source, Target: result.Target}, nil
 }
 
 // --- repository -----------------------------------------------------------

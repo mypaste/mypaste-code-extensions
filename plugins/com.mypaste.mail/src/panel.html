@@ -392,6 +392,19 @@
     border-left: 2px solid var(--line);
     color: var(--ink-soft);
   }
+  /* The side-by-side translation of one block: a quiet line under the
+     original, in the reader's own type, never the letter's. */
+  .letter-body .mail-trans {
+    margin: -9px 0 15px;
+    padding-left: 10px;
+    border-left: 2px solid var(--line-strong);
+    color: var(--ink-soft);
+    font-size: 12.5px;
+    line-height: 1.65;
+  }
+  .letter-body li .mail-trans { margin: 2px 0 4px; }
+  .letter-body .mail-trans.loading { opacity: 0.55; }
+  .letter-body .mail-trans.failed { font-style: italic; }
   .letter-body .mail-pre {
     margin: 0 0 15px; padding: 11px 13px;
     background: var(--control-fill);
@@ -950,12 +963,19 @@
         </span>
         <button class="switch" id="pref-preview" type="button" role="switch" aria-checked="true"><span></span></button>
       </div>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">对照翻译</span>
+          <span class="why">在每段原文下方给出译文；原文分段发往 Google 翻译，译文不保存。</span>
+        </span>
+        <button class="switch" id="pref-translate" type="button" role="switch" aria-checked="false"><span></span></button>
+      </div>
     </div>
 
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.8</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.9</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1022,10 +1042,10 @@
 
   var state = {
     view: "loading",
-    version: "1.1.8",
+    version: "1.1.9",
     accounts: [],
     accountId: "",
-    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD },
+    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translate: false },
     pickerHot: 0,
     capturing: false,
     local: { flagged: {}, snoozed: {} },
@@ -1041,6 +1061,7 @@
     readerState: "idle",
     readerError: "",
     loadToken: 0,
+    trans: {},
     cache: [],
     setup: { mode: "first", id: "", provider: "gmail", auth: "oauth", storedAuth: "", busy: false }
   };
@@ -1507,12 +1528,15 @@
     var blocks = body.blocks || [];
     container.classList.toggle("plain", blocks.length === 0);
     if (!blocks.length) {
-      container.textContent = body.text || "";
-      if (!container.textContent) container.textContent = "（这封邮件没有可显示的内容。）";
+      var plain = body.text || "";
+      container.textContent = plain || "（这封邮件没有可显示的内容。）";
+      if (plain && state.prefs.translate) {
+        addTranslation(plain, "plain", function (line) { container.appendChild(line); });
+      }
       return;
     }
     var list = null;
-    blocks.forEach(function (block) {
+    blocks.forEach(function (block, index) {
       if (block.kind === "item") {
         var tag = block.ordered ? "ol" : "ul";
         if (!list || list.tagName.toLowerCase() !== tag) {
@@ -1522,6 +1546,9 @@
         var item = node("li");
         if (block.ordered && block.index) item.value = block.index;
         appendRuns(item, block.runs);
+        if (state.prefs.translate) {
+          addTranslation(block, String(index), function (line) { item.appendChild(line); });
+        }
         list.appendChild(item);
         return;
       }
@@ -1544,7 +1571,66 @@
         element.style.setProperty("--quote-depth", String(Math.min(block.depth, 4)));
       }
       container.appendChild(element);
+      if (state.prefs.translate) {
+        addTranslation(block, String(index), function (line) {
+          container.insertBefore(line, element.nextSibling);
+        });
+      }
     });
+  }
+
+  /* The side-by-side reading: every block of the letter keeps its own line,
+     and the translation of it is drawn right underneath, in the reader's own
+     quiet type. The runtime translates one block per call, so a letter costs
+     one short request per paragraph and nothing is stored; a block whose
+     translation fails keeps the letter readable and says why in its line. */
+  function blockText(block) {
+    if (typeof block.text === "string") return block.text;
+    return (block.runs || []).map(function (run) { return run.text || ""; }).join("");
+  }
+
+  function addTranslation(block, slot, place) {
+    var text = (typeof block === "string" ? block : blockText(block)).trim();
+    if (!text || block.kind === "rule") return;
+    var key = state.accountId + "|" + (state.message ? state.message.uid : 0) + "|" + slot;
+    var done = state.trans[key];
+    var line = node("div", "mail-trans");
+    if (done) {
+      if (done.ok) {
+        line.textContent = done.text;
+      } else {
+        line.classList.add("failed");
+        line.textContent = done.text;
+      }
+      place(line);
+      return;
+    }
+    line.classList.add("loading");
+    line.textContent = "翻译中…";
+    place(line);
+    ask("translate", { text: text }).then(function (data) {
+      var value = data.translation || "";
+      remember(key, { ok: !!value, text: value });
+      line.classList.remove("loading");
+      line.textContent = value;
+      if (!value) line.remove();
+    }).catch(function (error) {
+      var message = "（这段没有翻译：" +
+        (error && error.message ? error.message : "翻译服务不可用") + "）";
+      remember(key, { ok: false, text: message });
+      line.classList.remove("loading");
+      line.classList.add("failed");
+      line.textContent = message;
+    });
+  }
+
+  /* One letter's translations live as long as the panel does, so re-drawing
+     the same letter — after the read mark lands, after a refresh — never asks
+     the service twice. The map is bounded: past a few hundred blocks it is
+     simply dropped and the next draw starts over. */
+  function remember(key, value) {
+    if (Object.keys(state.trans).length > 400) state.trans = {};
+    state.trans[key] = value;
   }
 
   function appendRuns(parent, runs) {
@@ -1703,6 +1789,7 @@
     els.prefSync.value = String(state.prefs.syncEvery);
     els.prefSeen.setAttribute("aria-checked", state.prefs.markSeen ? "true" : "false");
     els.prefPreview.setAttribute("aria-checked", state.prefs.preview ? "true" : "false");
+    els.prefTranslate.setAttribute("aria-checked", state.prefs.translate ? "true" : "false");
     els.switchChord.textContent = state.capturing ? "按下组合键…" : chordLabel(state.prefs.switchChord);
     els.switchChord.className = "chord" +
       (state.capturing ? " waiting" : (state.prefs.switchChord ? "" : " off"));
@@ -2306,7 +2393,7 @@
     var next = {
       limit: state.prefs.limit, markSeen: state.prefs.markSeen,
       preview: state.prefs.preview, syncEvery: state.prefs.syncEvery,
-      switchChord: state.prefs.switchChord
+      switchChord: state.prefs.switchChord, translate: state.prefs.translate
     };
     Object.assign(next, changes);
     return ask("prefs.save", { prefs: next }).then(function (data) {
@@ -2338,6 +2425,7 @@
       "letter-files-title", "file-list", "tool-read", "tool-read-label", "tool-flag",
       "tool-flag-label", "tool-snooze", "tool-copy", "snooze-popover", "sheet", "sheet-close",
       "settings-accounts", "add-account", "pref-limit", "pref-sync", "pref-seen", "pref-preview",
+      "pref-translate",
       "switch-chord", "switch-edit", "picker", "picker-list", "picker-chord",
       "about-version", "about-keys", "toast"
     ];
@@ -2456,6 +2544,11 @@
     els.prefPreview.addEventListener("click", function () {
       savePrefs({ preview: els.prefPreview.getAttribute("aria-checked") !== "true" });
     });
+    els.prefTranslate.addEventListener("click", function () {
+      savePrefs({ translate: els.prefTranslate.getAttribute("aria-checked") !== "true" }).then(function () {
+        if (state.message) renderReader();
+      });
+    });
 
     els.reader.addEventListener("scroll", function () {
       els.readerTools.classList.toggle("scrolled", els.reader.scrollTop > 4);
@@ -2569,6 +2662,7 @@
       // the runtime fills the default in, and this covers a host that does
       // not.
       if (typeof state.prefs.switchChord !== "string") state.prefs.switchChord = DEFAULT_CHORD;
+    if (typeof state.prefs.translate !== "boolean") state.prefs.translate = false;
       state.local = normalizeLocal(data.local);
       if (!state.accounts.length) {
         openSetup("first");

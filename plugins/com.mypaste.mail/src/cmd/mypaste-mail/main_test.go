@@ -22,6 +22,13 @@ import (
 type fakeHost struct {
 	mu    sync.Mutex
 	files map[string][]byte
+	// network is the body the host proxy answers a translate request with.
+	network   string
+	networked []struct {
+		URL    string `json:"url"`
+		Method string `json:"method"`
+		Body   string `json:"body"`
+	}
 }
 
 func newHost(t *testing.T) *fakeHost {
@@ -37,15 +44,16 @@ func (h *fakeHost) serve(in io.Reader, out io.Writer) {
 			return
 		}
 		var call struct {
-			Type   string          `json:"type"`
-			ID     string          `json:"id"`
-			Method string          `json:"method"`
-			Params json.RawMessage `json:"params"`
+			Type    string          `json:"type"`
+			ID      string          `json:"id"`
+			Service string          `json:"service"`
+			Method  string          `json:"method"`
+			Params  json.RawMessage `json:"params"`
 		}
 		if err := json.Unmarshal(line, &call); err != nil || call.Type != "hostCall" {
 			return
 		}
-		result, failure := h.call(call.Method, call.Params)
+		result, failure := h.call(call.Service, call.Method, call.Params)
 		reply := map[string]any{"type": "hostCallResult", "id": call.ID, "ok": failure == ""}
 		if failure != "" {
 			reply["error"] = failure
@@ -62,9 +70,21 @@ func (h *fakeHost) serve(in io.Reader, out io.Writer) {
 	}
 }
 
-func (h *fakeHost) call(method string, params json.RawMessage) (any, string) {
+func (h *fakeHost) call(service, method string, params json.RawMessage) (any, string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if service == "network.outbound" {
+		var request struct {
+			URL    string `json:"url"`
+			Method string `json:"method"`
+			Body   string `json:"body"`
+		}
+		if err := json.Unmarshal(params, &request); err != nil {
+			return nil, "参数无法读取"
+		}
+		h.networked = append(h.networked, request)
+		return map[string]any{"status": 200, "body": h.network}, ""
+	}
 	var values map[string]string
 	if err := json.Unmarshal(params, &values); err != nil {
 		return nil, "参数无法读取"
@@ -491,5 +511,45 @@ func TestFillWindowReadsTheNewestPage(t *testing.T) {
 	}
 	if len(window.Messages) != 3 || window.Messages[0].UID != 5 {
 		t.Fatalf("messages = %+v", window.Messages)
+	}
+}
+
+// --- the side-by-side translation -----------------------------------------
+
+func TestTranslateStaysOffUntilThePreferenceAsks(t *testing.T) {
+	host := newHost(t)
+	host.network = `{"sentences":[{"trans":"你好，世界"}],"src":"en"}`
+	_, raw := invoke(t, host, map[string]any{
+		"action": "translate", "text": "Hello world",
+	})
+	if !strings.Contains(raw, "对照翻译没有打开") {
+		t.Fatalf("answer = %s", raw)
+	}
+	if len(host.networked) != 0 {
+		t.Fatalf("the service was reached while off: %+v", host.networked)
+	}
+	host.files[prefsKey] = []byte(`{"translate":true}`)
+	reply, raw := invoke(t, host, map[string]any{
+		"action": "translate", "text": "Hello world",
+	})
+	if !reply.OK || reply.Translation != "你好，世界" || reply.Target != "zh-CN" {
+		t.Fatalf("answer = %s", raw)
+	}
+	if len(host.networked) != 1 || host.networked[0].Method != "POST" {
+		t.Fatalf("networked = %+v", host.networked)
+	}
+	if !strings.Contains(host.networked[0].URL, "translate.googleapis.com") {
+		t.Fatalf("url = %q", host.networked[0].URL)
+	}
+}
+
+func TestTranslateRefusesAnUnnamedTarget(t *testing.T) {
+	host := newHost(t)
+	host.files[prefsKey] = []byte(`{"translate":true}`)
+	_, raw := invoke(t, host, map[string]any{
+		"action": "translate", "text": "Hello", "target": "zh_CN;drop",
+	})
+	if !strings.Contains(raw, "目标语言无效") {
+		t.Fatalf("answer = %s", raw)
 	}
 }

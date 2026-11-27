@@ -119,6 +119,8 @@ type Prefs struct {
 	// SwitchChord is the key chord that lists the other mailboxes, in the
 	// canonical form NormalizeChord returns; empty means the shortcut is off.
 	SwitchChord string `json:"switchChord"`
+	// Translate draws a translation under every block of an open letter.
+	Translate bool `json:"translate"`
 }
 
 // Local holds the marks that belong to this machine, not to the server. Keys
@@ -131,7 +133,7 @@ type Local struct {
 // DefaultPrefs is the reader before the person changes anything.
 func DefaultPrefs() Prefs {
 	return Prefs{Limit: 40, MarkSeen: true, Preview: true, SyncEvery: DefaultSyncEvery,
-		SwitchChord: DefaultSwitchChord}
+		SwitchChord: DefaultSwitchChord, Translate: false}
 }
 
 // DefaultLocal is an empty set of marks.
@@ -322,6 +324,7 @@ type prefsJSON struct {
 	Preview     *bool   `json:"preview"`
 	SyncEvery   *int    `json:"syncEvery"`
 	SwitchChord *string `json:"switchChord"`
+	Translate   *bool   `json:"translate"`
 }
 
 // DecodePrefs reads the stored preferences, applying defaults for keys a
@@ -349,6 +352,9 @@ func DecodePrefs(raw []byte) (Prefs, error) {
 	}
 	if decoded.SwitchChord != nil {
 		prefs.SwitchChord = *decoded.SwitchChord
+	}
+	if decoded.Translate != nil {
+		prefs.Translate = *decoded.Translate
 	}
 	return NormalizePrefs(prefs)
 }
@@ -440,6 +446,7 @@ func EncodePrefs(prefs Prefs) ([]byte, error) {
 	return json.Marshal(map[string]any{
 		"limit": prefs.Limit, "markSeen": prefs.MarkSeen, "preview": prefs.Preview,
 		"syncEvery": prefs.SyncEvery, "switchChord": prefs.SwitchChord,
+		"translate": prefs.Translate,
 	})
 }
 

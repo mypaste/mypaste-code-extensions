@@ -35,7 +35,7 @@ GO_MOD = (PACKAGE / "src" / "go.mod").read_text(encoding="utf-8")
 
 ACTIONS = {
     "load", "account.save", "account.remove", "account.test", "auth.begin",
-    "prefs.save", "local.save", "sync", "message", "seen",
+    "prefs.save", "local.save", "sync", "message", "seen", "translate",
 }
 
 
@@ -54,7 +54,10 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(MANIFEST["id"], "com.mypaste.mail")
         self.assertEqual(MANIFEST["manifestVersion"], 3)
         self.assertEqual(MANIFEST["kind"], "ui")
-        self.assertEqual(MANIFEST["capabilities"], ["entity.read", "storage.plugin"])
+        # The translation rides on the host proxy, so the package declares the
+        # network capability with exactly the one host it talks to.
+        self.assertEqual(MANIFEST["capabilities"],
+                         ["entity.read", "storage.plugin", "network.outbound"])
         self.assertEqual(MANIFEST["menus"], [{
             "id": "mail.panel",
             "title": "来信",
@@ -74,6 +77,7 @@ class ManifestTests(unittest.TestCase):
             "protocolVersion": 2,
             "mode": "command",
             "entrypoint": "mail",
+            "networkHosts": ["translate.googleapis.com"],
         })
 
     def test_the_menu_page_ships_and_fits_the_host_cap(self) -> None:
@@ -330,6 +334,30 @@ class PageTests(unittest.TestCase):
         self.assertIn(f'var DEFAULT_CHORD = "{declared.group(1)}";', SOURCE)
         # Clearing the chord is a supported state, not an invalid one.
         self.assertIn('NormalizeChord(prefs.SwitchChord)', STORE_GO)
+
+    def test_the_side_by_side_translation_stays_gated(self) -> None:
+        # The translation rides on the host proxy: the manifest names the one
+        # host, the runtime checks the preference before any request, and the
+        # page keeps the answers in memory only — never in private storage.
+        self.assertEqual(MANIFEST["runtime"].get("networkHosts"),
+                         ["translate.googleapis.com"])
+        self.assertIn("network.outbound", MANIFEST["capabilities"])
+        self.assertIn("network.outbound", MANIFEST["commands"][0]["capabilities"])
+        self.assertIn("translate.googleapis.com",
+                      (PACKAGE / "src" / "internal" / "translate" /
+                       "translate.go").read_text(encoding="utf-8"))
+        gate = re.search(r"func \(r \*repository\) translate\(.*?\n\}", MAIN, re.S)
+        self.assertIsNotNone(gate)
+        self.assertIn("if !prefs.Translate", gate.group(0))
+        self.assertLess(gate.group(0).index("prefs.Translate"),
+                        gate.group(0).index("translate.Block"))
+        self.assertNotIn("r.client.Write", gate.group(0))
+        # The page draws one quiet line under each block and offers the
+        # switch in the settings sheet.
+        self.assertIn('id="pref-translate"', SOURCE)
+        self.assertIn("function addTranslation(", SOURCE)
+        self.assertIn('node("div", "mail-trans', SOURCE)
+        self.assertIn("translate: state.prefs.translate", SOURCE)
 
     def test_the_shipped_page_is_the_build_of_the_source(self) -> None:
         digest = hashlib.sha256((PACKAGE / "src" / "panel.html").read_bytes()).hexdigest()

@@ -933,7 +933,7 @@ the read flag of the entries it keeps and drops the ones that vanished; a full
 page is fetched again when the server's UIDVALIDITY changes, when the window is
 short of a page or when the per-page limit is raised. ⌘P (changeable in the
 preferences, Backspace turns it off) lists every mailbox in the panel; ↑↓ or
-J K choose, Enter, Tab or a digit switches, Escape cancels. The letter
+J K choose, Enter, Tab or a digit switches, Escape cancels. The side-by-side translation preference is off by default: switched on, every block of the letter keeps its own line and gains a quieter translation underneath — the original travels to Google Translate (`translate.googleapis.com`, the one host the manifest declares) block by block, the translation is drawn only and never stored, and turning the switch off removes the lines at once; redrawing the same letter never asks twice. The letter
 keeps its own layout: the runtime reads the HTML part into paragraphs,
 headings, list items, quotes and code blocks, and each stretch of text carries
 only look flags such as bold, italic and a link address — styles, images and
