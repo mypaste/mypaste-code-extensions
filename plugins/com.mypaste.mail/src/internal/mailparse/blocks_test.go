@@ -93,8 +93,16 @@ func TestTheReaderDropsWhatThePageMustNotSee(t *testing.T) {
 	if strings.Contains(all, "alert") || strings.Contains(all, "<") {
 		t.Fatalf("markup leaked: %q", all)
 	}
-	if !strings.Contains(all, "A chart") {
-		t.Fatalf("alt text lost: %q", all)
+	// A remote picture is drawn from its address, and its alt text is kept on
+	// the block the page names it with.
+	var picture *Block
+	for index := range blocks {
+		if blocks[index].Kind == "image" {
+			picture = &blocks[index]
+		}
+	}
+	if picture == nil || picture.Source != "https://tracker.example/p.gif" || picture.Text != "A chart" {
+		t.Fatalf("remote picture = %+v", picture)
 	}
 }
 

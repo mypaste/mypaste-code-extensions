@@ -69,49 +69,68 @@ func TestAnInlinePictureIsDrawnFromItsOwnBytes(t *testing.T) {
 	}
 }
 
-func TestAPictureTheDeclaredTypeLiesAboutIsRefused(t *testing.T) {
-	// The part says image/png but the bytes are HTML — the sort of thing a
-	// tracking pixel would never look like, and a script would.
-	encoded := base64.StdEncoding.EncodeToString([]byte(`<svg onload="alert(1)"></svg>`))
-	extracted := Extract("multipart/related; boundary=b", "",
-		letterWithPicture(t, encoded, "image/png",
-			`<p><img src="cid:logo@example" alt="logo"></p>`))
-	if len(extracted.Pictures) != 0 {
-		t.Fatalf("a non-picture was kept: %+v", extracted.Pictures)
-	}
-	for _, block := range extracted.Blocks {
-		if block.Kind == "image" {
-			t.Fatalf("drew a block for refused bytes: %+v", block)
+func TestTheDeclaredPictureTypeNamesTheDataURI(t *testing.T) {
+	// The part's own type is what the data: URI carries; the reader does not
+	// decode the bytes to guess a format, so a format the browser knows and Go
+	// does not — WebP, AVIF, SVG — travels as the type the letter declared.
+	for _, declared := range []string{"image/webp", "image/avif", "IMAGE/JPEG; name=x.jpg"} {
+		collector := &collector{}
+		if !collector.addPicture("<logo@example>", declared, []byte("bytes")) {
+			t.Fatalf("declared %q was refused", declared)
+		}
+		uri := collector.pictureTable()["logo@example"]
+		wanted := "data:" + strings.ToLower(strings.SplitN(declared, ";", 2)[0]) + ";base64,"
+		if !strings.HasPrefix(uri, wanted) {
+			t.Errorf("declared %q gave %.30q", declared, uri)
 		}
 	}
 }
 
-func TestARemotePictureIsNeverDrawn(t *testing.T) {
+func TestAPartThatIsNotDeclaredAnImageIsNotAPicture(t *testing.T) {
+	collector := &collector{}
+	if collector.addPicture("<logo@example>", "text/html", []byte("<svg/>")) {
+		t.Fatal("kept a part that was not declared an image")
+	}
+	if collector.addPicture("<logo@example>", "", []byte("bytes")) {
+		t.Fatal("kept a part with no declared type")
+	}
+	if collector.addPicture("<logo@example>", "image/", []byte("bytes")) {
+		t.Fatal("kept a part with an empty subtype")
+	}
+	if collector.addPicture("", "image/png", []byte("bytes")) {
+		t.Fatal("kept a picture with no Content-ID to refer to it")
+	}
+}
+
+func TestARemotePictureIsDrawnFromItsAddress(t *testing.T) {
 	extracted := Extract("text/html; charset=utf-8", "",
 		[]byte(`<p>Hi</p><p><img src="https://tracker.example/p.gif" alt="Pixel"></p>`))
 	if len(extracted.Pictures) != 0 {
-		t.Fatalf("pictures = %+v", extracted.Pictures)
+		t.Fatalf("a remote picture needs no inline bytes: %+v", extracted.Pictures)
 	}
-	for _, block := range extracted.Blocks {
-		if block.Kind == "image" {
-			t.Fatalf("remote image drew a block: %+v", block)
+	var imageBlock *Block
+	for index := range extracted.Blocks {
+		if extracted.Blocks[index].Kind == "image" {
+			imageBlock = &extracted.Blocks[index]
 		}
 	}
-	if !strings.Contains(extracted.Text, "Pixel") {
-		t.Errorf("alt text lost: %q", extracted.Text)
+	if imageBlock == nil {
+		t.Fatalf("remote image drew no block: %+v", extracted.Blocks)
+	}
+	if imageBlock.Source != "https://tracker.example/p.gif" || imageBlock.Text != "Pixel" {
+		t.Errorf("image block = %+v", imageBlock)
 	}
 }
 
-func TestAnOversizedPictureIsLeftOut(t *testing.T) {
-	big := bytes.Repeat([]byte{0}, MaxPictureBytes+1)
-	copy(big, tinyPNG(t))
-	over := &collector{}
-	if over.addPicture("<x@example>", big) {
-		t.Fatal("kept a picture over the byte cap")
-	}
-	junk := &collector{}
-	if junk.addPicture("<x@example>", []byte("not a picture")) {
-		t.Fatal("kept bytes that are not a picture")
+func TestOnlyHttpAddressesBecomeAnImage(t *testing.T) {
+	for _, address := range []string{"javascript:alert(1)", "data:image/png;base64,AA", "file:///etc/passwd", "cid:nothing"} {
+		extracted := Extract("text/html; charset=utf-8", "",
+			[]byte(`<img src="`+address+`" alt="x">`))
+		for _, block := range extracted.Blocks {
+			if block.Kind == "image" {
+				t.Fatalf("%q drew a block: %+v", address, block)
+			}
+		}
 	}
 }
 
@@ -126,7 +145,7 @@ func TestPicturesYieldToTheLettersText(t *testing.T) {
 	// The same letter with the budget already spent by text keeps the text
 	// and drops the picture, rather than producing an answer the host refuses.
 	collector := &collector{}
-	collector.addPicture("<logo@example>", tinyPNG(t))
+	collector.addPicture("<logo@example>", "image/png", tinyPNG(t))
 	body := Body{Text: strings.Repeat("字", PictureBudget/3)}
 	collector.attachPictures(&body)
 	if len(body.Pictures) != 0 {

@@ -55,9 +55,12 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(MANIFEST["manifestVersion"], 3)
         self.assertEqual(MANIFEST["kind"], "ui")
         # The translation rides on the host proxy, so the package declares the
-        # network capability with exactly the one host it talks to.
+        # network capability with exactly the one host it talks to. The panel
+        # also asks for surface.network: a letter's remote picture is loaded by
+        # the page itself, which needs img-src outside data:.
         self.assertEqual(MANIFEST["capabilities"],
-                         ["entity.read", "storage.plugin", "network.outbound"])
+                         ["entity.read", "storage.plugin", "network.outbound",
+                          "surface.network"])
         self.assertEqual(MANIFEST["menus"], [{
             "id": "mail.panel",
             "title": "来信",
@@ -72,7 +75,10 @@ class ManifestTests(unittest.TestCase):
         # A fetch waits on the provider's IMAP server, far longer than the
         # default invoke budget.
         self.assertIs(command["longRunning"], True)
-        self.assertEqual(command["capabilities"], MANIFEST["capabilities"])
+        # The command reads, stores and fetches; drawing pictures is the
+        # page's own business, so the command does not ask for surface.network.
+        self.assertEqual(command["capabilities"],
+                         ["entity.read", "storage.plugin", "network.outbound"])
         self.assertEqual(MANIFEST["runtime"], {
             "protocolVersion": 2,
             "mode": "command",
@@ -269,17 +275,19 @@ class PageTests(unittest.TestCase):
                        "mail-link"):
             self.assertIn(marker, SOURCE)
 
-    def test_a_letter_picture_is_drawn_only_from_a_data_uri(self) -> None:
-        # The page's only image source is the data: URI the runtime vetted;
-        # an address of any other kind is never set on an img, so a letter
-        # cannot make the reading pane fetch anything.
+    def test_a_letter_picture_is_drawn_from_data_or_an_address(self) -> None:
+        # The page draws a carried picture from the data: URI its part's
+        # declared type named, and a remote one from the http(s) address the
+        # reader kept. The address is never built by the page: any other
+        # scheme falls back to the alt text, so nothing else can reach src.
         picture = re.search(
             r"function pictureNode\(body, block\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(picture)
         body = picture.group(1)
+        self.assertIn('uri = block.source || ""', body)
         self.assertIn('uri.indexOf("data:image/") !== 0', body)
+        self.assertIn('uri.indexOf("http") !== 0', body)
         self.assertIn('picture.setAttribute("src", uri)', body)
-        self.assertNotIn("http", body)
         self.assertIn('block.kind === "image"', SOURCE)
         self.assertIn("mail-figure", SOURCE)
 

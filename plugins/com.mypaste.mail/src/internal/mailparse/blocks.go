@@ -33,9 +33,9 @@ type Run struct {
 
 // Block is one element of the letter's own layout: kind is one of "p", "h1",
 // "h2", "h3", "item", "pre", "rule" or "image". Depth is how many quotes it
-// sits in; Index and Ordered belong to list items. An image block names the
-// picture it draws (Picture, the Content-ID) and keeps its alt text in Text;
-// it draws only when the letter carried that picture.
+// sits in; Index and Ordered belong to list items. An image block names what it
+// draws: Picture is the Content-ID of a picture the letter carried, Source the
+// http(s) address a remote image named. Text keeps the alt text either way.
 type Block struct {
 	Kind    string `json:"kind"`
 	Ordered bool   `json:"ordered,omitempty"`
@@ -44,10 +44,12 @@ type Block struct {
 	Runs    []Run  `json:"runs,omitempty"`
 	Text    string `json:"text,omitempty"`
 	Picture string `json:"picture,omitempty"`
+	Source  string `json:"source,omitempty"`
 }
 
 // htmlBlocks reads the HTML parts of one message into blocks. pictures maps
-// every Content-ID the letter carried to its data: URI; an img naming anything
+// every Content-ID the letter carried to its data: URI; an img naming one of
+// those draws it, an img naming an http(s) address draws that, and anything
 // else stays text.
 func htmlBlocks(sources []string, pictures map[string]string) []Block {
 	builder := &blockBuilder{pictures: pictures}
@@ -299,12 +301,18 @@ func (b *blockBuilder) openTag(name, tag string) {
 		b.push(Block{Kind: "rule", Depth: b.depth})
 	case "img":
 		alt := strings.TrimSpace(html.UnescapeString(attribute(tag, "alt")))
-		if id := cidOf(attribute(tag, "src")); id != "" {
+		src := attribute(tag, "src")
+		if id := cidOf(src); id != "" {
 			if _, carried := b.pictures[id]; carried {
 				b.flush()
 				b.push(Block{Kind: "image", Picture: id, Text: cutRunes(alt, 200), Depth: b.depth})
 				return
 			}
+		}
+		if remote := imageAddress(src); remote != "" {
+			b.flush()
+			b.push(Block{Kind: "image", Source: remote, Text: cutRunes(alt, 200), Depth: b.depth})
+			return
 		}
 		if alt != "" {
 			b.addText("[" + alt + "]")
@@ -533,6 +541,21 @@ func collapseSpace(text string) string {
 		out.WriteByte(' ')
 	}
 	return out.String()
+}
+
+// imageAddress keeps only the address of a remote picture the page may load:
+// an absolute http or https URL. Every other scheme — javascript:, data:, cid:
+// (handled by the caller), file: — is dropped, so an img can never make the
+// page run or read anything.
+func imageAddress(raw string) string {
+	value := strings.TrimSpace(html.UnescapeString(raw))
+	lower := strings.ToLower(value)
+	for _, prefix := range []string{"http://", "https://"} {
+		if strings.HasPrefix(lower, prefix) {
+			return cutRunes(value, 1000)
+		}
+	}
+	return ""
 }
 
 // cleanLink keeps only addresses a mail reader may offer; anything else —

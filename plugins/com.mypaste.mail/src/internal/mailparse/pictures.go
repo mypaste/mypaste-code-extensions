@@ -1,45 +1,30 @@
 package mailparse
 
 // A letter may carry its own pictures: a logo in the signature, a chart, a
-// photo inline in the HTML part. The reading page draws them without ever
-// fetching anything — the host's page policy allows exactly one image source,
-// a data: URI — so every picture here is turned into one from bytes this
-// reader checked itself.
+// photo inline in the HTML part. The reading page draws them from the bytes the
+// letter carried, encoded as a data: URI — an address the page can draw without
+// fetching anything. The part's declared Content-Type names the format; the
+// browser is the only decoder in the path, and it shows nothing for bytes it
+// cannot draw.
 //
-// The declared Content-Type is never trusted: the first bytes decide. Only the
-// raster formats a browser decodes as a picture are accepted; SVG, HTML and
-// everything else is refused, because a picture that can carry script or load
-// another address is not a picture this reader draws. Pictures are also
-// bounded in bytes, in pixels and in count, and they share the letter's answer
-// budget with its text: a letter whose text fills the answer simply carries no
-// pictures.
+// Pictures share the letter's answer budget with its text. The host refuses an
+// answer line that outgrows the configured ceiling, so a picture that does not
+// fit is left out rather than risking the whole letter; the page names it by
+// its alt text instead.
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
+	"mime"
 	"strings"
 )
 
 const (
-	// MaxPictures bounds how many inline pictures one letter contributes.
-	MaxPictures = 8
-	// MaxPictureBytes bounds one picture's decoded size.
-	MaxPictureBytes = 128 << 10
-	// MaxPictureTotal bounds the pictures one letter keeps while reading, so a
-	// body full of large parts is not held in memory only to be dropped.
-	MaxPictureTotal = 192 << 10
 	// PictureBudget is how much of the answer's envelope pictures may use. The
 	// host caps the answer line at the configured text ceiling plus framing
 	// (320 KiB at the default), and the letter's text is part of the same
 	// line, so the pictures take only what the text left over.
 	PictureBudget = 288 << 10
-	// maxPicturePixels keeps one huge frame from stalling the pane.
-	maxPicturePixels = 40 << 20
 )
 
 // Picture is one inline part the page may draw. ID is the Content-ID its HTML
@@ -55,31 +40,24 @@ type picture struct {
 	uri string
 }
 
-// addPicture keeps one part's bytes when they are a picture this reader is
-// willing to draw. contentID is the part's Content-ID header, which is how the
-// HTML part refers to it (src="cid:..."). It reports whether the part was kept,
-// so a picture is never also listed as an attachment.
-func (c *collector) addPicture(contentID string, data []byte) bool {
-	if len(c.pictures) >= MaxPictures || len(data) > MaxPictureBytes {
-		return false
-	}
-	if c.pictureBytes+len(data) > MaxPictureTotal {
+// addPicture keeps one inline part as a picture. declaredType is the part's own
+// Content-Type; contentID is its Content-ID header, which is how the HTML part
+// refers to it (src="cid:..."). It reports whether the part was kept, so a
+// picture is never also listed as an attachment.
+func (c *collector) addPicture(contentID, declaredType string, data []byte) bool {
+	pictureType := pictureMediaType(declaredType)
+	if pictureType == "" || len(data) == 0 {
 		return false
 	}
 	id := normalizeContentID(contentID)
 	if id == "" || c.pictureIDs[id] {
 		return false
 	}
-	mime := sniffPicture(data)
-	if mime == "" {
-		return false
-	}
 	if c.pictureIDs == nil {
 		c.pictureIDs = map[string]bool{}
 	}
 	c.pictureIDs[id] = true
-	c.pictureBytes += len(data)
-	c.pictures = append(c.pictures, picture{id: id, uri: dataURI(mime, data)})
+	c.pictures = append(c.pictures, picture{id: id, uri: dataURI(pictureType, data)})
 	return true
 }
 
@@ -117,46 +95,37 @@ func (c *collector) attachPictures(body *Body) {
 	}
 }
 
-// sniffPicture names the format from the bytes themselves. An empty answer
-// means the part is not a picture this reader draws, whatever its declared
-// type said.
-func sniffPicture(data []byte) string {
-	switch {
-	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
-		if soundPicture(data, "png") {
-			return "image/png"
-		}
-	case bytes.HasPrefix(data, []byte("\xff\xd8\xff")):
-		if soundPicture(data, "jpeg") {
-			return "image/jpeg"
-		}
-	case bytes.HasPrefix(data, []byte("GIF87a")), bytes.HasPrefix(data, []byte("GIF89a")):
-		if soundPicture(data, "gif") {
-			return "image/gif"
-		}
-	case len(data) >= 12 && bytes.HasPrefix(data, []byte("RIFF")) && string(data[8:12]) == "WEBP":
-		// The standard library has no WebP decoder, so the container magic is
-		// the check here; the browser refuses a broken one on its own.
-		return "image/webp"
+// pictureMediaType reduces a declared image type to the one form a data: URI
+// carries: the media type alone, lower case. An empty answer means the part is
+// not declared as an image.
+func pictureMediaType(declared string) string {
+	declared = strings.TrimSpace(declared)
+	mediaType := declared
+	if parsed, _, err := mime.ParseMediaType(declared); err == nil {
+		mediaType = parsed
+	} else if at := strings.IndexByte(mediaType, ';'); at >= 0 {
+		mediaType = mediaType[:at]
 	}
-	return ""
+	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	subtype := strings.TrimPrefix(mediaType, "image/")
+	if subtype == "" || subtype == mediaType {
+		return ""
+	}
+	for _, character := range subtype {
+		switch {
+		case character >= 'a' && character <= 'z',
+			character >= '0' && character <= '9',
+			character == '.', character == '+', character == '-':
+		default:
+			return ""
+		}
+	}
+	return "image/" + subtype
 }
 
-// soundPicture confirms the header parses and the frame is a sane size.
-func soundPicture(data []byte, format string) bool {
-	config, name, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || name != format {
-		return false
-	}
-	if config.Width <= 0 || config.Height <= 0 {
-		return false
-	}
-	return config.Width*config.Height <= maxPicturePixels
-}
-
-// dataURI is the one image address the page may receive.
-func dataURI(mime string, data []byte) string {
-	return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+// dataURI is the one image address the page may receive for a carried part.
+func dataURI(pictureType string, data []byte) string {
+	return "data:" + pictureType + ";base64," + base64.StdEncoding.EncodeToString(data)
 }
 
 // normalizeContentID reduces a Content-ID header or a cid: reference to the
@@ -174,7 +143,7 @@ func normalizeContentID(value string) string {
 }
 
 // cidOf reads the Content-ID out of an img src, or "" for every other kind of
-// address — http:, https:, data: and anything else is never drawn.
+// address.
 func cidOf(src string) string {
 	src = strings.TrimSpace(src)
 	if len(src) < 4 || !strings.EqualFold(src[:4], "cid:") {

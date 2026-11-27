@@ -998,7 +998,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.13</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.14</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1075,7 +1075,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.13",
+    version: "1.1.14",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1555,17 +1555,18 @@
     });
   }
 
-  /* A picture the letter carried itself. The runtime already turned its bytes
-     into a data: URI and left out everything it would not draw, so the only
-     thing left to check here is that the address is that one kind — the page
-     never fetches, and a picture the answer had no room for is named by its
-     alt text instead of drawn broken. */
+  /* A picture the letter carried itself, or one it points at. A carried part
+     arrives as a data: URI the runtime built from the bytes the letter held;
+     a remote one arrives as the http(s) address it named, and the page loads
+     it. A picture the answer had no room for is named by its alt text instead
+     of drawn broken. */
   function pictureNode(body, block) {
     var uri = "";
     (body.pictures || []).forEach(function (picture) {
       if (picture && picture.id === block.picture) uri = picture.uri || "";
     });
-    if (uri.indexOf("data:image/") !== 0) {
+    if (!uri) uri = block.source || "";
+    if (uri.indexOf("data:image/") !== 0 && uri.indexOf("http") !== 0) {
       if (!block.text) return null;
       var named = node("p", "mail-p");
       named.textContent = "[" + block.text + "]";

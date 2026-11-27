@@ -74,8 +74,8 @@ type Attachment struct {
 
 // Body is what the reading pane draws. Blocks is the letter's own layout when
 // it has one; Text is the flattened words, kept for the list snippet and for
-// letters that are plain text only. Pictures are the inline images this reader
-// vetted itself; the page draws them from their data: URIs and never fetches.
+// letters that are plain text only. Pictures are the inline parts the letter
+// carried, each as a data: URI the page draws without fetching.
 type Body struct {
 	Text        string       `json:"text"`
 	Blocks      []Block      `json:"blocks,omitempty"`
@@ -183,16 +183,15 @@ func Preview(contentType, transferEncoding string, body []byte) string {
 // --- MIME walk ------------------------------------------------------------
 
 type collector struct {
-	plain        []string
-	html         []string
-	htmlSources  []string
-	links        []Link
-	linkURLs     map[string]bool
-	attachments  []Attachment
-	pictures     []picture
-	pictureIDs   map[string]bool
-	pictureBytes int
-	bytes        int
+	plain       []string
+	html        []string
+	htmlSources []string
+	links       []Link
+	linkURLs    map[string]bool
+	attachments []Attachment
+	pictures    []picture
+	pictureIDs  map[string]bool
+	bytes       int
 }
 
 func (c *collector) addLink(link Link) {
@@ -246,10 +245,11 @@ func walk(contentType, transferEncoding string, body []byte, depth int, out *col
 			// own picture, not a file to list — even when it carries a file
 			// name, as most mail clients give inline pictures one. Its bytes
 			// stay out of the text budget so a picture cannot push the letter
-			// out of the walk.
+			// out of the walk, and the declared image type is all it takes:
+			// the browser is the decoder, and it draws nothing it cannot.
 			if !strings.EqualFold(disposition, "attachment") &&
 				strings.HasPrefix(strings.ToLower(strings.SplitN(partType, ";", 2)[0]), "image/") {
-				if out.addPicture(partHeader.Get("Content-Id"), decoded) {
+				if out.addPicture(partHeader.Get("Content-Id"), partType, decoded) {
 					continue
 				}
 			}

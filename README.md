@@ -962,16 +962,19 @@ twice. The letter
 keeps its own layout: the runtime reads the HTML part into paragraphs,
 headings, list items, quotes, code blocks and pictures, and each stretch of
 text carries only look flags such as bold, italic and a link address — styles
-and scripts never cross the bridge. A letter's own pictures do, but only after
-the runtime has checked the bytes itself: the declared type is ignored, only
-PNG, JPEG, GIF and WebP are accepted, and each one arrives as a `data:` URI
-under a byte, pixel and count cap that shares the letter's answer budget, so a
-picture the answer has no room for is named by its alt text instead. An
-address of any other kind — a remote image, a tracker pixel — is never drawn
-and never fetched. The page draws those blocks with its own type,
+and scripts never cross the bridge. A letter's pictures do. A carried picture
+is encoded from the type its part declares — the browser is the decoder, and
+it draws nothing it cannot — and arrives as a `data:` URI that shares the
+letter's answer budget, so a picture the answer has no room for is named by its
+alt text instead. A remote picture is drawn from its `http(s)` address by the
+page itself: the package declares `surface.network`, the host widens this one
+menu page's policy to `img-src data: http: https:`, and the reader keeps only
+an `http(s)` address — any other scheme, `javascript:` or `file:` among them,
+falls back to the alt text. The page draws those blocks with its own type,
 and clicking a link in the body copies its address. Links also become a list
-under the body, an attachment is a chip with its name and size and its bytes
-are never fetched, so nothing in a letter can reach the network. The
+under the body, and an attachment is a chip with its name and size whose bytes
+are never fetched; the one thing a letter can make the page fetch is a remote
+picture, loaded as an `<img>` when its letter is opened. The
 version is read-only — no send, delete, move or draft — and keeps no body on
 disk: a letter is fetched each time it is opened, the list cache holds only the
 fields a row draws, and the account documents, preferences and star and snooze
