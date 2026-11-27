@@ -960,9 +960,15 @@ D-1185). The translation is drawn only and never stored, closing the
 button removes the lines at once, and redrawing the same letter never asks
 twice. The letter
 keeps its own layout: the runtime reads the HTML part into paragraphs,
-headings, list items, quotes and code blocks, and each stretch of text carries
-only look flags such as bold, italic and a link address — styles, images and
-scripts never cross the bridge. The page draws those blocks with its own type,
+headings, list items, quotes, code blocks and pictures, and each stretch of
+text carries only look flags such as bold, italic and a link address — styles
+and scripts never cross the bridge. A letter's own pictures do, but only after
+the runtime has checked the bytes itself: the declared type is ignored, only
+PNG, JPEG, GIF and WebP are accepted, and each one arrives as a `data:` URI
+under a byte, pixel and count cap that shares the letter's answer budget, so a
+picture the answer has no room for is named by its alt text instead. An
+address of any other kind — a remote image, a tracker pixel — is never drawn
+and never fetched. The page draws those blocks with its own type,
 and clicking a link in the body copies its address. Links also become a list
 under the body, an attachment is a chip with its name and size and its bytes
 are never fetched, so nothing in a letter can reach the network. The

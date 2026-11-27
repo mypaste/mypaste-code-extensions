@@ -32,8 +32,10 @@ type Run struct {
 }
 
 // Block is one element of the letter's own layout: kind is one of "p", "h1",
-// "h2", "h3", "item", "pre" or "rule". Depth is how many quotes it sits in;
-// Index and Ordered belong to list items.
+// "h2", "h3", "item", "pre", "rule" or "image". Depth is how many quotes it
+// sits in; Index and Ordered belong to list items. An image block names the
+// picture it draws (Picture, the Content-ID) and keeps its alt text in Text;
+// it draws only when the letter carried that picture.
 type Block struct {
 	Kind    string `json:"kind"`
 	Ordered bool   `json:"ordered,omitempty"`
@@ -41,11 +43,14 @@ type Block struct {
 	Depth   int    `json:"depth,omitempty"`
 	Runs    []Run  `json:"runs,omitempty"`
 	Text    string `json:"text,omitempty"`
+	Picture string `json:"picture,omitempty"`
 }
 
-// htmlBlocks reads the HTML parts of one message into blocks.
-func htmlBlocks(sources []string) []Block {
-	builder := &blockBuilder{}
+// htmlBlocks reads the HTML parts of one message into blocks. pictures maps
+// every Content-ID the letter carried to its data: URI; an img naming anything
+// else stays text.
+func htmlBlocks(sources []string, pictures map[string]string) []Block {
+	builder := &blockBuilder{pictures: pictures}
 	for _, source := range sources {
 		builder.read(source)
 	}
@@ -146,17 +151,18 @@ type listFrame struct {
 }
 
 type blockBuilder struct {
-	blocks  []Block
-	runs    []Run
-	open    bool
-	kind    string
-	ordered bool
-	index   int
-	depth   int
-	lists   []listFrame
-	frames  []openFrame
-	inline  inlineState
-	bytes   int
+	blocks   []Block
+	runs     []Run
+	open     bool
+	kind     string
+	ordered  bool
+	index    int
+	depth    int
+	lists    []listFrame
+	frames   []openFrame
+	inline   inlineState
+	pictures map[string]string
+	bytes    int
 }
 
 func (b *blockBuilder) full() bool {
@@ -292,7 +298,15 @@ func (b *blockBuilder) openTag(name, tag string) {
 		b.flush()
 		b.push(Block{Kind: "rule", Depth: b.depth})
 	case "img":
-		if alt := strings.TrimSpace(html.UnescapeString(attribute(tag, "alt"))); alt != "" {
+		alt := strings.TrimSpace(html.UnescapeString(attribute(tag, "alt")))
+		if id := cidOf(attribute(tag, "src")); id != "" {
+			if _, carried := b.pictures[id]; carried {
+				b.flush()
+				b.push(Block{Kind: "image", Picture: id, Text: cutRunes(alt, 200), Depth: b.depth})
+				return
+			}
+		}
+		if alt != "" {
 			b.addText("[" + alt + "]")
 		}
 	case "a":

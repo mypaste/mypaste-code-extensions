@@ -269,6 +269,20 @@ class PageTests(unittest.TestCase):
                        "mail-link"):
             self.assertIn(marker, SOURCE)
 
+    def test_a_letter_picture_is_drawn_only_from_a_data_uri(self) -> None:
+        # The page's only image source is the data: URI the runtime vetted;
+        # an address of any other kind is never set on an img, so a letter
+        # cannot make the reading pane fetch anything.
+        picture = re.search(
+            r"function pictureNode\(body, block\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(picture)
+        body = picture.group(1)
+        self.assertIn('uri.indexOf("data:image/") !== 0', body)
+        self.assertIn('picture.setAttribute("src", uri)', body)
+        self.assertNotIn("http", body)
+        self.assertIn('block.kind === "image"', SOURCE)
+        self.assertIn("mail-figure", SOURCE)
+
     def test_opening_a_letter_refreshes_the_unread_count(self) -> None:
         opened = re.search(r"function openMessage\(uid\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(opened)

@@ -414,6 +414,25 @@
     white-space: pre-wrap; overflow-x: auto;
   }
   .letter-body .mail-rule { margin: 20px 0; height: 1px; border: 0; background: var(--line); }
+  /* A picture the letter carried, drawn from bytes this reader vetted. It
+     never exceeds the column and never scrolls the letter sideways. */
+  .letter-body .mail-figure {
+    margin: 0 0 15px;
+    padding: 9px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+  .letter-body .mail-figure img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+  }
+  .letter-body .mail-figure figcaption {
+    margin-top: 7px;
+    font-size: 11px; line-height: 1.6; color: var(--ink-soft);
+  }
   .letter-body .mail-bold { font-weight: 600; }
   .letter-body .mail-italic { font-style: italic; }
   .letter-body .mail-underline { text-decoration: underline; }
@@ -979,7 +998,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.12</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.13</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1056,7 +1075,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.12",
+    version: "1.1.13",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1536,6 +1555,31 @@
     });
   }
 
+  /* A picture the letter carried itself. The runtime already turned its bytes
+     into a data: URI and left out everything it would not draw, so the only
+     thing left to check here is that the address is that one kind — the page
+     never fetches, and a picture the answer had no room for is named by its
+     alt text instead of drawn broken. */
+  function pictureNode(body, block) {
+    var uri = "";
+    (body.pictures || []).forEach(function (picture) {
+      if (picture && picture.id === block.picture) uri = picture.uri || "";
+    });
+    if (uri.indexOf("data:image/") !== 0) {
+      if (!block.text) return null;
+      var named = node("p", "mail-p");
+      named.textContent = "[" + block.text + "]";
+      return named;
+    }
+    var figure = node("figure", "mail-figure");
+    var picture = node("img");
+    picture.setAttribute("src", uri);
+    picture.setAttribute("alt", block.text || "");
+    figure.appendChild(picture);
+    if (block.text) figure.appendChild(node("figcaption", null, block.text));
+    return figure;
+  }
+
   /* The runtime hands a letter over as blocks of runs — never markup the page
      would have to trust. The reader's own type draws it, so a newsletter keeps
      its headings, lists and emphasis without bringing its own styles, images
@@ -1576,6 +1620,9 @@
         element.textContent = block.text || "";
       } else if (block.kind === "rule") {
         element = node("hr", "mail-rule");
+      } else if (block.kind === "image") {
+        element = pictureNode(body, block);
+        if (!element) return;
       } else if (block.kind === "h1" || block.kind === "h2" || block.kind === "h3") {
         element = node(block.kind, "mail-heading");
         appendRuns(element, block.runs);
@@ -1634,7 +1681,7 @@
 
   function addTranslation(block, slot, place) {
     var text = (typeof block === "string" ? block : blockText(block)).trim();
-    if (!text || block.kind === "rule") return;
+    if (!text || block.kind === "rule" || block.kind === "image") return;
     var key = letterKey(state.message ? state.message.uid : 0) + "|" + slot;
     var done = state.trans[key];
     var line = node("div", "mail-trans");
