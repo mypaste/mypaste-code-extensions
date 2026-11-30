@@ -1002,6 +1002,109 @@ class PageTests(unittest.TestCase):
         # one code palette per scheme.
         self.assertIn('[data-scheme="dark"] {', PAGE)
 
+    def test_the_rail_can_be_dragged_and_is_remembered(self) -> None:
+        # One separator owns the rail's width: pointer drag, keyboard steps and
+        # a double-click back to the default, clamped so the workspace keeps
+        # most of the frame.
+        self.assertIn('<div class="rail-split" id="rail-split" role="separator"', PAGE)
+        self.assertIn('aria-orientation="vertical"', PAGE)
+        self.assertIn("var RAIL_DEFAULT = 288;", PAGE)
+        self.assertIn("var RAIL_MIN = 220;", PAGE)
+        self.assertIn("var RAIL_MAX = 520;", PAGE)
+        self.assertIn("function applyRailWidth(width, remember)", PAGE)
+        self.assertIn('root.style.setProperty("--rail-w", railWidth + "px");', PAGE)
+        self.assertIn('$("rail-split").setAttribute("aria-valuenow",', PAGE)
+        # Pointer capture carries the drag past the separator's own box.
+        self.assertIn('$("rail-split").addEventListener("pointerdown", startRailDrag);', PAGE)
+        self.assertIn("setPointerCapture", PAGE)
+        self.assertIn("releasePointerCapture", PAGE)
+        # The keyboard follows the same steps; Home returns to the default.
+        self.assertIn('if (event.key === "ArrowLeft") applyRailWidth(current - step, true);', PAGE)
+        self.assertIn('if (event.key === "ArrowRight") applyRailWidth(current + step, true);', PAGE)
+        self.assertIn('if (event.key === "Home") applyRailWidth(RAIL_DEFAULT, true);', PAGE)
+        # The width rides the session so a reload or a detached window keeps it.
+        self.assertIn("railWidth: railWidth || 0", PAGE)
+        self.assertIn("railWidth: Number(raw.railWidth) > 0 ? Number(raw.railWidth) : 0", PAGE)
+        self.assertIn("applyRailWidth(session.railWidth || 0, false);", PAGE)
+        # A narrow window folds the rail into the drawer; no separator there.
+        narrow = PAGE.index("@media (max-width: 760px)")
+        self.assertIn(".rail-split { display: none; }", PAGE[narrow:])
+
+    def test_the_script_opens_in_a_large_editor_with_its_runtime_reference(self) -> None:
+        # The inline editor stays, and opening it lifts the same source into a
+        # dialog-sized editor that mirrors every keystroke back.
+        self.assertIn('<div class="script-window" id="script-window" hidden>', PAGE)
+        self.assertIn('role="dialog" aria-modal="true" aria-labelledby="script-window-title"', PAGE)
+        self.assertIn("function openScriptWindow()", PAGE)
+        self.assertIn("function closeScriptWindow(restoreFocus)", PAGE)
+        self.assertIn('onScriptInput("script-window")', PAGE)
+        self.assertIn('onScriptInput("script")', PAGE)
+        # Both editors are painted by the one tokenizer, so the large editor is
+        # coloured exactly like the inline one.
+        self.assertIn('$("script-window-hl").innerHTML = highlightCode(', PAGE)
+        self.assertIn('"javascript")', PAGE)
+        # Escape closes it, Tab indents inside the source and stays inside the
+        # panel everywhere else.
+        self.assertIn("function scriptWindowKey(event)", PAGE)
+        self.assertIn('event.key === "Escape"', PAGE)
+        self.assertIn('event.key === "Tab"', PAGE)
+        # The modal state is hidden by its own rule, not by a grid override.
+        self.assertIn(".script-window[hidden] { display: none; }", PAGE)
+        # The runtime reference is one panel of the same dialog: where it runs,
+        # what it can reach, how to assert, the hard caps and what is absent.
+        self.assertIn('<aside class="script-help" id="script-window-help"', PAGE)
+        for heading in ("在哪里运行", "可用对象", "断言", "硬上限", "没有的能力"):
+            self.assertIn(f"<h3>{heading}</h3>", PAGE)
+        self.assertIn("goja 沙箱执行；页面只保存源码，不执行它", PAGE)
+        self.assertIn("没有 fetch、XHR、require、process", PAGE)
+        self.assertIn("16 KiB", PAGE)
+        self.assertIn("3 秒", PAGE)
+        self.assertIn('id="script-window-help-toggle"', PAGE)
+        self.assertIn("function setScriptHelp(open)", PAGE)
+
+    def test_the_tree_has_one_context_menu_per_node_kind(self) -> None:
+        # One menu element is rebuilt per row, so each node kind offers exactly
+        # the actions that apply to it.
+        self.assertIn('<div class="context-menu" id="tree-menu" role="menu"', PAGE)
+        self.assertIn("function openTreeMenu(event, row)", PAGE)
+        self.assertIn("function hideTreeMenu(restoreFocus)", PAGE)
+        self.assertIn("function menuButton(label, iconName, handler, danger)", PAGE)
+        self.assertIn('$("collections").addEventListener("contextmenu"', PAGE)
+        # Request rows: open, duplicate, rename, delete.
+        for label, icon in (("打开", "arrow"), ("复制请求", "copy"),
+                            ("重命名", "pencil"), ("删除", "trash")):
+            self.assertIn(f'menuButton("{label}", "{icon}"', PAGE)
+        self.assertIn('menuButton("在这里新建请求", "plus"', PAGE)
+        self.assertIn("function addRequestToFolder(", PAGE)
+        self.assertIn('menuButton("重命名文件夹", "pencil"', PAGE)
+        self.assertIn('menuButton("删除文件夹", "trash"', PAGE)
+        self.assertIn('menuButton("新建文件夹", "folder-plus"', PAGE)
+        self.assertIn('menuButton("重命名集合", "pencil"', PAGE)
+        self.assertIn('menuButton("删除集合", "trash"', PAGE)
+        # The menu is keyboard-operable and closes on any click outside it.
+        self.assertIn('event.key === "ArrowDown"', PAGE)
+        self.assertIn("function treeMenuOutside(event)", PAGE)
+        self.assertIn("function treeMenuKey(event)", PAGE)
+        self.assertIn(".context-menu button svg { flex: none; width: 14px; height: 14px;", PAGE)
+        # An empty folder still draws its own row; only a search hides it.
+        self.assertIn("visible: childQuery === \"\" || folderHit || requests.length > 0", PAGE)
+
+    def test_a_saved_request_can_be_duplicated(self) -> None:
+        # The toolbar copies the open, saved request and opens the copy; a
+        # draft that was never saved is refused with a sentence instead.
+        self.assertIn('<button class="quiet" id="duplicate-request"', PAGE)
+        self.assertIn('$("duplicate-request").addEventListener("click", duplicateCurrentRequest);',
+                      PAGE)
+        self.assertIn("function duplicateCurrentRequest()", PAGE)
+        self.assertIn("function duplicateRequest(collection, request)", PAGE)
+        self.assertIn("function copyRequestName(collection, base)", PAGE)
+        # The copy is a new row with its own id, inserted after the original.
+        self.assertIn("id: uid()", PAGE)
+        self.assertIn(" 副本", PAGE)
+        self.assertIn("先「保存」这条请求，再复制", PAGE)
+        # It is one of the menu's actions too, not a second implementation.
+        self.assertIn("duplicateRequest(collection, request);", PAGE)
+
 
 class RuntimeTests(unittest.TestCase):
     def test_go_module_and_floor(self) -> None:
