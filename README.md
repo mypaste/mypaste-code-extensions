@@ -884,17 +884,20 @@ the page wide, and at 560px the work actions and response actions take a full
 row. Go source lives in
 `plugins/com.mypaste.hoppscotch/src/` (own `go.mod`).
 
-`com.mypaste.mail` — the two mail tabs of the settings window, `来信` (order 56,
-`Ctrl+Alt+M`) and `邮箱账户` (order 57) — is a menu package with a runtime of
-its own: a read-first three-pane surface (shelves, the list, the letter) over
-an inbox the person connects once. Reading and account management are separate
-pages, so the reading page's settings sheet does not grow with the add/edit
-form; `邮箱账户` owns the list (test, reauthorize, edit, remove) and the form,
-and the reading page points at it. Neither page opens a socket; both ask the
-internal `mail.call` command, which answers with the saved accounts and
-preferences (`load`). The reading page also asks for the newest page of the
-inbox (`sync`), one body (`message`), a read flag (`seen`) and the local marks
-(`local.save`); the account page saves, removes and tests an account
+`com.mypaste.mail` — the settings window's one mail page, `来信` (order 56,
+`Ctrl+Alt+M`) — is a menu package with a runtime of its own: a read-first
+three-pane surface (shelves, the list, the letter) over an inbox the person
+connects once, with account management as a second view of the same window.
+Every `menus` entry takes one slot in the settings title band, so accounts get
+no tab of their own: the band keeps `来信` alone, and the settings sheet's
+「管理」, the empty-inbox 「添加邮箱」 and the switcher's 「管理邮箱账户…」 all
+open the same view; back or Escape returns to the inbox and reads the list
+again. That view owns the account list (test, reauthorize, edit, remove) and
+the form, so the reading view's settings sheet does not grow with the add/edit
+form. The page opens no socket; it asks the internal `mail.call` command for
+the saved accounts and preferences (`load`), the newest page of the inbox
+(`sync`), one body (`message`), a read flag (`seen`) and the local marks
+(`local.save`); the accounts view saves, removes and tests an account
 (`account.save`, `account.remove`, `account.test`) and runs the browser sign-in
 (`auth.begin`, `auth.finish`). The compiled `mail` binary is the only thing that
 speaks IMAP: TLS on 993 to Gmail, QQ, 163, Outlook, iCloud or a custom server,

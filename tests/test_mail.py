@@ -21,10 +21,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "plugins" / "com.mypaste.mail"
 MANIFEST = json.loads((PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
-# The package has two settings-window pages — the reading surface and the
-# account page — and one copy of the code they share. The promises below hold
-# across all of it, so the source text is the union.
-PAGES = ("panel.html", "accounts.html")
+# The package has one settings-window page: reading and the mailbox accounts
+# are two views of the same document, so there is no second entry to keep in
+# step. The promises below hold across the page and the code it shares.
+PAGES = ("panel.html",)
 SOURCES = {
     name: (PACKAGE / "src" / name).read_text(encoding="utf-8") for name in PAGES
 }
@@ -63,7 +63,7 @@ def load_official() -> dict:
 
 
 class ManifestTests(unittest.TestCase):
-    def test_two_menu_pages_and_one_command(self) -> None:
+    def test_one_menu_page_and_one_command(self) -> None:
         self.assertEqual(MANIFEST["id"], "com.mypaste.mail")
         self.assertEqual(MANIFEST["manifestVersion"], 3)
         self.assertEqual(MANIFEST["kind"], "ui")
@@ -74,18 +74,16 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(MANIFEST["capabilities"],
                          ["entity.read", "storage.plugin", "network.outbound",
                           "surface.network"])
-        # Two pages of the settings window: reading, and the mailbox accounts.
+        # One entry in the settings window. Account management is a view of
+        # this page, not a second tab beside 常规 / 快捷键 / 隐私 / 扩展: every
+        # `menus` entry becomes a first-level tab, so a second one would put
+        # mail in the title band twice.
         self.assertEqual(MANIFEST["menus"], [{
             "id": "mail.panel",
             "title": "来信",
             "entry": "panel.html",
             "order": 56,
             "shortcut": "Ctrl+Alt+M",
-        }, {
-            "id": "mail.accounts",
-            "title": "邮箱账户",
-            "entry": "accounts.html",
-            "order": 57,
         }])
         command = MANIFEST["commands"][0]
         self.assertEqual(len(MANIFEST["commands"]), 1)
@@ -108,7 +106,7 @@ class ManifestTests(unittest.TestCase):
             "configuredHosts": ["openaiurl", "claudeurl"],
         })
 
-    def test_the_menu_pages_ship_and_fit_the_host_cap(self) -> None:
+    def test_the_menu_page_ships_and_fits_the_host_cap(self) -> None:
         for menu in MANIFEST["menus"]:
             entry = PACKAGE / menu["entry"]
             self.assertTrue(entry.is_file(), menu["entry"])
@@ -272,28 +270,32 @@ class PageTests(unittest.TestCase):
                 r'(\w+): \{\s*label: "[^"]+", host: "[^"]+", web: true', SOURCE)),
             {"gmail", "outlook"})
 
-    def test_accounts_have_their_own_page(self) -> None:
-        # The account list and the add/edit form live on the 「邮箱账户」 menu
-        # page; the reading page keeps only a pointer, so the settings sheet
-        # does not grow with every field the form needs.
-        form = SOURCES["accounts.html"]
-        for marker in ('ask("load"', 'ask("account.save"', 'ask("account.remove"',
-                       'ask("account.test"', 'ask("auth.begin"', 'ask("auth.finish"',
-                       'id="f-address"', 'id="f-callback"', "openForm(", "renderList"):
-            self.assertIn(marker, form)
-        for marker in ('ask("account.save"', 'ask("account.remove"',
-                       'ask("account.test"', 'ask("auth.begin"', 'ask("auth.finish"',
-                       'id="f-address"', "PROVIDERS", "openForm("):
-            self.assertNotIn(marker, SOURCES["panel.html"])
-        self.assertIn("邮箱账户", SOURCES["panel.html"])
+    def test_accounts_are_a_page_of_the_reading_window(self) -> None:
+        # The account list and the add/edit form are a view of the reading
+        # page: the window switches between reading and accounts, and the
+        # settings title band keeps a single mail entry. The form lives behind
+        # its own view, so the reading view does not grow with every field.
+        panel = SOURCES["panel.html"]
+        for marker in ('id="view-accounts"', "accountsView", 'ask("account.save"',
+                       'ask("account.remove"', 'ask("account.test"',
+                       'ask("auth.begin"', 'ask("auth.finish"',
+                       'id="acc-address"', 'id="acc-callback"', "openForm(",
+                       "renderList", "PROVIDERS", "邮箱账户", "管理邮箱账户"):
+            self.assertIn(marker, panel)
+        # There is no second page to open: the manifest names one entry and
+        # the package ships one HTML document.
+        self.assertEqual([menu["entry"] for menu in MANIFEST["menus"]],
+                         ["panel.html"])
+        self.assertFalse((PACKAGE / "accounts.html").exists())
+        self.assertFalse((PACKAGE / "src" / "accounts.html").exists())
 
     def test_a_pasted_address_finishes_the_login(self) -> None:
         # A login the loopback port never saw — a proxy swallowed the redirect,
         # or the consent page outlived the call — finishes from the address the
         # browser stopped on. The row is part of the login, not a fallback
         # discovered later, so it is shown while the login runs.
-        for marker in ("登录回调地址", "完成登录", 'id="f-callback"',
-                       'id="form-finish"', 'ask("auth.finish"',
+        for marker in ("登录回调地址", "完成登录", 'id="acc-callback"',
+                       'id="acc-finish"', 'ask("auth.finish"',
                        "finishBrowserLogin", "showCallbackRow(true)"):
             self.assertIn(marker, SOURCE)
         # The placeholder shows the shape without posing as an absolute address,

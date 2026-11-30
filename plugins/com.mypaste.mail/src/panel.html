@@ -608,6 +608,14 @@
   .picker-row.hot { background: var(--surface-raised); border-color: var(--line); }
   .picker-row.on .name { color: var(--accent); }
   .picker-empty { padding: 10px 8px; font-size: 12px; color: var(--ink-soft); }
+  .picker-manage {
+    width: 100%; margin-top: 6px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: transparent; color: var(--ink-soft);
+    font-size: 11.5px; text-align: left; cursor: pointer;
+    transition: color .15s var(--ease), background .15s var(--ease);
+  }
+  .picker-manage:hover { color: var(--ink); background: var(--wash); }
   .sheet-head { display: flex; align-items: center; gap: 10px; }
   .sheet-head h3 {
     margin: 0; font-family: var(--font-display);
@@ -673,6 +681,84 @@
     animation: toast-in .18s var(--ease);
   }
   @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+  /* ---- accounts view ------------------------------------------------- */
+  /* Account management is a page of the reading surface, not a second
+     settings-window tab: one mail entry in the settings title band, and the
+     window itself carries both reading and accounts. The classes carry an
+     acc- prefix because they share the page with the reading view. */
+  #view-accounts { overflow-y: auto; }
+  /* Refresh and settings belong to reading; the accounts page carries its own
+     back and add controls, so the band keeps only the mark and the word. */
+  body.accounts-open .band-actions { visibility: hidden; }
+  .acc-page { max-width: 660px; margin: 0 auto; padding: 30px 26px 48px; }
+  .acc-head { display: flex; align-items: flex-start; gap: 12px; }
+  .acc-head .grow { flex: 1; min-width: 0; }
+  .acc-head h2 {
+    margin: 8px 0 8px;
+    font-family: var(--font-display);
+    font-size: 24px; font-weight: 500; line-height: 1.35;
+  }
+  .acc-head .primary { flex: none; margin-top: 2px; }
+  .acc-list { display: grid; gap: 10px; margin-top: 22px; }
+  .acc-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+  .acc-row .acc-who { flex: 1; min-width: 0; }
+  .acc-row .acc-address {
+    margin: 0; font-size: 12.5px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .acc-row .acc-meta { margin: 2px 0 0; font-size: 11px; color: var(--ink-soft); }
+  .acc-row .acc-warn { margin: 4px 0 0; font-size: 11px; color: var(--danger); }
+  .acc-row .acc-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+  .acc-empty { margin: 22px 0 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.8; }
+  .acc-card {
+    margin-top: 22px; padding: 20px 22px 22px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+  .acc-card h3 {
+    margin: 10px 0 8px;
+    font-family: var(--font-display);
+    font-size: 21px; font-weight: 500; line-height: 1.4;
+  }
+  .acc-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 4px; }
+  .acc-pick {
+    height: 30px; padding: 0 12px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink-soft);
+    font-size: 11.5px; cursor: pointer;
+  }
+  .acc-pick:hover { color: var(--ink); }
+  .acc-pick.on {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: var(--accent-wash);
+  }
+  .acc-field { margin-top: 14px; }
+  .acc-field label { display: block; margin-bottom: 6px; font-size: 11px; color: var(--ink-soft); }
+  .acc-field input {
+    width: 100%; height: 34px; padding: 0 10px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface-solid); color: var(--ink);
+    font-size: 12.5px;
+  }
+  .acc-field input::placeholder { color: var(--ink-soft); }
+  .acc-field input:focus { outline: none; border-color: var(--accent); }
+  .acc-row2 { display: grid; grid-template-columns: 1fr 96px; gap: 10px; }
+  .acc-hint { margin: 12px 0 0; font-size: 11px; color: var(--ink-soft); line-height: 1.75; }
+  .acc-result { font-size: 11.5px; color: var(--ink-soft); }
+  .acc-foot {
+    margin: 28px 0 0; padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 11px; color: var(--ink-soft); line-height: 1.85;
+  }
 
   /* ---- responsive ---------------------------------------------------- */
   @media (max-width: 880px) {
@@ -776,10 +862,11 @@
     <section class="view setup" id="view-setup" hidden>
       <div class="setup-inner">
         <p class="eyebrow">还没有邮箱</p>
-        <h2>到「邮箱账户」页添加一个邮箱。</h2>
-        <p class="lead">账户管理已经独立成页：添加、修改、测试与移除邮箱，都在设置窗口的「邮箱账户」里。加好之后回到这一页。</p>
+        <h2>还没有邮箱。</h2>
+        <p class="lead">在「邮箱账户」里添加、修改、测试与移除邮箱，都在这同一个窗口里；加好之后回到这一页读信。</p>
         <div class="form-actions">
-          <button class="primary" id="setup-recheck" type="button">已添加，重新检查</button>
+          <button class="primary" id="setup-add" type="button">添加邮箱</button>
+          <button class="secondary" id="setup-recheck" type="button">重新检查</button>
         </div>
         <p class="form-error" id="setup-error" hidden></p>
         <p class="setup-foot">授权码与浏览器登录得到的令牌都只保存在扩展的私有目录里，不进入列表、日志或备份；卸载扩展时一并删除。这一版只读收信，不会删除、移动或发送任何邮件。</p>
@@ -892,6 +979,86 @@
         </div>
       </section>
     </section>
+
+    <section class="view accounts" id="view-accounts" hidden>
+      <div class="acc-page">
+        <header class="acc-head">
+          <button class="icon-btn" id="acc-back" type="button" title="返回" aria-label="返回">
+            <svg class="icon"><use href="#i-arrow-left"></use></svg>
+          </button>
+          <div class="grow">
+            <p class="eyebrow">设置 · 信件</p>
+            <h2>邮箱账户</h2>
+            <p class="lead">信件由这台电脑直接向邮件服务器读取，不经过任何中转服务。Gmail 与 Outlook 可以在浏览器里直接登录；其他邮箱用授权码。凭据只留在这里，用来登录这一个服务器。</p>
+          </div>
+          <button class="primary" id="acc-add" type="button">添加邮箱</button>
+        </header>
+
+        <section class="acc-list" id="acc-list" aria-label="已保存的邮箱"></section>
+        <p class="acc-empty" id="acc-empty" hidden>还没有邮箱。点「添加邮箱」接一个，回到「来信」就能读信。</p>
+
+        <section class="acc-card" id="acc-form" hidden>
+          <p class="eyebrow" id="acc-form-eyebrow">添加邮箱</p>
+          <h3 id="acc-form-title">再接一个邮箱。</h3>
+          <div class="acc-picks" id="acc-picks"></div>
+
+          <div class="acc-field">
+            <label for="acc-address">邮箱地址</label>
+            <input id="acc-address" type="email" spellcheck="false" placeholder="you@example.com" autocomplete="off">
+          </div>
+          <div class="acc-field" id="acc-auth-field" hidden>
+            <label id="acc-auth-label">登录方式</label>
+            <div class="acc-picks" id="acc-auth-choice" role="radiogroup" aria-labelledby="acc-auth-label">
+              <button class="acc-pick on" id="acc-auth-web" type="button" role="radio" aria-checked="true">用浏览器登录</button>
+              <button class="acc-pick" id="acc-auth-code" type="button" role="radio" aria-checked="false">改用授权码</button>
+            </div>
+          </div>
+          <div class="acc-field" id="acc-password-field">
+            <label for="acc-password" id="acc-password-label">应用专用密码</label>
+            <input id="acc-password" type="password" spellcheck="false" autocomplete="new-password" placeholder="16 位授权码">
+          </div>
+          <div class="acc-field" id="acc-client-field" hidden>
+            <label for="acc-client">客户端 ID（可选）</label>
+            <input id="acc-client" type="text" spellcheck="false" autocomplete="off" maxlength="200" placeholder="留空则使用扩展自带的">
+          </div>
+          <div class="acc-row2" id="acc-custom-fields" hidden>
+            <div class="acc-field">
+              <label for="acc-host">IMAP 服务器</label>
+              <input id="acc-host" type="text" spellcheck="false" placeholder="imap.example.com" autocomplete="off">
+            </div>
+            <div class="acc-field">
+              <label for="acc-port">端口</label>
+              <input id="acc-port" type="text" inputmode="numeric" value="993" autocomplete="off">
+            </div>
+          </div>
+          <div class="acc-field">
+            <label for="acc-name">名称（可选）</label>
+            <input id="acc-name" type="text" placeholder="工作邮箱" maxlength="40" autocomplete="off">
+          </div>
+
+          <p class="acc-hint" id="acc-form-hint"></p>
+          <p class="form-error" id="acc-form-error" hidden></p>
+
+          <div class="acc-field" id="acc-callback-field" hidden>
+            <label for="acc-callback">登录回调地址</label>
+            <input id="acc-callback" type="text" spellcheck="false" autocomplete="off"
+              placeholder="127.0.0.1:端口/?state=…&amp;code=…">
+            <p class="acc-hint">浏览器停在「无法访问此网站」时，把地址栏里的整段地址粘贴到这里，再点「完成登录」。</p>
+          </div>
+
+          <div class="form-actions">
+            <button class="primary" id="acc-save" type="button">保存并开始</button>
+            <button class="secondary" id="acc-test" type="button">测试连接</button>
+            <button class="secondary" id="acc-finish" type="button" hidden>完成登录</button>
+            <button class="secondary" id="acc-copy-link" type="button" hidden>复制登录链接</button>
+            <button class="secondary" id="acc-cancel" type="button">取消</button>
+            <span class="acc-result" id="acc-result"></span>
+          </div>
+        </section>
+
+        <p class="acc-foot">授权码与浏览器登录得到的令牌只保存在扩展的私有目录里，不进入列表、日志或备份；卸载扩展时一并删除。信件只读，不会删除、移动或发送任何邮件。</p>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -902,6 +1069,7 @@
       <span class="chord" id="picker-chord">⌘P</span>
     </div>
     <div class="picker-list" id="picker-list"></div>
+    <button class="picker-manage" id="picker-manage" type="button">管理邮箱账户…</button>
   </div>
 </div>
 
@@ -918,9 +1086,10 @@
       <h4>邮箱</h4>
       <div class="setting">
         <span class="grow">
-          <span class="name">账户管理在「邮箱账户」页</span>
-          <span class="why">添加、修改、测试与移除邮箱，都在设置窗口的另一个页面里；这一页只管怎么读信。</span>
+          <span class="name">邮箱账户</span>
+          <span class="why">添加、修改、测试与移除邮箱；都在这个窗口的「邮箱账户」页里。</span>
         </span>
+        <button class="secondary" id="manage-accounts" type="button">管理</button>
       </div>
     </div>
 
@@ -982,7 +1151,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.0</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.1</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1053,7 +1222,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.0",
+    version: "1.2.1",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1867,12 +2036,570 @@
     els.aboutVersion.textContent = state.version;
   }
 
+  /* ---- accounts view -------------------------------------------------- */
+  /* Account management is one page of this window (D-1226): the settings
+     title band keeps a single 来信 entry, and the window switches between
+     reading and accounts instead. The module owns its own element map and
+     state; the reading view's state is not touched until the person goes
+     back, when loadState reads the list again. */
+  var accountsView = (function () {
+    var PROVIDERS = {
+      gmail: {
+        label: "Gmail", host: "imap.gmail.com", web: true,
+        webHint: "点下面的按钮，在打开的浏览器页面里选好账号并允许读取邮件，不用生成密码。登录窗口关掉后回到这里。",
+        hint: "先在 Google 账号的「安全性」里开启两步验证，再生成一个 16 位应用专用密码。这里填应用专用密码，不是 Google 登录密码；粘贴时带不带空格都可以。"
+      },
+      qq: { label: "QQ 邮箱", host: "imap.qq.com", hint: "在 QQ 邮箱的「设置 → 账号」里开启 IMAP 服务，按提示生成授权码。这里填授权码。" },
+      netease: { label: "163 邮箱", host: "imap.163.com", hint: "在网易邮箱的「设置 → POP3/SMTP/IMAP」里开启 IMAP 服务，并生成授权码。" },
+      outlook: {
+        label: "Outlook", host: "outlook.office365.com", web: true,
+        webHint: "点下面的按钮，在打开的浏览器页面里登录并允许读取邮件，不用创建应用密码。",
+        hint: "在 Microsoft 账户的「安全 → 高级安全选项」里创建应用密码（账号开启了两步验证时）。"
+      },
+      icloud: { label: "iCloud", host: "imap.mail.me.com", hint: "在 Apple ID 的「登录与安全」里生成 App 专用密码。" },
+      custom: { label: "自定义", host: "", hint: "填写邮件服务商给出的 IMAP 服务器与端口；端口通常是 993（TLS）。" }
+    };
+    var PROVIDER_ORDER = ["gmail", "qq", "netease", "outlook", "icloud", "custom"];
+    /* The stored provider words are a closed set from the runtime; 163 is
+       stored as "163", so the pick maps both ways. */
+    var WORD_TO_PICK = { gmail: "gmail", qq: "qq", "163": "netease", outlook: "outlook", icloud: "icloud", custom: "custom" };
+    var state = {
+      accounts: [],
+      mode: "",
+      id: "",
+      provider: "gmail",
+      auth: "oauth",
+      storedAuth: "",
+      // True once a provider pick wrote the host, so switching to 自定义 knows
+      // the value there is another provider's server, not this mailbox's.
+      pickedHost: false,
+      busy: false,
+      // A login started for a previous form must not land on the current one.
+      loginGeneration: 0
+    };
+    var els = {};
+    var removeTimer = 0;
+
+    /* ---- the saved mailboxes ----------------------------------------- */
+
+    function loadAccounts() {
+      return ask("load").then(function (data) {
+        state.accounts = data.accounts || [];
+        renderList();
+      }).catch(function (error) {
+        renderList();
+        toastError(error);
+      });
+    }
+
+    function renderList() {
+      els.list.textContent = "";
+      els.empty.hidden = state.accounts.length > 0;
+      state.accounts.forEach(function (entry) {
+        els.list.appendChild(renderRow(entry));
+      });
+    }
+
+    function renderRow(entry) {
+      var row = node("div", "acc-row");
+      row.appendChild(node("span", "mono-badge", monogram(entry.name || entry.address)));
+      var who = node("div", "acc-who");
+      who.appendChild(node("p", "acc-address", entry.address + (entry.name ? " · " + entry.name : "")));
+      who.appendChild(node("p", "acc-meta", entry.host + " · " + entry.port +
+        (entry.auth === "oauth" ? " · 浏览器登录" : " · 授权码")));
+      if (entry.auth === "oauth" && !entry.authorized) {
+        who.appendChild(node("p", "acc-warn", "授权已失效，需要重新登录"));
+      }
+      row.appendChild(who);
+
+      var actions = node("div", "acc-actions");
+
+      var test = node("button", "ghost", "测试");
+      test.type = "button";
+      test.addEventListener("click", function () {
+        test.disabled = true;
+        test.textContent = "连接中…";
+        ask("account.test", {
+          account: {
+            id: entry.id, address: entry.address, provider: entry.provider,
+            host: entry.host, port: entry.port, username: entry.username
+          }
+        }).then(function (data) {
+          toast("连接成功，收件箱里有 " + (data.exists || 0) + " 封邮件");
+        }).catch(toastError).then(function () {
+          test.disabled = false;
+          test.textContent = "测试";
+        });
+      });
+      actions.appendChild(test);
+
+      if (entry.auth === "oauth") {
+        var reauth = node("button", "ghost", entry.authorized ? "重新授权" : "去授权");
+        reauth.type = "button";
+        reauth.addEventListener("click", function () {
+          reauth.disabled = true;
+          reauth.textContent = "等待浏览器…";
+          ask("auth.begin", { id: entry.id }).then(function (data) {
+            state.accounts = data.accounts || state.accounts;
+            renderList();
+            toast("已用浏览器登录");
+          }).catch(function (error) {
+            reauth.disabled = false;
+            reauth.textContent = entry.authorized ? "重新授权" : "去授权";
+            // The login can still be finished here: open the form on this
+            // account, with the paste row and whatever the browser stopped on.
+            openForm("edit", entry);
+            showError(error.message);
+            showCallbackRow(true);
+          });
+        });
+        actions.appendChild(reauth);
+      }
+
+      var edit = node("button", "ghost", "编辑");
+      edit.type = "button";
+      edit.addEventListener("click", function () {
+        openForm("edit", entry);
+      });
+      actions.appendChild(edit);
+
+      var remove = node("button", "ghost", "移除");
+      remove.type = "button";
+      remove.addEventListener("click", function () {
+        if (remove.dataset.armed !== "1") {
+          remove.dataset.armed = "1";
+          remove.textContent = "确认移除";
+          remove.classList.add("danger");
+          clearTimeout(removeTimer);
+          removeTimer = setTimeout(function () {
+            delete remove.dataset.armed;
+            remove.textContent = "移除";
+            remove.classList.remove("danger");
+          }, 3200);
+          return;
+        }
+        clearTimeout(removeTimer);
+        remove.disabled = true;
+        ask("account.remove", { id: entry.id }).then(function (data) {
+          state.accounts = data.accounts || [];
+          renderList();
+          toast("已移除 " + entry.address);
+        }).catch(function (error) {
+          remove.disabled = false;
+          toastError(error);
+        });
+      });
+      actions.appendChild(remove);
+
+      row.appendChild(actions);
+      return row;
+    }
+
+    /* ---- the add / edit form ----------------------------------------- */
+
+    function openForm(mode, entry) {
+      state.mode = mode;
+      state.id = entry ? entry.id : "";
+      state.busy = false;
+      var pick = entry ? (WORD_TO_PICK[entry.provider] || "custom") : "gmail";
+      state.provider = pick;
+      state.pickedHost = false;
+      state.storedAuth = entry ? (entry.auth || "password") : "";
+      // A new Gmail or Outlook mailbox starts on the browser sign-in; an
+      // account that already logs in with a code keeps that choice until
+      // changed.
+      state.auth = entry && entry.auth === "password" ? "password" : "oauth";
+
+      els.formEyebrow.textContent = mode === "add" ? "添加邮箱" : "修改邮箱";
+      els.formTitle.textContent = mode === "add" ? "再接一个邮箱。" : "改一下这个邮箱。";
+      els.password.value = "";
+      els.password.placeholder = mode === "edit" ? "已保存，留空则不修改" : "16 位授权码";
+      els.client.value = "";
+      els.copyLink.hidden = true;
+      els.copyLink.dataset.url = "";
+      els.callback.value = "";
+      els.finish.disabled = false;
+      showCallbackRow(false);
+      // A login started for the previous form must not land on this one.
+      state.loginGeneration += 1;
+      els.address.value = entry ? entry.address : "";
+      els.name.value = entry && entry.name ? entry.name : "";
+      els.host.value = entry ? entry.host : PROVIDERS.gmail.host;
+      els.port.value = entry ? String(entry.port) : "993";
+      renderPicks();
+      applyPick();
+      showError("");
+      els.result.textContent = "";
+      els.save.disabled = false;
+      els.test.disabled = false;
+
+      els.form.hidden = false;
+      els.list.hidden = true;
+      els.empty.hidden = true;
+      (mode === "add" ? els.address
+        : authIsBrowser() ? els.save : els.password).focus();
+      els.add.hidden = true;
+    }
+
+    function closeForm() {
+      state.mode = "";
+      state.loginGeneration += 1;
+      els.form.hidden = true;
+      els.list.hidden = false;
+      els.add.hidden = false;
+      renderList();
+    }
+
+    // authIsBrowser is the one place that answers whether the form will open a
+    // browser for this provider right now.
+    function authIsBrowser() {
+      return state.auth === "oauth" && Boolean(PROVIDERS[state.provider].web);
+    }
+
+    function renderPicks() {
+      els.picks.textContent = "";
+      PROVIDER_ORDER.forEach(function (name) {
+        var button = node("button", "acc-pick" + (state.provider === name ? " on" : ""), PROVIDERS[name].label);
+        button.type = "button";
+        button.addEventListener("click", function () {
+          state.provider = name;
+          renderPicks();
+          applyPick();
+        });
+        els.picks.appendChild(button);
+      });
+    }
+
+    function applyPick() {
+      var name = state.provider;
+      var provider = PROVIDERS[name];
+      els.customFields.hidden = name !== "custom";
+      if (name !== "custom") {
+        els.host.value = provider.host;
+        state.pickedHost = true;
+        els.port.value = "993";
+      } else {
+        // A provider's host is not this mailbox's server.
+        if (state.pickedHost) els.host.value = "";
+        state.pickedHost = false;
+        if (!els.port.value) els.port.value = "993";
+      }
+      if (!provider.web) state.auth = "password";
+      else if (state.auth !== "password") state.auth = "oauth";
+      syncAuthChoice();
+    }
+
+    // syncAuthChoice repaints the two sign-in choices and shows exactly one of
+    // the credential fields.
+    function syncAuthChoice() {
+      var provider = PROVIDERS[state.provider];
+      var useBrowser = authIsBrowser();
+      els.authField.hidden = !provider.web;
+      els.authWeb.classList.toggle("on", useBrowser);
+      els.authCode.classList.toggle("on", !useBrowser);
+      els.authWeb.setAttribute("aria-checked", useBrowser ? "true" : "false");
+      els.authCode.setAttribute("aria-checked", useBrowser ? "false" : "true");
+      els.passwordField.hidden = useBrowser;
+      els.clientField.hidden = !useBrowser;
+      if (!useBrowser) {
+        els.callbackField.hidden = true;
+        els.finish.hidden = true;
+      }
+      // A browser account that is not saved yet has nothing to test yet; an
+      // existing one can still be tested against its stored grant.
+      els.test.hidden = useBrowser && state.mode !== "edit";
+      els.passwordLabel.textContent = state.provider === "custom" ? "密码或授权码" : "应用专用密码";
+      els.save.textContent = useBrowser && state.mode !== "edit" ? "用浏览器登录"
+        : state.mode === "edit" ? "保存" : "保存并开始";
+      els.hint.textContent = useBrowser && provider.webHint ? provider.webHint : provider.hint;
+    }
+
+    function readForm() {
+      var address = els.address.value.trim();
+      if (!address || address.indexOf("@") <= 0) return { error: "请填写邮箱地址。" };
+      var name = state.provider;
+      var useBrowser = authIsBrowser();
+      var password = els.password.value;
+      // Editing an account keeps its stored code; switching one from the
+      // browser back to a code needs a fresh one.
+      var needsCode = !useBrowser && !password &&
+        (state.mode !== "edit" || state.storedAuth === "oauth");
+      if (needsCode) return { error: "请填写授权码或应用专用密码。" };
+      var host = name === "custom" ? els.host.value.trim().toLowerCase() : PROVIDERS[name].host;
+      if (!host) return { error: "请填写 IMAP 服务器地址。" };
+      var port = name === "custom" ? parseInt(els.port.value, 10) : 993;
+      if (!port || port < 1 || port > 65535) return { error: "端口必须在 1 到 65535 之间。" };
+      return {
+        account: {
+          id: state.mode === "edit" ? state.id : "",
+          name: els.name.value.trim(),
+          address: address,
+          provider: name,
+          host: host,
+          port: port,
+          username: address,
+          password: password,
+          auth: useBrowser ? "oauth" : "password",
+          clientId: els.client.value.trim()
+        }
+      };
+    }
+
+    function saveAccount() {
+      if (state.busy) return;
+      var form = readForm();
+      if (form.error) { showError(form.error); return; }
+      showError("");
+      setBusy(true, "正在保存…");
+      var editing = state.mode === "edit";
+      ask("account.save", { account: form.account }).then(function (data) {
+        state.accounts = data.accounts || [];
+        state.id = data.savedId || state.id;
+        // A browser account without a grant cannot read mail: saving only
+        // records it, and the login itself happens in the browser right after.
+        if (form.account.auth === "oauth" && !grantedFor(state.id)) {
+          return beginBrowserLogin();
+        }
+        setBusy(false, "");
+        closeForm();
+        toast(editing ? "已保存" : "已添加 " + form.account.address);
+      }).catch(function (error) {
+        setBusy(false, "");
+        showError(error.message);
+      });
+    }
+
+    function grantedFor(accountId) {
+      for (var index = 0; index < state.accounts.length; index += 1) {
+        if (state.accounts[index].id === accountId) {
+          return Boolean(state.accounts[index].authorized);
+        }
+      }
+      return false;
+    }
+
+    // beginBrowserLogin waits for the runtime's loopback login. The browser
+    // window closes itself back to the provider; the person only has to
+    // return. When it cannot reach MyPaste's loopback port (a proxy, or a
+    // consent page that outlived the call), the address it stopped on
+    // finishes the login, so the paste row is offered from the start.
+    function beginBrowserLogin() {
+      showCallbackRow(true);
+      els.callback.value = "";
+      setBusy(true, "在浏览器里完成登录…");
+      var generation = ++state.loginGeneration;
+      return ask("auth.begin", { id: state.id }).then(function (data) {
+        if (generation !== state.loginGeneration) return;
+        state.accounts = data.accounts || state.accounts;
+        setBusy(false, "");
+        showCallbackRow(false);
+        closeForm();
+        toast("已用浏览器登录");
+      }).catch(function (error) {
+        if (generation !== state.loginGeneration) return;
+        setBusy(false, "");
+        showError(error.message);
+        var address = loginAddress(error.message);
+        els.copyLink.hidden = !address;
+        els.copyLink.dataset.url = address;
+        showCallbackRow(true);
+      });
+    }
+
+    // finishBrowserLogin trades the address the browser ended on for the
+    // grant. It is the manual half of the browser login: same state check,
+    // same exchange, and the address is never kept.
+    function finishBrowserLogin() {
+      if (els.finish.disabled) return;
+      var callback = els.callback.value.trim();
+      if (!callback) {
+        showError("先把浏览器地址栏里的整段地址粘贴到上面。");
+        els.callback.focus();
+        return;
+      }
+      showError("");
+      els.finish.disabled = true;
+      setBusy(true, "正在完成登录…");
+      var generation = ++state.loginGeneration;
+      ask("auth.finish", { id: state.id, callback: callback }).then(function (data) {
+        if (generation !== state.loginGeneration) return;
+        els.callback.value = "";
+        els.finish.disabled = false;
+        state.accounts = data.accounts || state.accounts;
+        setBusy(false, "");
+        showCallbackRow(false);
+        closeForm();
+        toast("已用浏览器登录");
+      }).catch(function (error) {
+        if (generation !== state.loginGeneration) return;
+        els.finish.disabled = false;
+        setBusy(false, "");
+        showError(error.message);
+      });
+    }
+
+    // showCallbackRow offers the paste row while a browser login is in flight
+    // or after it failed, and takes it away once the grant is in.
+    function showCallbackRow(visible) {
+      els.callbackField.hidden = !visible;
+      els.finish.hidden = !visible;
+      if (visible) els.callback.focus();
+    }
+
+    // loginAddress finds the consent page inside the runtime's "open it by
+    // hand" message, so the person can copy it when the browser refused to
+    // start.
+    function loginAddress(text) {
+      var found = /https?:\/\/[^\s，。]+/.exec(String(text || ""));
+      return found ? found[0] : "";
+    }
+
+    function testForm() {
+      if (state.busy) return;
+      var form = readForm();
+      if (form.error) { showError(form.error); return; }
+      showError("");
+      setBusy(true, "正在连接…");
+      ask("account.test", { account: form.account }).then(function (data) {
+        setBusy(false, "");
+        els.result.textContent = "连接成功，收件箱里有 " + (data.exists || 0) + " 封邮件。";
+      }).catch(function (error) {
+        setBusy(false, "");
+        showError(error.message);
+      });
+    }
+
+    function setBusy(busy, note) {
+      state.busy = busy;
+      els.save.disabled = busy;
+      els.test.disabled = busy;
+      els.cancel.disabled = busy;
+      els.hint.textContent = note || hintForForm();
+    }
+
+    function hintForForm() {
+      var provider = PROVIDERS[state.provider];
+      return authIsBrowser() && provider.webHint ? provider.webHint : provider.hint;
+    }
+
+    function showError(text) {
+      els.error.textContent = text || "";
+      els.error.hidden = !text;
+    }
+
+    /* ---- the page ---------------------------------------------------- */
+
+    function show() {
+      closeSettings();
+      closePicker();
+      showView("accounts");
+      els.form.hidden = true;
+      els.list.hidden = false;
+      els.add.hidden = false;
+      showError("");
+      loadAccounts();
+    }
+
+    function openAdd() {
+      show();
+      openForm("add");
+    }
+
+    // back reloads the reading view's own state, so a mailbox added or
+    // removed here is what the person returns to.
+    function back() {
+      closeForm();
+      loadState();
+    }
+
+    function handleKey(event) {
+      if (event.key !== "Escape") return;
+      var target = event.target;
+      var typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" ||
+        target.tagName === "TEXTAREA" || target.isContentEditable);
+      if (typing) {
+        target.blur();
+        event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      if (!els.form.hidden) {
+        closeForm();
+        return;
+      }
+      back();
+    }
+
+    /* ---- wiring ------------------------------------------------------ */
+
+    function bind() {
+      els.list = document.getElementById("acc-list");
+      els.empty = document.getElementById("acc-empty");
+      els.add = document.getElementById("acc-add");
+      els.back = document.getElementById("acc-back");
+      els.form = document.getElementById("acc-form");
+      els.formEyebrow = document.getElementById("acc-form-eyebrow");
+      els.formTitle = document.getElementById("acc-form-title");
+      els.picks = document.getElementById("acc-picks");
+      els.address = document.getElementById("acc-address");
+      els.authField = document.getElementById("acc-auth-field");
+      els.authWeb = document.getElementById("acc-auth-web");
+      els.authCode = document.getElementById("acc-auth-code");
+      els.passwordField = document.getElementById("acc-password-field");
+      els.password = document.getElementById("acc-password");
+      els.passwordLabel = document.getElementById("acc-password-label");
+      els.clientField = document.getElementById("acc-client-field");
+      els.client = document.getElementById("acc-client");
+      els.customFields = document.getElementById("acc-custom-fields");
+      els.host = document.getElementById("acc-host");
+      els.port = document.getElementById("acc-port");
+      els.name = document.getElementById("acc-name");
+      els.hint = document.getElementById("acc-form-hint");
+      els.error = document.getElementById("acc-form-error");
+      els.callbackField = document.getElementById("acc-callback-field");
+      els.callback = document.getElementById("acc-callback");
+      els.save = document.getElementById("acc-save");
+      els.test = document.getElementById("acc-test");
+      els.finish = document.getElementById("acc-finish");
+      els.copyLink = document.getElementById("acc-copy-link");
+      els.cancel = document.getElementById("acc-cancel");
+      els.result = document.getElementById("acc-result");
+
+      els.add.addEventListener("click", function () { openForm("add"); });
+      els.back.addEventListener("click", back);
+      els.authWeb.addEventListener("click", function () {
+        state.auth = "oauth";
+        syncAuthChoice();
+      });
+      els.authCode.addEventListener("click", function () {
+        state.auth = "password";
+        syncAuthChoice();
+      });
+      els.save.addEventListener("click", saveAccount);
+      els.test.addEventListener("click", testForm);
+      els.finish.addEventListener("click", finishBrowserLogin);
+      els.cancel.addEventListener("click", closeForm);
+      els.copyLink.addEventListener("click", function () {
+        var url = els.copyLink.dataset.url;
+        if (!url) return;
+        copyText(url).then(function () { toast("登录链接已复制"); }).catch(toastError);
+      });
+    }
+
+    bind();
+    return { show: show, openAdd: openAdd, back: back, handleKey: handleKey };
+  })();
+
   /* ---- views --------------------------------------------------------- */
 
   function showView(name) {
     state.view = name;
     els.viewSetup.hidden = name !== "setup";
     els.viewMail.hidden = name !== "mail";
+    els.viewAccounts.hidden = name !== "accounts";
+    // Only the reading view leaves its own scrolling to the reader; the
+    // accounts page and the notice scroll as a whole.
+    document.body.classList.toggle("accounts-open", name === "accounts");
   }
 
   // showFormError is the notice view's one line: why there is no mailbox to
@@ -2276,8 +3003,9 @@
 
   function bind() {
     var names = [
-      "view-setup", "view-mail", "band-account", "sync-note", "refresh", "settings",
-      "setup-error", "setup-recheck",
+      "view-setup", "view-mail", "view-accounts", "band-account", "sync-note",
+      "refresh", "settings", "setup-error", "setup-recheck", "setup-add",
+      "manage-accounts", "picker-manage",
       "shelves", "account-btn", "account-badge", "account-name", "account-address",
       "search", "list-title", "list-count", "list", "list-empty", "list-error", "list-error-text",
       "list-retry", "reader", "reader-tools", "reader-idle", "reader-loading", "reader-error",
@@ -2310,6 +3038,11 @@
       renderSettings();
     });
     els.setupRecheck.addEventListener("click", loadState);
+    /* The notice's 添加邮箱 and the sheet's 管理 both land in the window's
+       accounts page; the picker offers the same door. */
+    els.setupAdd.addEventListener("click", accountsView.openAdd);
+    els.manageAccounts.addEventListener("click", accountsView.show);
+    els.pickerManage.addEventListener("click", accountsView.show);
     els.listRetry.addEventListener("click", function () { sync(); });
     els.readerRetry.addEventListener("click", function () {
       var uid = state.selectedUid || (state.message ? state.message.uid : 0);
@@ -2415,6 +3148,9 @@
 
   function onKey(event) {
     if (state.capturing) { captureChord(event); return; }
+    /* The accounts page owns its keys: Escape closes its form, then goes back
+       to the mailbox. Reading keys never reach it. */
+    if (state.view === "accounts") { accountsView.handleKey(event); return; }
     if (pickerOpen()) { pickerKeys(event); return; }
     var target = event.target;
     var typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" ||
@@ -2650,9 +3386,10 @@
   /* ---- boot ---------------------------------------------------------- */
 
   // loadState is what the page knows about the machine: the accounts the
-  // runtime holds, the preferences, and the marks. The accounts page owns
-  // adding and changing them; this page asks again when the person comes back
-  // from it, and shows the notice while there is no mailbox at all.
+  // runtime holds, the preferences, and the marks. The window's accounts view
+  // owns adding and changing them; the reading view asks again when the
+  // person comes back from it, and shows the notice while there is no mailbox
+  // at all.
   function loadState() {
     return ask("load").then(function (data) {
       state.version = data.version || state.version;
@@ -2672,7 +3409,10 @@
         return;
       }
       showFormError("");
-      state.accountId = state.accounts[0].id;
+      // Coming back from the accounts page keeps the mailbox in the reader
+      // when it still exists; only a removed one falls back to the first.
+      var still = state.accounts.some(function (entry) { return entry.id === state.accountId; });
+      state.accountId = still ? state.accountId : state.accounts[0].id;
       showMail();
       sync();
     }).catch(function (error) {

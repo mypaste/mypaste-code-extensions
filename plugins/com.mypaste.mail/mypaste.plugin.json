@@ -3,8 +3,8 @@
   "kind": "ui",
   "id": "com.mypaste.mail",
   "name": "来信",
-  "version": "1.2.0",
-  "description": "在设置窗口里读两页邮件：「来信」读收件箱，「邮箱账户」管理账户。直接连接 IMAP（Gmail、QQ、163、Outlook、iCloud 或自定义）。按来信、待读、通知、稍后、标星分类阅读，J K 翻阅、U 标已读、F 标星、S 稍后。信件里的图片画在正文里，随信携带的与远端地址的都直接显示。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务，首选出错自动改用备用。授权码与令牌只由宿主保存；这一版只读，不删除、移动或发送邮件。",
+  "version": "1.2.1",
+  "description": "在设置窗口的「来信」里读收件箱，账户也在同一个窗口里管理。直接连接 IMAP（Gmail、QQ、163、Outlook、iCloud 或自定义）。按来信、待读、通知、稍后、标星分类阅读，J K 翻阅、U 标已读、F 标星、S 稍后。信件里的图片画在正文里，随信携带的与远端地址的都直接显示。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务，首选出错自动改用备用。授权码与令牌只由宿主保存；这一版只读，不删除、移动或发送邮件。",
   "capabilities": [
     "entity.read",
     "storage.plugin",
@@ -97,12 +97,6 @@
       "entry": "panel.html",
       "order": 56,
       "shortcut": "Ctrl+Alt+M"
-    },
-    {
-      "id": "mail.accounts",
-      "title": "邮箱账户",
-      "entry": "accounts.html",
-      "order": 57
     }
   ],
   "commands": [

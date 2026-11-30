@@ -85,8 +85,8 @@ OFFICIAL = {
             {"goos": "darwin", "goarch": "arm64"},
             {"goos": "darwin", "goarch": "amd64"},
         ],
-        # Two settings-window menu pages: the reading surface and the account
-        # page; both are named by the manifest and ship verbatim.
+        # One settings-window menu page: the entry the manifest names ships
+        # verbatim, and the window draws both reading and the accounts view.
         "menus": True,
     },
     "com.mypaste.code-edit": {
