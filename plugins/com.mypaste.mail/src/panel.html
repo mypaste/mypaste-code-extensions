@@ -594,11 +594,12 @@
   }
 
   /* ---- settings sheet ----------------------------------------------- */
+  /* The sheet floats over the reading page without a scrim: the letter
+     behind it stays readable, and the card's own edge says where it ends. */
   .sheet {
     position: fixed; inset: 0; z-index: 40;
     display: grid; place-items: center;
     padding: 26px;
-    background: color-mix(in srgb, #14110c 26%, transparent);
   }
   .sheet-panel {
     width: min(560px, 100%); max-height: 100%;
@@ -1078,7 +1079,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.20</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.21</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1176,7 +1177,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.20",
+    version: "1.1.21",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
