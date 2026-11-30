@@ -301,6 +301,32 @@ class PageTests(unittest.TestCase):
         self.assertIn('figure.classList.add("mail-failed")', body)
         self.assertIn("图片未能加载", body)
 
+    def test_a_sender_mark_leads_the_line_it_introduces(self) -> None:
+        # A newsletter draws its bullets as small pictures and its sub-headings
+        # as bold paragraphs. The reader has no markup to go by, so both are
+        # read from the blocks: a mark that sits alone between paragraphs moves
+        # into the next one and the line hangs from it, a paragraph set
+        # entirely in bold is a sub-heading, and a line that is only a link is
+        # the sender's call to action.
+        self.assertIn("function joinMark(figure)", SOURCE)
+        self.assertIn("function joinMarks(container)", SOURCE)
+        self.assertIn('figure.classList.add("mail-bullet")', SOURCE)
+        self.assertIn('next.classList.add("mail-bullet-line")', SOURCE)
+        self.assertIn("joinMarks(container)", SOURCE)
+        self.assertIn("function isStrong(block)", SOURCE)
+        self.assertIn("function isAction(block)", SOURCE)
+        self.assertIn('element.classList.add("mail-action")', SOURCE)
+        self.assertIn('element.classList.add("mail-strong")', SOURCE)
+        for rule in (".mail-bullet-line", ".mail-strong", ".mail-action",
+                     ".mail-figure.mail-pixel"):
+            self.assertIn(rule, SOURCE)
+        # A mark is drawn at the size it was sent: the picture card's
+        # max-width would collapse it against the figure that holds it.
+        mark = re.search(
+            r"\.letter-body \.mail-figure\.mail-mark img \{([^}]*)\}", SOURCE)
+        self.assertIsNotNone(mark)
+        self.assertIn("max-width: none", mark.group(1))
+
     def test_opening_a_letter_refreshes_the_unread_count(self) -> None:
         opened = re.search(r"function openMessage\(uid\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(opened)

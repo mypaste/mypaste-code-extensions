@@ -18,6 +18,7 @@
     --ink: #211e1a;
     --ink-soft: #7c756a;
     --line: #e4ded3;
+    --line-strong: #cfc6b6;
     --accent: #a9502f;
     --accent-ink: #fff8f3;
     --danger: #a63a2b;
@@ -43,6 +44,7 @@
     --ink: #ece6d9;
     --ink-soft: #9a9284;
     --line: #302c24;
+    --line-strong: #453f33;
     --accent: #d9926a;
     --accent-ink: #1b110a;
     --danger: #e09384;
@@ -368,26 +370,30 @@
   .letter-from span { font-size: 11px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .letter-date { margin-left: auto; font-size: 10.5px; color: var(--ink-soft); white-space: nowrap; }
   .letter-rule { width: 44px; height: 1px; background: var(--accent); opacity: .7; margin: 24px 0 22px; }
+  /* The letter's own body reads at a mail reader's measure and rhythm: about
+     forty-four Chinese characters to the line, and a line height that keeps a
+     paragraph together instead of letting it drift apart. */
   .letter-body {
-    font-size: 13.5px; line-height: 1.9; overflow-wrap: anywhere;
+    font-size: 14.5px; line-height: 1.75; overflow-wrap: anywhere;
   }
   .letter-body.plain { white-space: pre-wrap; }
-  .letter-body .mail-p { margin: 0 0 15px; }
+  .letter-body > *:first-child { margin-top: 0; }
+  .letter-body .mail-p { margin: 0 0 14px; }
   .letter-body .mail-p:last-child { margin-bottom: 0; }
   .letter-body .mail-heading {
-    margin: 26px 0 12px;
+    margin: 24px 0 10px;
     font-family: var(--font-display);
-    font-weight: 500; line-height: 1.4;
+    font-weight: 500; line-height: 1.45;
   }
   .letter-body .mail-heading:first-child { margin-top: 0; }
-  .letter-body h1.mail-heading { font-size: 20px; }
-  .letter-body h2.mail-heading { font-size: 17px; }
-  .letter-body h3.mail-heading { font-size: 14.5px; }
-  .letter-body .mail-list { margin: 0 0 15px; padding-left: 22px; }
-  .letter-body .mail-list li { margin: 4px 0; padding-left: 2px; }
+  .letter-body h1.mail-heading { font-size: 19px; }
+  .letter-body h2.mail-heading { font-size: 16.5px; }
+  .letter-body h3.mail-heading { font-size: 15px; }
+  .letter-body .mail-list { margin: 0 0 14px; padding-left: 20px; }
+  .letter-body .mail-list li { margin: 3px 0; padding-left: 2px; }
   .letter-body .mail-list li::marker { color: var(--ink-soft); }
   .letter-body .mail-quote {
-    margin: 0 0 15px calc(var(--quote-depth, 1) * 15px);
+    margin: 0 0 14px calc(var(--quote-depth, 1) * 15px);
     padding-left: 13px;
     border-left: 2px solid var(--line);
     color: var(--ink-soft);
@@ -414,14 +420,13 @@
     white-space: pre-wrap; overflow-x: auto;
   }
   .letter-body .mail-rule { margin: 20px 0; height: 1px; border: 0; background: var(--line); }
-  /* A picture the letter carried, drawn from bytes this reader vetted. It
-     never exceeds the column and never scrolls the letter sideways. */
+  /* A picture the letter carried, drawn from bytes this reader vetted. The
+     sender's picture is the sender's picture: it is not put in a card of the
+     reader's, it keeps its own shape, and it never exceeds the column or
+     scrolls the letter sideways. */
   .letter-body .mail-figure {
-    margin: 0 0 15px;
-    padding: 9px;
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-md);
+    margin: 2px 0 16px;
+    max-width: 100%;
   }
   .letter-body .mail-figure img {
     display: block;
@@ -430,8 +435,8 @@
     border-radius: var(--radius-sm);
   }
   .letter-body .mail-figure figcaption {
-    margin-top: 7px;
-    font-size: 11px; line-height: 1.6; color: var(--ink-soft);
+    margin-top: 8px;
+    font-size: 11.5px; line-height: 1.65; color: var(--ink-soft);
   }
   /* A mark inside the letter — a bullet, a rule, a spacer — is drawn as
      itself: no picture card, no caption. A newsletter that ships a 13×14
@@ -443,7 +448,26 @@
     border: 0;
     display: inline-block;
   }
-  .letter-body .mail-figure.mail-mark img { display: inline-block; }
+  /* A mark keeps the size it was drawn at. The picture card's `max-width: 100%`
+     would otherwise shrink it against the shrink-to-fit figure that holds it,
+     which resolves to nothing at all. */
+  .letter-body .mail-figure.mail-mark img { display: inline-block; max-width: none; width: auto; height: auto; }
+  /* A bullet the sender drew as a picture leads the line it belongs to,
+     instead of standing on a line of its own: the mark moves into the
+     paragraph and the paragraph hangs from it. */
+  .letter-body .mail-bullet { display: inline-block; margin-right: 6px; vertical-align: -0.08em; }
+  .letter-body .mail-bullet img { display: inline-block; vertical-align: baseline; }
+  .letter-body .mail-bullet-line { padding-left: 20px; text-indent: -20px; margin-bottom: 10px; }
+  /* A tracking pixel is not a picture of anything: it is not drawn at all. */
+  .letter-body .mail-figure.mail-pixel { display: none; }
+  /* A paragraph the sender set entirely in bold is their sub-heading: it reads
+     as one, a little larger and tighter than the body around it. */
+  .letter-body .mail-strong { font-size: 15.5px; line-height: 1.65; margin-bottom: 16px; }
+  /* A line that is only a link is the sender's call to action: the letter's one
+     line asking to be pressed, so it is set a little heavier and stands off the
+     paragraphs around it. */
+  .letter-body .mail-action { margin: 4px 0 18px; }
+  .letter-body .mail-action .mail-link { font-weight: 600; }
   /* A picture the page could not fetch says so in place of the sender's alt. */
   .letter-body .mail-figure.mail-failed img { display: none; }
   .letter-body .mail-figure.mail-failed figcaption { margin-top: 0; }
@@ -1012,7 +1036,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.15</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.16</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1092,7 +1116,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.15",
+    version: "1.1.16",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1604,6 +1628,12 @@
     function settle() {
       if (!picture.naturalWidth) return;
       if (picture.naturalWidth > MARK_PX && picture.naturalHeight > MARK_PX) return;
+      /* A one- or two-pixel picture is a tracking pixel: it is not part of the
+         letter's layout and is not drawn at all. */
+      if (picture.naturalWidth <= 2 && picture.naturalHeight <= 2) {
+        figure.classList.add("mail-pixel");
+        return;
+      }
       figure.classList.add("mail-mark");
       /* The sender's placeholder is not this picture's name once the picture
          turns out to be a mark; leaving it on would put 「加载中...」 in a
@@ -1611,6 +1641,7 @@
       picture.setAttribute("alt", "");
       if (caption && caption.parentNode) caption.parentNode.removeChild(caption);
       caption = null;
+      joinMark(figure);
     }
     picture.addEventListener("load", settle);
     if (picture.complete) settle();
@@ -1674,6 +1705,12 @@
       } else {
         element = node("p", "mail-p");
         appendRuns(element, block.runs);
+        /* The reader has no markup of the sender's to go by, so two shapes the
+           sender drew with emphasis alone are read from the runs: a line that
+           is nothing but a link is their call to action, and a short paragraph
+           set entirely in bold is their sub-heading. */
+        if (isAction(block)) element.classList.add("mail-action");
+        else if (isStrong(block)) element.classList.add("mail-strong");
       }
       if (block.depth) {
         element.classList.add("mail-quote");
@@ -1686,6 +1723,53 @@
         });
       }
     });
+    joinMarks(container);
+  }
+
+  /* A line that is nothing but one link is the sender's call to action; a short
+     paragraph set entirely in bold is their sub-heading. Both are read from the
+     runs, so no markup of the sender's is needed to find them. */
+  function isAction(block) {
+    var runs = block.runs || [];
+    if (runs.length !== 1) return false;
+    var run = runs[0];
+    return !!run.link && !!(run.text || "").trim() && (run.text || "").length <= 40;
+  }
+
+  function isStrong(block) {
+    var runs = block.runs || [];
+    if (!runs.length) return false;
+    var text = "";
+    for (var i = 0; i < runs.length; i++) {
+      if (!runs[i].bold && (runs[i].text || "").trim()) return false;
+      text += runs[i].text || "";
+    }
+    return text.trim().length > 0 && text.length <= 120 && text.indexOf("\n") < 0;
+  }
+
+  /* A mark the sender drew as a picture belongs at the head of the line it
+     introduces. When such a mark sits alone between two paragraphs, it is
+     moved into the next one, which hangs from it; the mark itself is never
+     invented — it is the sender's own picture, only placed where it belongs. */
+  function joinMark(figure) {
+    if (figure.classList.contains("mail-bullet")) return;
+    var next = figure.nextSibling;
+    while (next && next.nodeType === 1 && next.classList.contains("mail-trans")) {
+      next = next.nextSibling;
+    }
+    if (!next || next.nodeName.toLowerCase() !== "p") return;
+    if (next.classList.contains("mail-quote")) return;
+    figure.classList.add("mail-bullet");
+    next.classList.add("mail-bullet-line");
+    next.insertBefore(figure, next.firstChild);
+    next.insertBefore(node("span", null, " "), figure.nextSibling);
+  }
+
+  /* A carried picture can settle before the letter is drawn around it, so
+     the same join is made once the whole body exists. */
+  function joinMarks(container) {
+    var marks = container.querySelectorAll(".mail-figure.mail-mark");
+    for (var i = 0; i < marks.length; i++) joinMark(marks[i]);
   }
 
   /* The side-by-side reading: every block of the letter keeps its own line,

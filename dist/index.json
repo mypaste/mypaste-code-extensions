@@ -269,11 +269,11 @@
     {
       "id": "com.mypaste.mail",
       "name": "来信",
-      "version": "1.1.15",
+      "version": "1.1.16",
       "kind": "ui",
       "description": "在设置窗口里读收件箱：直接连接 IMAP（Gmail、QQ 邮箱、163、Outlook、iCloud 或自定义服务器）。按来信、待读、通知、稍后、标星分类阅读，J K 翻阅、U 标已读、F 标星、S 稍后。信件里的图片直接画在正文里：随信携带的按声明类型编码，远端地址的由页面加载。在信件工具栏点「翻译」时逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或你自己填写的 OpenAI / Claude 兼容服务，首选出错自动改用备用。授权码、令牌与 API 密钥只由宿主保存；这一版只读，不删除、移动或发送邮件。",
-      "fileName": "com.mypaste.mail-1.1.15.mypaste-plugin",
-      "sha256": "9a6b9cfc0bf67a293ab3cc3743fdea3e5976ec3733dd028fd4f4bb3c7a563789",
+      "fileName": "com.mypaste.mail-1.1.16.mypaste-plugin",
+      "sha256": "6b3b433434cfefcf0ee88f47aa353cc80b6dc1337ad5b6b6bd9e6b8fb0f6d9bb",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.mail"
     },
