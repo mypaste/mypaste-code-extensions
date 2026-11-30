@@ -111,7 +111,11 @@ class PageTests(unittest.TestCase):
     def test_the_page_follows_the_theme_the_host_sends(self) -> None:
         self.assertIn('data-scheme="light"', PAGE)
         self.assertIn('message.scheme === "dark"', PAGE)
-        self.assertIn('root.style.setProperty("--" + name', PAGE)
+        # The host's values land under their own names (D-1043): the page keeps
+        # every token as `--mp-<name>` and prefers it over its own palette, so
+        # the host's base stylesheet and the page read the same record.
+        self.assertIn('root.style.setProperty("--mp-" + name', PAGE)
+        self.assertIn("var(--mp-surface-solid,", PAGE)
         self.assertIn("var(--surface-solid)", PAGE)
 
     def test_corners_come_from_the_radius_scale(self) -> None:
@@ -219,26 +223,38 @@ class PageTests(unittest.TestCase):
         page = re.search(r"\n  \.page \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(page)
         self.assertIn("height: 100%;", page.group(1))
-        self.assertIn("grid-template-rows: auto auto minmax(0, 1fr);",
+        self.assertIn("grid-template-rows: auto auto minmax(0, 1fr) auto;",
                       page.group(1))
         self.assertIn("overflow: hidden;", page.group(1))
-        content = re.search(r"\n  \.content \{(.*?)\n  \}", PAGE, re.S)
-        self.assertIsNotNone(content)
-        self.assertIn("grid-template-rows: auto auto auto minmax(0, 1fr) auto;",
-                      content.group(1))
-        self.assertIn("min-height: 0;", content.group(1))
+        # The document band, the notice, the two panes and the statusbar: the
+        # bar owns the last row so it never leaves the frame.
+        self.assertIn(".statusbar { grid-row: 4; }", PAGE)
+        shell = re.search(r"\n  \.shell \{\n(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(shell)
+        self.assertIn("grid-template-columns: 216px minmax(0, 1fr);",
+                      shell.group(1))
+        self.assertIn("min-height: 0;", shell.group(1))
+        pane = re.search(r"\n  \.list-pane \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(pane)
+        self.assertIn("grid-template-rows: auto auto minmax(0, 1fr) auto;",
+                      pane.group(1))
+        self.assertIn("min-height: 0;", pane.group(1))
+        self.assertIn("overflow: hidden;", pane.group(1))
         listing = re.search(r"\n  \.list \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(listing)
-        self.assertIn("max-height: 100%;", listing.group(1))
         self.assertIn("min-height: 0;", listing.group(1))
         self.assertIn("overflow-y: auto;", listing.group(1))
         self.assertIn("overscroll-behavior: contain;", listing.group(1))
-        # The rail is a second card and only takes a bar when the file has
-        # more groups than its column can show.
+        self.assertNotIn("max-height", listing.group(1))
+        # The rail is a second pane and scrolls its own group list.
         rail = re.search(r"\n  \.rail \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(rail)
-        self.assertIn("max-height: 100%;", rail.group(1))
-        self.assertIn("overflow-y: auto;", rail.group(1))
+        self.assertIn("overflow: hidden;", rail.group(1))
+        self.assertIn("min-height: 0;", rail.group(1))
+        groups = re.search(r"\n  \.groups \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(groups)
+        self.assertIn("overflow-y: auto;", groups.group(1))
+        self.assertIn("overscroll-behavior: contain;", groups.group(1))
         code = re.search(r"\n  \.code \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(code)
         self.assertIn("min-height: 0;", code.group(1))
@@ -254,22 +270,23 @@ class PageTests(unittest.TestCase):
                       PAGE)
         self.assertIn("grid-area: file;", PAGE)
         self.assertNotIn("max-height: 300px", PAGE)
-        # A window too narrow for two columns gives the card no height to own.
+        # A window too narrow for two columns stacks the page and lets the
+        # document scroll again, so the statusbar drops to the end of it.
         narrow = re.search(r"@media \(max-width: 720px\) \{(.*?)\n  \}",
                            PAGE, re.S)
         self.assertIsNotNone(narrow)
         self.assertIn("body { overflow: auto; }", narrow.group(1))
-        self.assertIn("max-height: none;", narrow.group(1))
+        self.assertIn("min-height: 100%;", narrow.group(1))
         self.assertIn("overflow: visible;", narrow.group(1))
         # The list page fits the default 1000 x 760 settings window: its own
         # rhythm still keeps the rows compact.
-        self.assertIn("padding: 16px 26px 18px;", PAGE)
+        self.assertIn("padding: 10px 12px 12px;", PAGE)
         self.assertIn("padding: 7px 12px;", PAGE)
 
     def test_the_header_and_the_list_describe_the_file(self) -> None:
         # The line under the title carries the tallies, so the footer can keep
         # the path, the write mode and the backup.
-        self.assertIn('id="meta" class="meta"', PAGE)
+        self.assertIn('id="meta" class="doc-meta"', PAGE)
         self.assertIn("function renderMeta()", PAGE)
         self.assertIn("renderMeta();", PAGE)
         self.assertIn('parts.join(" · ")', PAGE)
