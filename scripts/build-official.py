@@ -53,6 +53,13 @@ import vendor_prettier  # noqa: E402
 DIST = ROOT / "dist"
 INDEX_VERSION = 1
 ZIP_TIME = (2026, 1, 1, 0, 0, 0)
+# The host refuses a package holding one entry over 16 MiB, or more than 64 MiB
+# unpacked (MaxPackageFileBytes and MaxPackageTotalBytes in the host's
+# internal/extension/package.go, D-282 and D-262). The limits are the host's to
+# own; this build only mirrors them so a package that no host would install is
+# never published.
+MAX_FILE_BYTES = 16 << 20
+MAX_TOTAL_BYTES = 64 << 20
 # Protocol v3 keeps the v2 child-process line protocol. The host rejects a
 # runtime package whose manifest does not say so, before it reads any file.
 RUNTIME_PROTOCOL = 2
@@ -88,9 +95,12 @@ def build_binary(spec: dict, staging: Path) -> None:
         # it Go stamps the repository revision into the executable, so every
         # rebuild of an unchanged package produced a new archive under the
         # same version.
+        # -s -w drops the symbol table and DWARF data: a program with a JS
+        # engine inside (goja) builds to ~21 MiB with them and ~15 MiB without,
+        # and the host refuses any entry over MAX_FILE_BYTES.
         done = subprocess.run(
-            ["go", "build", "-trimpath", "-buildvcs=false", "-o", str(output),
-             spec["package"]],
+            ["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w",
+             "-o", str(output), spec["package"]],
             cwd=module, env=environment, capture_output=True, text=True)
         if done.returncode != 0:
             fail(f"go build failed:\n{done.stderr.strip()}")
@@ -214,11 +224,21 @@ def stage_package(plugin_id: str, spec: dict, staging: Path) -> dict:
 def write_archive(plugin_id: str, manifest: dict, staging: Path) -> Path:
     version = manifest["version"]
     target = DIST / f"{plugin_id}-{version}.mypaste-plugin"
+    files = [path for path in sorted(staging.rglob("*")) if path.is_file()]
+    total = 0
+    for path in files:
+        size = path.stat().st_size
+        if size > MAX_FILE_BYTES:
+            fail(f"{plugin_id}: {path.relative_to(staging).as_posix()} is "
+                 f"{size} bytes; the host installs no entry over "
+                 f"{MAX_FILE_BYTES}")
+        total += size
+    if total > MAX_TOTAL_BYTES:
+        fail(f"{plugin_id}: the unpacked package is {total} bytes; the host "
+             f"installs nothing over {MAX_TOTAL_BYTES}")
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED,
                          compresslevel=9) as archive:
-        for path in sorted(staging.rglob("*")):
-            if path.is_dir():
-                continue
+        for path in files:
             info = zipfile.ZipInfo(path.relative_to(staging).as_posix())
             info.date_time = ZIP_TIME
             info.compress_type = zipfile.ZIP_DEFLATED
