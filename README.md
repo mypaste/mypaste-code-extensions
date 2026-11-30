@@ -215,8 +215,8 @@ which every built page fits. The others run no process:
 draws the whole card, so the host hides its own header and footer and the page
 closes through the bridge's `close` request. Omitting it keeps the host card
 (`"host"`). Code-card (6.3.0), code-edit (3.7.2), diff-view (3.2.2), httpstat
-(1.0.1), json (3.3.1), link-inspector (1.0.1), translate (1.0.0) and
-response-inspector (1.0.2) declare `"page"`; image-edit and timestamp keep the
+(1.0.1), json (3.3.1), link-inspector (1.0.1), timestamp (1.1.0), translate
+(1.0.0) and response-inspector (1.0.2) declare `"page"`; image-edit keeps the
 host card.
 
 ### Calculator
@@ -650,7 +650,8 @@ plugins/com.mypaste.response-inspector/
   preview.html         GENERATED: the page the archive ships
 
 plugins/com.mypaste.timestamp/   the timestamp page (its own parser and
-                                 formatters; copy-only, no runtime)
+                                 formatters; one document mounts as the surface
+                                 and as the settings menu page; copy-only)
 ```
 
 Build every page with `bun run build:surfaces` (esbuild bundles `src/main.ts`

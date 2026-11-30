@@ -176,9 +176,8 @@ D-1091），构建出的页面都在此之内。其余包不运行进程：
 `chrome` 可选，且只有 `open` 表面能声明 `"page"`：卡片外框整块归页面，宿主
 隐藏自己的页眉与页脚，页面经桥的 `close` 请求关闭。省略时保留宿主卡片
 （`"host"`）。code-card（6.3.0）、code-edit（3.7.1）、diff-view（3.2.1）、
-httpstat（1.0.1）、json（3.3.1）、link-inspector（1.0.0）与
-response-inspector（1.0.2）声明 `"page"`；image-edit 与 timestamp 保留宿主
-卡片。
+httpstat（1.0.1）、json（3.3.1）、link-inspector（1.0.0）、timestamp（1.1.0）
+与 response-inspector（1.0.2）声明 `"page"`；image-edit 保留宿主卡片。
 
 宿主把页面放进沙箱 frame，并中介这些操作：读取本次调用的条目、把文本或图片
 另存为一条新历史、复制文本或图片、关闭。别的什么都到不了它——没有宿主绑定、
@@ -506,8 +505,8 @@ plugins/com.mypaste.response-inspector/
   src/cmd/mypaste-response-inspector/main.go  runtime：转交地址
   preview.html                   生成物：归档里带的页面
 
-plugins/com.mypaste.timestamp/   时间戳页面（自己的解析与格式化；只复制，
-                                 无 runtime）
+plugins/com.mypaste.timestamp/   时间戳页面（自己的解析与格式化；同一份文档
+                                 既作表面也作设置菜单页；只复制）
 ```
 
 用 `bun run build:surfaces` 构建每个页面（esbuild 把 `src/main.ts` 打成完整

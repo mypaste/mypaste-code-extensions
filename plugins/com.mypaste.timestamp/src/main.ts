@@ -1,10 +1,12 @@
 /**
  * The timestamp page.
  *
- * The host delivers one text item; the page parses it and lists the answer in
- * every format it knows. Copying is a host action: the page posts the `copy`
- * message and never touches the clipboard itself. All text reaches the DOM
- * through `textContent`, never HTML.
+ * It has two mounts (D-1234): a surface window carries one text entry, while a
+ * settings menu page starts without one. Both read the same input — the entry
+ * pre-fills it and the menu mount focuses it — so the reader can type or paste
+ * a time and see every format as they go. Copying is a host action: the page
+ * posts the `copy` message and never touches the clipboard itself. All text
+ * reaches the DOM through `textContent`, never HTML.
  */
 
 import { connectSurface } from "./bridge";
@@ -16,42 +18,46 @@ function one<T extends Element>(selector: string): T {
   return element;
 }
 
-const summary = one<HTMLParagraphElement>("#summary");
-const status = one<HTMLParagraphElement>("#status");
-const result = one<HTMLElement>("#result");
+const summary = one<HTMLElement>("#summary");
+const status = one<HTMLElement>("#status");
+const input = one<HTMLInputElement>("#source-input");
 const rows = one<HTMLDivElement>("#rows");
+const empty = one<HTMLElement>("#empty");
 const copyAll = one<HTMLButtonElement>("#copy-all");
-const original = one<HTMLElement>("#original");
-const originalText = one<HTMLElement>("#original-text");
+const nowButton = one<HTMLButtonElement>("#use-now");
+const closeButton = one<HTMLButtonElement>("#doc-close");
 
 const bridge = connectSurface();
 
 let currentRows: TimestampRow[] = [];
+/** The entry's title; empty on the menu mount until a chord carries an entry. */
+let itemTitle = "";
+/** True once the host mounted this page as a menu page (D-1234). */
+let menu = false;
 
 function setStatus(text: string): void {
   status.textContent = text;
 }
 
-function showOriginal(text: string): void {
-  originalText.textContent = text;
-  original.hidden = text === "";
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
 }
 
-function clear(): void {
-  currentRows = [];
-  rows.replaceChildren();
-  result.hidden = true;
-  copyAll.hidden = true;
-  showOriginal("");
+/** What 「现在」 writes: local time in one of the formats the parser reads. */
+function nowText(): string {
+  const date = new Date();
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
+    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 async function copyText(text: string, label: string): Promise<void> {
   const answer = await bridge.copy(text);
-  if (answer.ok) {
-    setStatus(`已复制${label}`);
-  } else {
+  if (!answer.ok) {
     setStatus(answer.message?.trim() || `复制${label}失败`);
+    return;
   }
+  // A menu page's copy is also a new record (D-1234); a surface's is not.
+  setStatus(menu ? `已复制${label}，并记成一条新记录。` : `已复制${label}。`);
 }
 
 function rowElement(row: TimestampRow): HTMLElement {
@@ -80,42 +86,51 @@ function rowElement(row: TimestampRow): HTMLElement {
   return line;
 }
 
-function render(text: string, title: string): void {
-  clear();
-  const trimmed = text.trim();
+function updateTitle(): void {
+  summary.textContent = itemTitle || (menu ? "时间戳" : "当前条目");
+  summary.title = itemTitle;
+}
 
+/** Re-reads the input and repaints every row from it. */
+function render(): void {
+  rows.replaceChildren();
+  currentRows = [];
+  copyAll.disabled = true;
+  empty.hidden = true;
+
+  const trimmed = input.value.trim();
   if (trimmed === "") {
-    summary.textContent = title || "当前条目";
-    setStatus("条目为空，没有可解析的时间。");
+    empty.hidden = false;
+    setStatus(
+      menu && itemTitle === ""
+        ? "输入或粘贴日期、时间或 Unix 时间戳。"
+        : "条目为空，没有可解析的时间。",
+    );
     return;
   }
 
   const parsed = parseTimestamp(trimmed);
   if (!parsed.ok) {
-    summary.textContent = title || "当前条目";
-    if (parsed.reason === "out-of-range") {
-      setStatus("时间超出 1970–2100 的范围，无法转换。");
-    } else {
-      setStatus("无法识别为日期或时间。");
-    }
-    showOriginal(trimmed);
+    setStatus(parsed.reason === "out-of-range"
+      ? "时间超出 1970–2100 的范围，无法转换。"
+      : "无法识别为日期或时间。");
     return;
   }
 
   currentRows = buildRows(parsed.ms, Date.now());
-
-  if (parsed.source === "embedded") {
-    summary.textContent = `从内容中识别：${parsed.matched}`;
-    setStatus("整条内容不是完整时间，已识别出其中第一个时间。");
-  } else {
-    summary.textContent = title || "完整时间";
-    setStatus("");
-  }
-
   for (const row of currentRows) rows.append(rowElement(row));
-  result.hidden = false;
-  copyAll.hidden = false;
+  copyAll.disabled = false;
+  setStatus(parsed.source === "embedded"
+    ? `整条内容不是完整时间，已识别出「${parsed.matched}」。`
+    : "");
 }
+
+nowButton.addEventListener("click", () => {
+  input.value = nowText();
+  render();
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+});
 
 copyAll.addEventListener("click", () => {
   if (currentRows.length === 0) return;
@@ -123,14 +138,45 @@ copyAll.addEventListener("click", () => {
   void copyText(lines.join("\n"), "全部结果");
 });
 
-bridge.onItem(({ item }) => render(item.text, item.title));
+for (const button of document.querySelectorAll<HTMLButtonElement>("[data-example]")) {
+  button.addEventListener("click", () => {
+    input.value = button.dataset.example ?? "";
+    render();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  });
+}
+
+input.addEventListener("input", render);
+
+closeButton.addEventListener("click", () => {
+  bridge.close();
+});
 
 // The host never sees a key pressed inside this frame, so Esc is the page's
-// own: it closes the surface through the bridge (D-1097).
+// own: it closes the window through the bridge (D-1097).
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
   event.preventDefault();
   bridge.close();
 });
 
-setStatus("等待条目…");
+bridge.onItem(({ item }) => {
+  itemTitle = item.title;
+  input.value = item.text;
+  updateTitle();
+  render();
+});
+
+// A menu page starts without an entry (D-1234); the one a dock chord carries
+// arrives right after this notice (D-1255), so the idle input stays the page
+// the reader already has.
+bridge.onMenu(() => {
+  menu = true;
+  document.body.dataset.mode = "menu";
+  updateTitle();
+  render();
+  input.focus();
+});
+
+updateTitle();

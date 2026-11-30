@@ -15,16 +15,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Package id -> the menu the manifest declares: (id, title, order, icon).
-# The icon word comes from the host's closed glyph set (D-1238); a word the
-# host does not draw is refused when the package is read.
+# Package id -> the menu the manifest declares: (id, title, order, icon,
+# panelShortcut). The icon word comes from the host's closed glyph set
+# (D-1238); a word the host does not draw is refused when the package is read.
+# A non-empty chord is the menu's dock-local shortcut (D-1232): pressing it in
+# the clipboard dock opens the menu's own window with the selected entry.
 MENUS = {
-    "com.mypaste.json": ("json.panel", "JSON", 61, "braces"),
-    "com.mypaste.sql": ("sql.panel", "SQL", 62, "database"),
-    "com.mypaste.code-edit": ("code-edit.panel", "代码编辑", 63, "code"),
-    "com.mypaste.code-card": ("code-card.panel", "代码卡片", 64, "card"),
-    "com.mypaste.httpstat": ("httpstat.panel", "httpstat", 65, "gauge"),
-    "com.mypaste.image-edit": ("image-edit.panel", "图片编辑", 66, "image"),
+    "com.mypaste.json": ("json.panel", "JSON", 61, "braces", ""),
+    "com.mypaste.sql": ("sql.panel", "SQL", 62, "database", ""),
+    "com.mypaste.code-edit": ("code-edit.panel", "代码编辑", 63, "code", ""),
+    "com.mypaste.code-card": ("code-card.panel", "代码卡片", 64, "card", ""),
+    "com.mypaste.httpstat": ("httpstat.panel", "httpstat", 65, "gauge", ""),
+    "com.mypaste.image-edit": ("image-edit.panel", "图片编辑", 66, "image", ""),
+    "com.mypaste.timestamp": ("timestamp.panel", "时间戳", 67, "gauge", "Ctrl+Alt+T"),
 }
 
 
@@ -35,16 +38,19 @@ def manifest_of(package_id: str) -> dict:
 
 class MenuDeclarationTests(unittest.TestCase):
     def test_each_package_declares_its_one_menu_page(self) -> None:
-        for package_id, (menu_id, title, order, icon) in MENUS.items():
+        for package_id, (menu_id, title, order, icon, chord) in MENUS.items():
             with self.subTest(package=package_id):
                 manifest = manifest_of(package_id)
-                self.assertEqual(manifest["menus"], [{
+                expected = {
                     "id": menu_id,
                     "title": title,
                     "entry": "preview.html",
                     "icon": icon,
                     "order": order,
-                }])
+                }
+                if chord:
+                    expected["panelShortcut"] = chord
+                self.assertEqual(manifest["menus"], [expected])
                 # One document, two mounts: the menu page is the surface page,
                 # never a copy of it.
                 self.assertEqual(
@@ -54,7 +60,7 @@ class MenuDeclarationTests(unittest.TestCase):
                 self.assertLessEqual(len(title), 24)
 
     def test_menu_orders_are_distinct(self) -> None:
-        orders = [order for _, _, order, _ in MENUS.values()]
+        orders = [order for _, _, order, _, _ in MENUS.values()]
         self.assertEqual(len(orders), len(set(orders)))
 
     def test_the_menu_entry_ships_with_the_package(self) -> None:

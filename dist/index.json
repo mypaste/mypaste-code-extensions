@@ -258,11 +258,11 @@
     {
       "id": "com.mypaste.timestamp",
       "name": "时间戳",
-      "version": "1.0.2",
+      "version": "1.1.0",
       "kind": "ui",
-      "description": "把当前文本条目解析成多种日期与时间格式：本地时间、UTC、ISO 8601、RFC 2822、Unix 秒/毫秒、星期、ISO 周与多个时区，可逐项复制。内容无法识别时说明原因并回显原文。全部在本机计算，不联网。",
-      "fileName": "com.mypaste.timestamp-1.0.2.mypaste-plugin",
-      "sha256": "836cd94c9e09f3638bc1dfb66c6b4d95603cc8b26e35194ed869490a43e7f374",
+      "description": "把日期、时间或 Unix 时间戳换算成多种格式：本地时间、UTC、ISO 8601、RFC 2822、Unix 秒/毫秒、星期、ISO 周与多个时区，可逐项复制。页面里直接输入或粘贴就能换算；设置 › 时间戳打开同一个页面，剪切坞里按 Ctrl+Alt+T 也会打开它并带上当前条目。内容无法识别时说明原因。全部在本机计算，不联网。",
+      "fileName": "com.mypaste.timestamp-1.1.0.mypaste-plugin",
+      "sha256": "fcdf911df3ec8cbd6d36f9069b317023e64a7b72bd53a8861052c1bfdabe5edc",
       "runtimeProtocol": 0,
       "repository": "https://github.com/mypaste/com.mypaste.timestamp"
     },
