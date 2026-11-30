@@ -370,14 +370,25 @@ class WireTests(unittest.TestCase):
     def test_the_page_reads_the_snapshot_fields_the_runtime_sends(self) -> None:
         tags = json_tags(MANAGER_GO, "Snapshot")
         for field in ("path", "digest", "entries", "groups", "otherLines",
-                      "needsAuthorization", "backups", "backupError",
-                      "written", "changed"):
+                      "needsRepair", "needsAuthorization", "backups",
+                      "backupError", "written", "changed"):
             self.assertIn(field, tags.values())
             self.assertIn(field, PAGE, "the page ignores snapshot." + field)
         backup = json_tags(MANAGER_GO, "Backup")
         self.assertEqual(sorted(backup.values()), ["at", "key", "size"])
         for field in ("key", "at"):
             self.assertIn(field, PAGE)
+
+    def test_a_trailing_comment_is_offered_for_repair(self) -> None:
+        # macOS reads the words after a "#" on an enabled line as names, so the
+        # runtime moves a note to its own line; the page has to know a save is
+        # worth making even when the person changed nothing.
+        self.assertIn("snapshot.needsRepair > 0", PAGE)
+        self.assertIn('parts.push(snapshot.needsRepair + " 条行尾注释待修复")', PAGE)
+        self.assertIn("NeedsRepair:", MANAGER_GO)
+        self.assertIn("document.Repairs()", MANAGER_GO)
+        self.assertIn("# note: ", ENTRY_GO)
+        self.assertNotIn('rendered += "  # " + entry.Comment', ENTRY_GO)
 
     def test_every_failure_code_the_page_names_is_real(self) -> None:
         # A typo'd code would fall through to the generic notice and hide the
