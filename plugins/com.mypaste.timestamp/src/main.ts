@@ -26,6 +26,8 @@ const empty = one<HTMLElement>("#empty");
 const copyAll = one<HTMLButtonElement>("#copy-all");
 const nowButton = one<HTMLButtonElement>("#use-now");
 const closeButton = one<HTMLButtonElement>("#doc-close");
+const scroller = one<HTMLElement>("#scroller");
+const statusNote = one<HTMLElement>("#status-note");
 
 const bridge = connectSurface();
 
@@ -60,9 +62,13 @@ async function copyText(text: string, label: string): Promise<void> {
   setStatus(menu ? `已复制${label}，并记成一条新记录。` : `已复制${label}。`);
 }
 
+/** One reading on the sheet; the whole row is its copy control. */
 function rowElement(row: TimestampRow): HTMLElement {
-  const line = document.createElement("div");
+  const line = document.createElement("button");
+  line.type = "button";
   line.className = "row";
+  line.title = `复制${row.label}：${row.value}`;
+  line.setAttribute("aria-label", `复制${row.label}`);
 
   const label = document.createElement("span");
   label.className = "row-label";
@@ -71,18 +77,15 @@ function rowElement(row: TimestampRow): HTMLElement {
   const value = document.createElement("code");
   value.className = "row-value";
   value.textContent = row.value;
-  value.title = row.value;
 
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = "row-copy";
-  button.textContent = "复制";
-  button.setAttribute("aria-label", `复制${row.label}`);
-  button.addEventListener("click", () => {
+  const hint = document.createElement("span");
+  hint.className = "row-copy";
+  hint.textContent = "复制";
+
+  line.append(label, value, hint);
+  line.addEventListener("click", () => {
     void copyText(row.value, ` ${row.label}`);
   });
-
-  line.append(label, value, button);
   return line;
 }
 
@@ -122,7 +125,7 @@ function render(): void {
   copyAll.disabled = false;
   setStatus(parsed.source === "embedded"
     ? `整条内容不是完整时间，已识别出「${parsed.matched}」。`
-    : "");
+    : "点一行即复制。");
 }
 
 nowButton.addEventListener("click", () => {
@@ -148,6 +151,14 @@ for (const button of document.querySelectorAll<HTMLButtonElement>("[data-example
 }
 
 input.addEventListener("input", render);
+
+// The sheet's blank ground reads as an editor, so a click on it puts the
+// caret back in the one field the page has.
+scroller.addEventListener("click", (event) => {
+  if (event.target === empty || event.target === scroller || event.target === rows) {
+    input.focus();
+  }
+});
 
 closeButton.addEventListener("click", () => {
   bridge.close();
@@ -178,5 +189,14 @@ bridge.onMenu(() => {
   render();
   input.focus();
 });
+
+// The footer names the timezone the rows are read against, so a value never
+// has to be guessed: it is the one the host machine resolves.
+try {
+  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (zone) statusNote.textContent = `${zone} · 本机计算，不联网`;
+} catch {
+  // An engine without the Intl timezone list keeps the plain note.
+}
 
 updateTitle();
