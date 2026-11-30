@@ -333,9 +333,9 @@ class PageTests(unittest.TestCase):
             'railFilter.trim() !== "";', PAGE)
         self.assertIn('$("collection-fold").addEventListener("click", toggleTreeAll);', PAGE)
         # A single fold by hand moves the label too, not just a full render.
-        for folded in ('collapsed[collection.id] = '
-                       'group.classList.contains("is-collapsed");',
-                       'collapsed[folder.id] = group.classList.contains("is-collapsed");',
+        # A collection's name opens its document now, so only the chevron
+        # and the folder rows move the fold by hand.
+        for folded in ('collapsed[folder.id] = group.classList.contains("is-collapsed");',
                        'collapsed[id] = group.classList.contains("is-collapsed");'):
             self.assertIn(folded + "\n      paintTreeAll();", PAGE)
         # Expanding forgets every fold, including ids of deleted nodes.
@@ -1088,6 +1088,28 @@ class PageTests(unittest.TestCase):
         self.assertIn(".context-menu button svg { flex: none; width: 14px; height: 14px;", PAGE)
         # An empty folder still draws its own row; only a search hides it.
         self.assertIn("visible: childQuery === \"\" || folderHit || requests.length > 0", PAGE)
+
+    def test_clicking_a_collection_opens_its_own_document(self) -> None:
+        # The rail row is the document's subject: a collection answers with
+        # every request under it, a request with itself alone. The chevron,
+        # not the name, folds the group now.
+        self.assertIn("var selectedCollectionId = \"\";", PAGE)
+        self.assertIn("function openCollectionDocs(collection)", PAGE)
+        self.assertIn("      openCollectionDocs(collection);", PAGE)
+        self.assertIn('name.title = "拖动排序，点击查看这个集合的文档，双击重命名";', PAGE)
+        self.assertIn("    commitAutoSave();\n    selectedCollectionId = collection.id;", PAGE)
+        self.assertIn('openSheet("doc");', PAGE)
+        # The sheet's default scope follows what was picked on the left.
+        self.assertIn("docScope = selectedCollectionId", PAGE)
+        self.assertIn('? "collection:" + selectedCollectionId : "request";', PAGE)
+        # Choosing a request ends the collection's document: the editor comes
+        # back and its own document is what 文档 opens.
+        self.assertIn("    commitAutoSave();\n    current = normalizeRequest(clone(request));", PAGE)
+        self.assertIn("    selectedCollectionId = \"\";\n    setWorkspaceView(\"\");", PAGE)
+        # One row is marked at a time; a deleted collection loses the mark.
+        self.assertIn('if (selectedCollectionId === collection.id) row.classList.add("is-active");', PAGE)
+        self.assertIn('if (!selectedCollectionId && source && source.collectionId === collection.id &&', PAGE)
+        self.assertIn('if (selectedCollectionId === collection.id) selectedCollectionId = "";', PAGE)
 
     def test_a_saved_request_can_be_duplicated(self) -> None:
         # The toolbar copies the open, saved request and opens the copy; a
