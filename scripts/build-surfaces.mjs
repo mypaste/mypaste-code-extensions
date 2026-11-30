@@ -8,11 +8,13 @@
  * - A surface package's page: the template (src/preview.html) holds the markup
  *   and the styles and marks where the script goes with `<!--bundle-->`; this
  *   script bundles src/main.ts into a single IIFE and puts it there.
- * - A menu package's page: the hand-written source (src/panel.html) holds one
- *   inline style block and one inline script. The host reads a menu document
- *   under 256 KiB (D-1075), so the source ships minified and the source stays
- *   the readable copy. The generated header carries the source's digest, which
- *   tests/test_hoppscotch.py checks, so a stale page cannot ship silently.
+ * - A menu package's page: each hand-written source (src/*.html other than
+ *   preview.html) holds one inline style block and one inline script, and is
+ *   built beside the manifest under the same name. The host reads a menu
+ *   document under 256 KiB (D-1075), so each page ships minified and the source
+ *   stays the readable copy. The generated header carries the digest of every
+ *   file the page was built from — including code shared through
+ *   `//<<include path>>` — so a stale page cannot ship silently.
  *
  * Usage:
  *   node scripts/build-surfaces.mjs --all
@@ -28,6 +30,14 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const plugins = path.join(root, "plugins");
 const PLACEHOLDER = "<!--bundle-->";
+/**
+ * A menu page may share code with another page of the same package. The marker
+ * stands on a line of its own inside the page's script block and is replaced by
+ * the named file under src/, so the shared code keeps a single owner while each
+ * page still ships as one document. One level: an included file holds no
+ * markers of its own.
+ */
+const INCLUDE = /^[ \t]*\/\/<<include ([A-Za-z0-9/_.-]+)>>[ \t]*$/gm;
 /** The host's surface-document ceiling (D-1091); a larger page is refused. */
 const MAX_DOCUMENT_BYTES = 1 << 20;
 /** The host's menu-document ceiling (D-1075); a larger page is refused. */
@@ -98,35 +108,78 @@ async function bundle(packageId) {
   return { packageId, directory, document, bytes };
 }
 
+// menuPages lists a package's hand-written menu documents: every src/*.html
+// except a surface template. A package with one page is the ordinary case; a
+// package with more ships one document per settings-window tab, each built
+// beside the manifest under its own name.
+async function menuPages(packageId) {
+  const directory = path.join(plugins, packageId, "src");
+  let names = [];
+  try {
+    names = await readdir(directory);
+  } catch {
+    return [];
+  }
+  return names
+    .filter((name) => name.endsWith(".html") && name !== "preview.html")
+    .sort();
+}
+
 async function menuPackages() {
   const entries = await readdir(plugins, { withFileTypes: true });
   const found = [];
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    try {
-      await readFile(path.join(plugins, entry.name, "src", "panel.html"));
-      found.push(entry.name);
-    } catch {
-      // A menu package without a page source ships its page verbatim.
-    }
+    if ((await menuPages(entry.name)).length) found.push(entry.name);
   }
   return found.sort();
+}
+
+// expandIncludes replaces each `//<<include path>>` line with the file's text
+// and answers the files it pulled in, with their digests, for the header.
+async function expandIncludes(packageId, source) {
+  const names = [...source.matchAll(INCLUDE)].map((match) => match[1]);
+  const included = [];
+  let expanded = source;
+  for (const name of names) {
+    if (name.startsWith("/") || name.split("/").includes("..")) {
+      fail(`${packageId} 的 include 路径 ${name} 必须留在 src/ 里`);
+    }
+    let text;
+    try {
+      text = await readFile(path.join(plugins, packageId, "src", name), "utf8");
+    } catch {
+      fail(`${packageId} 的 include 找不到 src/${name}`);
+    }
+    if (new RegExp(INCLUDE.source, "m").test(text)) {
+      fail(`${packageId} 的 src/${name} 里不能再有 include`);
+    }
+    const marker = new RegExp(
+      `^[ \\t]*//<<include ${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}>>[ \\t]*$`, "m");
+    expanded = expanded.replace(marker, () => text);
+    included.push({
+      path: `src/${name}`,
+      digest: createHash("sha256").update(text).digest("hex"),
+    });
+  }
+  return { source: expanded, included };
 }
 
 // buildMenu minifies the one inline style block and the one inline script
 // block of a hand-written menu page. The markup keeps its bytes: it holds the
 // whitespace a textarea's placeholder or a line of copy needs.
-async function buildMenu(packageId) {
+async function buildMenu(packageId, page) {
   const directory = path.join(plugins, packageId);
-  const sourcePath = path.join(directory, "src", "panel.html");
-  const source = await readFile(sourcePath, "utf8");
+  const sourcePath = path.join(directory, "src", page);
+  const raw = await readFile(sourcePath, "utf8");
+  const { source, included } = await expandIncludes(packageId, raw);
   // The document's own blocks start at column 0; a page may also quote a tag
   // inside a string (the HTML preview sample does), so an indented match is
   // not a document block.
   const styles = source.match(/^<style>[\s\S]*?^<\/style>/gm) || [];
   const scripts = source.match(/^<script>[\s\S]*?^<\/script>/gm) || [];
   if (styles.length !== 1 || scripts.length !== 1) {
-    fail(`${packageId} 的 src/panel.html 必须有各一个 <style> 与 <script> 块`);
+    fail(`${packageId} 的 src/${page} 必须有各一个 <style> 与 <script> 块`);
   }
   const styleBlock = styles[0];
   const scriptBlock = scripts[0];
@@ -147,10 +200,14 @@ async function buildMenu(packageId) {
   if (/<\/body\s*>/i.test(js) || /<\/head\s*>/i.test(js)) {
     fail(`${packageId} 的脚本含有字面量 </body> 或 </head>，宿主会在这里截断脚本`);
   }
-  const digest = createHash("sha256").update(source).digest("hex");
+  // The header names every file the page was built from, with its digest, so a
+  // page built before its shared code changed is caught as stale.
+  const digest = createHash("sha256").update(raw).digest("hex");
+  const shared = included.map((file) =>
+    ` + ${file.path} (sha256=${file.digest})`).join("");
   const header =
-    `<!-- Generated by scripts/build-surfaces.mjs from src/panel.html (sha256=${digest}) ` +
-    "— edit the source, not this file. -->\n";
+    `<!-- Generated by scripts/build-surfaces.mjs from src/${page} (sha256=${digest})` +
+    `${shared} — edit the sources, not this file. -->\n`;
   // The replacements are functions so `$` sequences in minified code stay literal.
   const document = header + source
     .replace(styleBlock, () => `<style>${css}</style>`)
@@ -170,12 +227,8 @@ async function pageKind(packageId) {
   } catch {
     // Not a surface package.
   }
-  try {
-    await readFile(path.join(directory, "src", "panel.html"));
-    return "menu";
-  } catch {
-    fail(`${packageId} 没有可构建的页面（src/main.ts 或 src/panel.html）`);
-  }
+  if ((await menuPages(packageId)).length) return "menu";
+  fail(`${packageId} 没有可构建的页面（src/main.ts 或 src/*.html）`);
 }
 
 async function main() {
@@ -185,15 +238,23 @@ async function main() {
     ? [options.packageId]
     : [...(await surfacePackages()), ...(await menuPackages())];
   if (packages.length === 0) fail("没有找到任何页面");
-  if (options.out && packages.length !== 1) fail("--out 只能配一个 --package");
+  if (options.out) {
+    if (packages.length !== 1) fail("--out 只能配一个 --package");
+    // A package with two pages has no single output to name.
+    if ((await menuPages(packages[0])).length > 1) fail("--out 只能配只有一页的包");
+  }
 
   for (const packageId of packages) {
     const kind = await pageKind(packageId);
-    const built = kind === "menu" ? await buildMenu(packageId) : await bundle(packageId);
-    const entry = kind === "menu" ? "panel.html" : "preview.html";
-    const out = options.out ? path.resolve(options.out) : path.join(built.directory, entry);
-    await writeFile(out, built.document);
-    process.stdout.write(`${packageId}: ${built.bytes} 字节 → ${path.relative(root, out)}\n`);
+    const pages = kind === "menu" ? await menuPages(packageId) : ["preview.html"];
+    for (const page of pages) {
+      const built = kind === "menu"
+        ? await buildMenu(packageId, page)
+        : await bundle(packageId);
+      const out = options.out ? path.resolve(options.out) : path.join(built.directory, page);
+      await writeFile(out, built.document);
+      process.stdout.write(`${packageId}: ${built.bytes} 字节 → ${path.relative(root, out)}\n`);
+    }
   }
 }
 

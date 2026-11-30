@@ -356,7 +356,8 @@ func TestDroppedHandshakeWording(t *testing.T) {
 
 func TestTrimWindowKeepsTheNewestAndBumpsHigh(t *testing.T) {
 	window := store.Cache{UIDValidity: 7, Messages: []store.Message{
-		{UID: 3, Subject: "three"}, {UID: 9, Subject: "nine"}, {UID: 1, Subject: "one"},
+		{UID: 3, Subject: "three", Seen: true}, {UID: 9, Subject: "nine", Seen: true},
+		{UID: 1, Subject: "one", Seen: true},
 	}}
 	trimmed, err := trimWindow(window, 2)
 	if err != nil {
@@ -367,6 +368,35 @@ func TestTrimWindowKeepsTheNewestAndBumpsHigh(t *testing.T) {
 	}
 	if len(trimmed.Messages) != 2 || trimmed.Messages[0].UID != 9 || trimmed.Messages[1].UID != 3 {
 		t.Fatalf("messages = %+v", trimmed.Messages)
+	}
+}
+
+// The list never shrinks past an unread letter it already holds: reading is
+// what lets the window settle back to the configured size.
+func TestTrimWindowKeepsUnreadRows(t *testing.T) {
+	window := store.Cache{UIDValidity: 7, Messages: []store.Message{
+		{UID: 30, Seen: true}, {UID: 20, Seen: true}, {UID: 10, Seen: false},
+	}}
+	trimmed, err := trimWindow(window, 2)
+	if err != nil {
+		t.Fatalf("trimWindow: %v", err)
+	}
+	if len(trimmed.Messages) != 3 || trimmed.Messages[2].UID != 10 {
+		t.Fatalf("an unread row was trimmed: %+v", trimmed.Messages)
+	}
+	window.Messages[2].Seen = true
+	again, err := trimWindow(window, 2)
+	if err != nil || len(again.Messages) != 2 {
+		t.Fatalf("read rows did not settle: %+v, %v", again.Messages, err)
+	}
+	// The window never grows past what one sync can hold.
+	wide := store.Cache{UIDValidity: 7}
+	for uid := uint32(1); uid <= 200; uid++ {
+		wide.Messages = append(wide.Messages, store.Message{UID: uid})
+	}
+	capped, err := trimWindow(wide, store.MaxLimit)
+	if err != nil || len(capped.Messages) != store.MaxLimit {
+		t.Fatalf("capped = %d rows, %v", len(capped.Messages), err)
 	}
 }
 
@@ -488,7 +518,7 @@ func TestReconcileDownloadsOnlyWhatArrived(t *testing.T) {
 	folder := &fakeFolder{
 		uids: []uint32{10, 12}, flags: map[uint32][]string{10: {`\Seen`}},
 	}
-	window, fetched, err := reconcile(context.Background(), folder, cache, 40, 0)
+	window, fetched, _, err := reconcile(context.Background(), folder, cache, 40, 0)
 	if err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
@@ -515,25 +545,56 @@ func TestReconcileDownloadsOnlyWhatArrived(t *testing.T) {
 	}
 }
 
-func TestReconcileCapsTheNewOnesToTheLimit(t *testing.T) {
-	cache := store.Cache{UIDValidity: 4, High: 10, Messages: []store.Message{{UID: 10}}}
-	folder := &fakeFolder{uids: []uint32{10, 11, 12, 13, 14}}
-	window, fetched, err := reconcile(context.Background(), folder, cache, 2, 256)
+// A hundred letters landing between two fetches are all read into the window,
+// even though the person asked for forty: none of them is jumped over only to
+// resurface later as a message nobody can reach.
+func TestABurstOfMailIsFetchedWhole(t *testing.T) {
+	cache := store.Cache{UIDValidity: 4, High: 40}
+	for uid := uint32(1); uid <= 40; uid++ {
+		cache.Messages = append(cache.Messages, store.Message{UID: uid, Seen: true})
+	}
+	folder := &fakeFolder{flags: map[uint32][]string{}}
+	for uid := uint32(1); uid <= 140; uid++ {
+		folder.uids = append(folder.uids, uid)
+	}
+	window, fetched, skipped, err := reconcile(context.Background(), folder, cache, 40, 256)
 	if err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
-	if len(folder.fetched) != 1 || len(folder.fetched[0]) != 2 ||
-		folder.fetched[0][0] != 13 || folder.fetched[0][1] != 14 {
+	if skipped != 0 || fetched != 100 {
+		t.Fatalf("fetched = %d, skipped = %d", fetched, skipped)
+	}
+	if len(folder.fetched) != 1 || len(folder.fetched[0]) != 100 ||
+		folder.fetched[0][0] != 41 || folder.fetched[0][99] != 140 {
 		t.Fatalf("fetched = %v", folder.fetched)
 	}
-	if folder.preview != 256 || fetched != 2 {
-		t.Fatalf("preview = %d, fetched = %d", folder.preview, fetched)
+	if len(window.Messages) != 100 || window.Messages[0].UID != 140 ||
+		window.Messages[99].UID != 41 || window.High != 140 {
+		t.Fatalf("window = %d rows, high %d", len(window.Messages), window.High)
 	}
-	if len(window.Messages) != 2 || window.Messages[0].UID != 14 || window.Messages[1].UID != 13 {
-		t.Fatalf("messages = %+v", window.Messages)
+}
+
+// A burst wider than any window keeps the newest MaxLimit and says how many of
+// the rest stayed on the server, rather than dropping them without a word.
+func TestABurstWiderThanTheWindowIsCounted(t *testing.T) {
+	cache := store.Cache{UIDValidity: 4, High: 40}
+	for uid := uint32(1); uid <= 40; uid++ {
+		cache.Messages = append(cache.Messages, store.Message{UID: uid, Seen: true})
 	}
-	if window.High != 14 {
-		t.Fatalf("high = %d", window.High)
+	folder := &fakeFolder{flags: map[uint32][]string{}}
+	for uid := uint32(1); uid <= 240; uid++ {
+		folder.uids = append(folder.uids, uid)
+	}
+	window, fetched, skipped, err := reconcile(context.Background(), folder, cache, 40, 0)
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if fetched != store.MaxLimit || skipped != 100 {
+		t.Fatalf("fetched = %d, skipped = %d", fetched, skipped)
+	}
+	if len(window.Messages) != store.MaxLimit || window.Messages[0].UID != 240 ||
+		window.Messages[store.MaxLimit-1].UID != 141 {
+		t.Fatalf("window = %d rows, top %d", len(window.Messages), window.Messages[0].UID)
 	}
 }
 

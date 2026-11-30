@@ -533,44 +533,9 @@
     font-size: 26px; font-weight: 500; line-height: 1.45;
   }
   .lead { margin: 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.85; }
-  .picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 24px 0 18px; }
-  #auth-choice { margin: 4px 0 0; }
-  .pick {
-    height: 28px; padding: 0 11px;
-    border: 1px solid var(--line); border-radius: var(--radius-sm);
-    background: transparent; font-size: 11.5px; color: var(--ink-soft);
-    cursor: pointer; transition: color .15s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
-  }
-  .pick:hover { color: var(--ink); }
-  .pick.on {
-    color: var(--accent);
-    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-    background: var(--accent-wash);
-  }
-  .field { margin-top: 14px; }
-  .field label {
-    display: block; margin-bottom: 5px;
-    font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em;
-    color: var(--ink-soft);
-  }
-  .field input {
-    width: 100%; height: 34px; padding: 0 11px;
-    border: 1px solid var(--line); border-radius: var(--radius-sm);
-    background: var(--surface-raised); color: var(--ink);
-    font-size: 12.5px;
-  }
-  .field input::placeholder { color: var(--ink-soft); }
-  .field input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
-  .row2 { display: grid; grid-template-columns: 1fr 96px; gap: 10px; }
-  .hint {
-    margin: 18px 0 0; padding: 11px 13px;
-    background: var(--wash); border-radius: var(--radius-md);
-    font-size: 11.5px; color: var(--ink-soft); line-height: 1.8;
-  }
   .form-error { margin: 14px 0 0; font-size: 12px; color: var(--danger); line-height: 1.7; white-space: pre-wrap; }
   .form-ok { margin: 0; font-size: 12px; color: var(--success); }
   .form-actions { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
-  .form-actions .test-result { font-size: 11.5px; color: var(--ink-soft); margin-left: 2px; }
   .primary {
     height: 34px; padding: 0 18px;
     border: 1px solid var(--accent); border-radius: var(--radius-sm);
@@ -652,18 +617,6 @@
   .sheet-section { margin-top: 22px; }
   .sheet-section + .sheet-section { border-top: 1px solid var(--line); padding-top: 18px; }
   .sheet-section h4 { margin: 0 0 10px; font-family: var(--font-mono); font-size: 10px; letter-spacing: .16em; color: var(--ink-soft); font-weight: 500; }
-  .account-row {
-    display: flex; align-items: center; gap: 10px;
-    padding: 10px 0; border-top: 1px solid var(--line);
-  }
-  .account-row:first-of-type { border-top: 0; }
-  .account-row .grow { min-width: 0; flex: 1; }
-  .account-row .address { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .account-row .where { display: block; font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .account-row .where.danger { color: var(--danger); }
-  .account-row .ghost { padding: 0 7px; height: 26px; font-size: 11px; }
-  .account-row .ghost.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); }
-  .add-account { margin-top: 10px; }
   .setting {
     display: flex; align-items: center; gap: 14px;
     padding: 11px 0; border-top: 1px solid var(--line);
@@ -822,67 +775,13 @@
   <div class="views">
     <section class="view setup" id="view-setup" hidden>
       <div class="setup-inner">
-        <p class="eyebrow" id="setup-eyebrow">初次设置</p>
-        <h2 id="setup-title">把这台电脑，接到你的邮箱。</h2>
-        <p class="lead">信件由这台电脑直接向邮件服务器读取，不经过任何中转服务。Gmail 与 Outlook 可以在浏览器里直接登录；其他邮箱用授权码。凭据只留在这里，用来登录这一个服务器。</p>
-
-        <div class="picks" id="picks"></div>
-
-        <div id="account-form">
-          <div class="field">
-            <label for="f-address">邮箱地址</label>
-            <input id="f-address" type="email" spellcheck="false" placeholder="you@example.com" autocomplete="off">
-          </div>
-          <div class="field" id="auth-field" hidden>
-            <label id="f-auth-label">登录方式</label>
-            <div class="picks" id="auth-choice" role="radiogroup" aria-labelledby="f-auth-label">
-              <button class="pick on" id="auth-web" type="button" role="radio" aria-checked="true">用浏览器登录</button>
-              <button class="pick" id="auth-code" type="button" role="radio" aria-checked="false">改用授权码</button>
-            </div>
-          </div>
-          <div class="field" id="password-field">
-            <label for="f-password" id="f-password-label">应用专用密码</label>
-            <input id="f-password" type="password" spellcheck="false" autocomplete="new-password" placeholder="16 位授权码">
-          </div>
-          <div class="field" id="client-field" hidden>
-            <label for="f-client">客户端 ID（可选）</label>
-            <input id="f-client" type="text" spellcheck="false" autocomplete="off" maxlength="200" placeholder="留空则使用扩展自带的">
-          </div>
-          <div class="row2" id="custom-fields" hidden>
-            <div class="field">
-              <label for="f-host">IMAP 服务器</label>
-              <input id="f-host" type="text" spellcheck="false" placeholder="imap.example.com" autocomplete="off">
-            </div>
-            <div class="field">
-              <label for="f-port">端口</label>
-              <input id="f-port" type="text" inputmode="numeric" value="993" autocomplete="off">
-            </div>
-          </div>
-          <div class="field">
-            <label for="f-name">名称（可选）</label>
-            <input id="f-name" type="text" placeholder="工作邮箱" maxlength="40" autocomplete="off">
-          </div>
-
-          <p class="hint" id="setup-hint"></p>
-          <p class="form-error" id="setup-error" hidden></p>
-
-          <div class="field" id="callback-field" hidden>
-            <label for="f-callback">登录回调地址</label>
-            <input id="f-callback" type="text" spellcheck="false" autocomplete="off"
-              placeholder="127.0.0.1:端口/?state=…&amp;code=…">
-            <p class="hint">浏览器停在「无法访问此网站」时，把地址栏里的整段地址粘贴到这里，再点「完成登录」。</p>
-          </div>
-
-          <div class="form-actions">
-            <button class="primary" id="setup-save" type="button">保存并开始</button>
-            <button class="secondary" id="setup-test" type="button">测试连接</button>
-            <button class="secondary" id="setup-finish" type="button" hidden>完成登录</button>
-            <button class="secondary" id="setup-copy-link" type="button" hidden>复制登录链接</button>
-            <button class="secondary" id="setup-cancel" type="button" hidden>取消</button>
-            <span class="test-result" id="setup-result"></span>
-          </div>
+        <p class="eyebrow">还没有邮箱</p>
+        <h2>到「邮箱账户」页添加一个邮箱。</h2>
+        <p class="lead">账户管理已经独立成页：添加、修改、测试与移除邮箱，都在设置窗口的「邮箱账户」里。加好之后回到这一页。</p>
+        <div class="form-actions">
+          <button class="primary" id="setup-recheck" type="button">已添加，重新检查</button>
         </div>
-
+        <p class="form-error" id="setup-error" hidden></p>
         <p class="setup-foot">授权码与浏览器登录得到的令牌都只保存在扩展的私有目录里，不进入列表、日志或备份；卸载扩展时一并删除。这一版只读收信，不会删除、移动或发送任何邮件。</p>
       </div>
     </section>
@@ -1017,8 +916,12 @@
 
     <div class="sheet-section">
       <h4>邮箱</h4>
-      <div id="settings-accounts"></div>
-      <button class="secondary add-account" id="add-account" type="button">添加邮箱</button>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">账户管理在「邮箱账户」页</span>
+          <span class="why">添加、修改、测试与移除邮箱，都在设置窗口的另一个页面里；这一页只管怎么读信。</span>
+        </span>
+      </div>
     </div>
 
     <div class="sheet-section">
@@ -1049,7 +952,7 @@
       <div class="setting">
         <span class="grow">
           <span class="name">每次载入</span>
-          <span class="why">列表里最近的信件封数，下次收取生效。</span>
+          <span class="why">列表平时显示的信件封数，下次收取生效。一次来了更多新信时，未读的会先全部放进列表（最多 100 封），读过之后才缩回这个数。</span>
         </span>
         <select id="pref-limit" aria-label="每次载入的封数"></select>
       </div>
@@ -1079,7 +982,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.21</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.0</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1114,28 +1017,6 @@
   var PLUGIN_ID = "com.mypaste.mail";
   var COMMAND_ID = "mail.call";
 
-  var PROVIDERS = {
-    gmail: {
-      label: "Gmail", host: "imap.gmail.com", web: true,
-      webHint: "点下面的按钮，在打开的浏览器页面里选好账号并允许读取邮件，不用生成密码。登录窗口关掉后回到这里。",
-      hint: "先在 Google 账号的「安全性」里开启两步验证，再生成一个 16 位应用专用密码。这里填应用专用密码，不是 Google 登录密码；粘贴时带不带空格都可以。"
-    },
-    qq: { label: "QQ 邮箱", host: "imap.qq.com", hint: "在 QQ 邮箱的「设置 → 账号」里开启 IMAP 服务，按提示生成授权码。这里填授权码。" },
-    netease: { label: "163 邮箱", host: "imap.163.com", hint: "在网易邮箱的「设置 → POP3/SMTP/IMAP」里开启 IMAP 服务，并生成授权码。" },
-    outlook: {
-      label: "Outlook", host: "outlook.office365.com", web: true,
-      webHint: "点下面的按钮，在打开的浏览器页面里登录并允许读取邮件，不用创建应用密码。",
-      hint: "在 Microsoft 账户的「安全 → 高级安全选项」里创建应用密码（账号开启了两步验证时）。"
-    },
-    icloud: { label: "iCloud", host: "imap.mail.me.com", hint: "在 Apple ID 的「登录与安全」里生成 App 专用密码。" },
-    custom: { label: "自定义", host: "", hint: "填写邮件服务商给出的 IMAP 服务器与端口；端口通常是 993（TLS）。" }
-  };
-  var PROVIDER_ORDER = ["gmail", "qq", "netease", "outlook", "icloud", "custom"];
-  /* The stored provider words are a closed set from the runtime; 163 is stored
-     as "163", so the pick maps both ways. */
-  var PROVIDER_WORDS = { gmail: "gmail", qq: "qq", netease: "163", outlook: "outlook", icloud: "icloud", custom: "custom" };
-  var WORD_TO_PICK = { gmail: "gmail", qq: "qq", "163": "netease", outlook: "outlook", icloud: "icloud", custom: "custom" };
-
   var SHELVES = [
     { id: "all", label: "来信" },
     { id: "unread", label: "待读" },
@@ -1168,16 +1049,11 @@
      letter drew — a bullet, a rule, a tracking pixel — not a picture to frame. */
   var MARK_PX = 16;
 
-  var root = document.documentElement;
-  var callSeq = 0;
-  var pending = new Map();
-  var appliedTokens = [];
   var toastTimer = 0;
-  var removeTimer = 0;
 
   var state = {
     view: "loading",
-    version: "1.1.21",
+    version: "1.2.0",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1187,6 +1063,7 @@
     messages: [],
     total: 0,
     syncedAt: "",
+    skipped: 0,
     syncing: false,
     syncError: "",
     shelf: "all",
@@ -1196,30 +1073,19 @@
     readerState: "idle",
     readerError: "",
     loadToken: 0,
-    loginGeneration: 0,
     trans: {},
     translated: {},
     cache: [],
-    setup: { mode: "first", id: "", provider: "gmail", auth: "oauth", storedAuth: "", busy: false }
   };
 
   var els = {};
 
   /* ---- the bridge ---------------------------------------------------- */
 
-  function post(message) {
-    try { window.parent.postMessage(message, "*"); } catch (error) { /* no host */ }
-  }
-
-  function request(message) {
-    var requestId = ++callSeq;
-    return new Promise(function (resolve, reject) {
-      pending.set(requestId, { resolve: resolve, reject: reject });
-      message.v = 1;
-      message.requestId = requestId;
-      post(message);
-    });
-  }
+  // The wire to the host is shared with the accounts page: one channel, one
+  // pending table, one theme. Ask only adds what this page wants around it —
+  // the debug log and a watchdog that records a silent host.
+  //<<include shared/page_bridge.js>>
 
   function ask(action, payload) {
     var text = JSON.stringify(Object.assign({ action: action }, payload || {}));
@@ -1231,13 +1097,13 @@
     var watchdog = setTimeout(function () {
       if (!settled) debugError("等待", action + " 发出 15 秒还没有回答");
     }, 15000);
-    return request({
+    return Bridge.request({
       type: "invoke", pluginId: PLUGIN_ID, commandId: COMMAND_ID, text: text
     }).then(function (output) {
       settled = true;
       clearTimeout(watchdog);
       try {
-        var data = readAnswer(output);
+        var data = Bridge.readAnswer(output);
         debugAction(action, true, Date.now() - started, "");
         return data;
       } catch (error) {
@@ -1252,42 +1118,16 @@
     });
   }
 
-  function readAnswer(output) {
-    var data = null;
-    try { data = JSON.parse(output || "{}"); } catch (error) { throw new Error("扩展的回答无法读取"); }
-    if (data && data.ok === false) {
-      throw new Error(data.error && data.error.message ? data.error.message : "操作没有完成");
-    }
-    return data || {};
-  }
-
   function copyText(value) {
-    return request({ type: "copy", text: String(value) });
+    return Bridge.request({ type: "copy", text: String(value) });
   }
 
-  function applyTheme(message) {
-    var tokens = message.tokens || {};
-    if (message.scheme === "light" || message.scheme === "dark") {
-      root.dataset.scheme = message.scheme;
-    }
-    appliedTokens.forEach(function (name) {
-      root.style.removeProperty("--" + name);
-      root.style.removeProperty("--mp-" + name);
-    });
-    appliedTokens = [];
-    Object.keys(tokens).forEach(function (name) {
-      if (!/^[a-z][a-z0-9-]*$/.test(name)) return;
-      var value = tokens[name];
-      if (typeof value !== "string" || !value || value.length > 160) return;
-      root.style.setProperty("--" + name, value);
-      root.style.setProperty("--mp-" + name, value);
-      appliedTokens.push(name);
-    });
+  Bridge.onTheme(function (scheme, names) {
     debug.themeCount += 1;
-    debug.themeNames = appliedTokens.slice();
-    debug.scheme = root.dataset.scheme || "";
+    debug.themeNames = names;
+    debug.scheme = scheme;
     if (debug.open) renderDebug();
-  }
+  });
 
   // documentMessage takes the two reports a letter's frame may make. A message
   // from any other window, or of any other shape, is ignored: the frame is a
@@ -1312,25 +1152,7 @@
     }
   }
 
-  window.addEventListener("message", function (event) {
-    var message = event.data;
-    if (!message || typeof message !== "object") return;
-    if (message.m === "mail-height" || message.m === "mail-link") {
-      documentMessage(event, message);
-      return;
-    }
-    if (message.v !== 1) return;
-    if (message.type === "theme") { applyTheme(message); return; }
-    if (message.type !== "result") return;
-    var waiter = pending.get(message.requestId);
-    if (!waiter) return;
-    pending.delete(message.requestId);
-    if (!message.ok) {
-      waiter.reject(new Error(typeof message.error === "string" && message.error ? message.error : "操作没有完成"));
-      return;
-    }
-    waiter.resolve(message.output !== undefined ? message.output : message.value);
-  });
+  Bridge.onDocument(documentMessage);
 
   /* ---- small helpers ------------------------------------------------- */
 
@@ -1517,7 +1339,8 @@
     }
     els.syncNote.classList.remove("bad");
     if (state.syncedAt) {
-      els.syncNote.textContent = shortTime(state.syncedAt) + " 收取 · 最近 " + state.messages.length + " 封 · 收件箱 " + state.total + " 封";
+      els.syncNote.textContent = shortTime(state.syncedAt) + " 收取 · 最近 " + state.messages.length + " 封 · 收件箱 " + state.total + " 封" +
+        (state.skipped ? " · 另有 " + state.skipped + " 封更早的没载入" : "");
     } else {
       els.syncNote.textContent = "";
     }
@@ -2030,131 +1853,6 @@
   }
 
   function renderSettings() {
-    els.settingsAccounts.textContent = "";
-    if (!state.accounts.length) {
-      els.settingsAccounts.appendChild(node("p", "why", "还没有邮箱。"));
-    }
-    state.accounts.forEach(function (entry) {
-      var row = node("div", "account-row");
-      row.appendChild(node("span", "mono-badge", monogram(entry.name || entry.address)));
-      var grow = node("span", "grow");
-      grow.appendChild(node("span", "address", entry.address + (entry.name ? " · " + entry.name : "")));
-      var where = entry.host + " · " + entry.port +
-        (entry.auth === "oauth" ? " · 浏览器登录" : " · 授权码");
-      grow.appendChild(node("span", "where", where));
-      if (entry.auth === "oauth" && !entry.authorized) {
-        grow.appendChild(node("span", "where danger", "授权已失效，需要重新登录"));
-      }
-      row.appendChild(grow);
-
-      if (entry.id !== state.accountId) {
-        var use = node("button", "ghost", "使用");
-        use.type = "button";
-        use.addEventListener("click", function () {
-          closeSettings();
-          selectAccount(entry.id);
-        });
-        row.appendChild(use);
-      }
-
-      if (entry.auth === "oauth") {
-        var reauth = node("button", "ghost", entry.authorized ? "重新授权" : "去授权");
-        reauth.type = "button";
-        reauth.addEventListener("click", function () {
-          reauth.disabled = true;
-          reauth.textContent = "等待浏览器…";
-          ask("auth.begin", { id: entry.id }).then(function (data) {
-            state.accounts = data.accounts || state.accounts;
-            renderSettings();
-            renderAccountFoot();
-            toast("已用浏览器登录");
-            if (state.view === "mail") sync();
-          }).catch(function (error) {
-            reauth.disabled = false;
-            reauth.textContent = entry.authorized ? "重新授权" : "去授权";
-            toastError(error);
-            // The redirect may never reach MyPaste. Hand the same login to the
-            // setup form, where the address the browser stopped on can finish it.
-            closeSettings();
-            openSetup("edit", entry);
-            showFormError(error.message);
-            showCallbackRow(true);
-          });
-        });
-      }
-
-      var test = node("button", "ghost", "测试");
-      test.type = "button";
-      test.addEventListener("click", function () {
-        test.disabled = true;
-        test.textContent = "连接中…";
-        ask("account.test", {
-          account: {
-            id: entry.id, address: entry.address, provider: entry.provider,
-            host: entry.host, port: entry.port, username: entry.username
-          }
-        }).then(function (data) {
-          toast("连接成功，收件箱里有 " + (data.exists || 0) + " 封邮件");
-        }).catch(toastError).then(function () {
-          test.disabled = false;
-          test.textContent = "测试";
-        });
-      });
-      row.appendChild(test);
-      if (reauth) row.appendChild(reauth);
-
-      var edit = node("button", "ghost", "编辑");
-      edit.type = "button";
-      edit.addEventListener("click", function () {
-        closeSettings();
-        openSetup("edit", entry);
-      });
-      row.appendChild(edit);
-
-      var remove = node("button", "ghost", "移除");
-      remove.type = "button";
-      remove.addEventListener("click", function () {
-        if (remove.dataset.armed !== "1") {
-          remove.dataset.armed = "1";
-          remove.textContent = "确认移除";
-          remove.classList.add("danger");
-          clearTimeout(removeTimer);
-          removeTimer = setTimeout(function () {
-            delete remove.dataset.armed;
-            remove.textContent = "移除";
-            remove.classList.remove("danger");
-          }, 3200);
-          return;
-        }
-        clearTimeout(removeTimer);
-        remove.disabled = true;
-        ask("account.remove", { id: entry.id }).then(function (data) {
-          state.accounts = data.accounts || [];
-          if (state.accountId === entry.id) {
-            state.accountId = state.accounts.length ? state.accounts[0].id : "";
-            state.messages = [];
-            state.message = null;
-            state.selectedUid = 0;
-            state.cache = [];
-          }
-          renderSettings();
-          renderAccountFoot();
-          renderBand();
-          if (!state.accounts.length) {
-            closeSettings();
-            openSetup("first");
-            return;
-          }
-          if (state.view === "mail") { sync(); }
-        }).catch(function (error) {
-          remove.disabled = false;
-          toastError(error);
-        });
-      });
-      row.appendChild(remove);
-      els.settingsAccounts.appendChild(row);
-    });
-
     els.prefLimit.value = String(state.prefs.limit);
     els.prefSync.value = String(state.prefs.syncEvery);
     els.prefSeen.setAttribute("aria-checked", state.prefs.markSeen ? "true" : "false");
@@ -2177,6 +1875,13 @@
     els.viewMail.hidden = name !== "mail";
   }
 
+  // showFormError is the notice view's one line: why there is no mailbox to
+  // read, or what failed when the page asked for the account list.
+  function showFormError(text) {
+    els.setupError.textContent = text || "";
+    els.setupError.hidden = !text;
+  }
+
   function showMail() {
     showView("mail");
     renderBand();
@@ -2186,280 +1891,6 @@
     renderReader();
   }
 
-  function openSetup(mode, entry) {
-    state.setup.mode = mode;
-    state.setup.id = entry ? entry.id : "";
-    state.setup.busy = false;
-    var pick = entry ? (WORD_TO_PICK[entry.provider] || "custom") : "gmail";
-    state.setup.provider = pick;
-    state.setup.storedAuth = entry ? (entry.auth || "password") : "";
-    // A new Gmail or Outlook mailbox starts on the browser sign-in; an account
-    // that already logs in with a code keeps that choice until changed.
-    state.setup.auth = entry && entry.auth === "password" ? "password" : "oauth";
-
-    els.setupEyebrow.textContent = mode === "first" ? "初次设置" : mode === "add" ? "添加邮箱" : "修改邮箱";
-    els.setupTitle.textContent = mode === "first" ? "把这台电脑，接到你的邮箱。"
-      : mode === "add" ? "再接一个邮箱。" : "改一下这个邮箱。";
-    els.setupCancel.hidden = mode === "first";
-    els.setupPassword.value = "";
-    els.setupPassword.placeholder = mode === "edit" ? "已保存，留空则不修改" : "16 位授权码";
-    els.setupClient.value = "";
-    els.setupCopyLink.hidden = true;
-    els.setupCopyLink.dataset.url = "";
-    els.setupCallback.value = "";
-    els.setupFinish.disabled = false;
-    showCallbackRow(false);
-    // A login started for the previous form must not land on this one.
-    state.loginGeneration += 1;
-    els.setupAddress.value = entry ? entry.address : "";
-    els.setupName.value = entry && entry.name ? entry.name : "";
-    els.setupHost.value = entry ? entry.host : PROVIDERS.gmail.host;
-    els.setupPort.value = entry ? String(entry.port) : "993";
-    renderPicks();
-    applyPick();
-    showFormError("");
-    els.setupResult.textContent = "";
-    els.setupSave.disabled = false;
-    els.setupTest.disabled = false;
-    showView("setup");
-    (mode === "first" ? els.setupAddress
-      : authIsBrowser() ? els.setupSave : els.setupPassword).focus();
-  }
-
-  // authIsBrowser is the one place that answers whether the form will open a
-  // browser for this provider right now.
-  function authIsBrowser() {
-    return state.setup.auth === "oauth" && Boolean(PROVIDERS[state.setup.provider].web);
-  }
-
-  function renderPicks() {
-    els.picks.textContent = "";
-    PROVIDER_ORDER.forEach(function (name) {
-      var button = node("button", "pick" + (state.setup.provider === name ? " on" : ""), PROVIDERS[name].label);
-      button.type = "button";
-      button.addEventListener("click", function () {
-        state.setup.provider = name;
-        renderPicks();
-        applyPick();
-      });
-      els.picks.appendChild(button);
-    });
-  }
-
-  function applyPick() {
-    var name = state.setup.provider;
-    var provider = PROVIDERS[name];
-    els.customFields.hidden = name !== "custom";
-    if (name !== "custom") {
-      els.setupHost.value = provider.host;
-      els.setupPort.value = "993";
-    } else if (!els.setupHost.value) {
-      els.setupPort.value = "993";
-    }
-    if (!provider.web) state.setup.auth = "password";
-    else if (state.setup.auth !== "password") state.setup.auth = "oauth";
-    syncAuthChoice();
-  }
-
-  // syncAuthChoice repaints the two sign-in choices and shows exactly one of
-  // the credential fields.
-  function syncAuthChoice() {
-    var provider = PROVIDERS[state.setup.provider];
-    var useBrowser = authIsBrowser();
-    els.authField.hidden = !provider.web;
-    els.authWeb.classList.toggle("on", useBrowser);
-    els.authCode.classList.toggle("on", !useBrowser);
-    els.authWeb.setAttribute("aria-checked", useBrowser ? "true" : "false");
-    els.authCode.setAttribute("aria-checked", useBrowser ? "false" : "true");
-    els.passwordField.hidden = useBrowser;
-    els.clientField.hidden = !useBrowser;
-    if (!useBrowser) {
-      els.callbackField.hidden = true;
-      els.setupFinish.hidden = true;
-    }
-    // A browser account that is not saved yet has nothing to test yet; an
-    // existing one can still be tested against its stored grant.
-    els.setupTest.hidden = useBrowser && state.setup.mode !== "edit";
-    els.setupPasswordLabel.textContent = state.setup.provider === "custom" ? "密码或授权码" : "应用专用密码";
-    els.setupSave.textContent = useBrowser && state.setup.mode !== "edit" ? "用浏览器登录"
-      : state.setup.mode === "edit" ? "保存" : "保存并开始";
-    els.setupHint.textContent = useBrowser && provider.webHint ? provider.webHint : provider.hint;
-  }
-
-  function readForm() {
-    var address = els.setupAddress.value.trim();
-    if (!address || address.indexOf("@") <= 0) return { error: "请填写邮箱地址。" };
-    var name = state.setup.provider;
-    var useBrowser = authIsBrowser();
-    var password = els.setupPassword.value;
-    // Editing an account keeps its stored code; switching one from the browser
-    // back to a code needs a fresh one.
-    var needsCode = !useBrowser && !password &&
-      (state.setup.mode !== "edit" || state.setup.storedAuth === "oauth");
-    if (needsCode) return { error: "请填写授权码或应用专用密码。" };
-    var host = name === "custom" ? els.setupHost.value.trim().toLowerCase() : PROVIDERS[name].host;
-    if (!host) return { error: "请填写 IMAP 服务器地址。" };
-    var port = name === "custom" ? parseInt(els.setupPort.value, 10) : 993;
-    if (!port || port < 1 || port > 65535) return { error: "端口必须在 1 到 65535 之间。" };
-    return {
-      account: {
-        id: state.setup.mode === "edit" ? state.setup.id : undefined,
-        name: els.setupName.value.trim(),
-        address: address,
-        provider: PROVIDER_WORDS[name] || "custom",
-        host: host,
-        port: port,
-        auth: useBrowser ? "oauth" : "password",
-        clientId: useBrowser ? els.setupClient.value.trim() : "",
-        password: useBrowser ? "" : password
-      }
-    };
-  }
-
-  function setSetupBusy(busy, label) {
-    state.setup.busy = busy;
-    els.setupSave.disabled = busy;
-    els.setupTest.disabled = busy;
-    // The status line belongs to the attempt that just ended: a finished one
-    // clears it, so 「在浏览器里完成登录…」 never outlives the login it names.
-    els.setupResult.textContent = busy ? (label || "") : "";
-  }
-
-  function showFormError(text) {
-    els.setupError.textContent = text;
-    els.setupError.hidden = !text;
-  }
-
-  function saveAccount() {
-    if (state.setup.busy) return;
-    var form = readForm();
-    if (form.error) { showFormError(form.error); return; }
-    showFormError("");
-    setSetupBusy(true, "正在保存…");
-    var editing = state.setup.mode === "edit";
-    ask("account.save", { account: form.account }).then(function (data) {
-      state.accounts = data.accounts || [];
-      state.accountId = data.savedId || state.accountId;
-      state.setup.id = state.accountId;
-      state.messages = [];
-      state.message = null;
-      state.selectedUid = 0;
-      state.cache = [];
-      // A browser account without a grant cannot read mail: saving only
-      // records it, and the login itself happens in the browser right after.
-      if (form.account.auth === "oauth" && !grantedFor(state.accountId)) {
-        return beginBrowserLogin();
-      }
-      setSetupBusy(false, "");
-      showMail();
-      sync();
-      if (editing) toast("已保存");
-    }).catch(function (error) {
-      setSetupBusy(false, "");
-      showFormError(error.message);
-    });
-  }
-
-  function grantedFor(accountId) {
-    for (var index = 0; index < state.accounts.length; index += 1) {
-      if (state.accounts[index].id === accountId) {
-        return Boolean(state.accounts[index].authorized);
-      }
-    }
-    return false;
-  }
-
-  // beginBrowserLogin waits for the runtime's loopback login. The browser
-  // window closes itself back to the provider; the person only has to return.
-  // When it cannot reach MyPaste's loopback port (a proxy, or a consent page
-  // that outlived the call), the address it stopped on finishes the login, so
-  // the paste row is offered from the start.
-  function beginBrowserLogin() {
-    showCallbackRow(true);
-    els.setupCallback.value = "";
-    setSetupBusy(true, "在浏览器里完成登录…");
-    var generation = ++state.loginGeneration;
-    return ask("auth.begin", { id: state.setup.id || state.accountId }).then(function (data) {
-      if (generation !== state.loginGeneration) return;
-      state.accounts = data.accounts || state.accounts;
-      setSetupBusy(false, "");
-      showCallbackRow(false);
-      showMail();
-      sync();
-      toast("已用浏览器登录");
-    }).catch(function (error) {
-      if (generation !== state.loginGeneration) return;
-      setSetupBusy(false, "");
-      showFormError(error.message);
-      var address = loginAddress(error.message);
-      els.setupCopyLink.hidden = !address;
-      els.setupCopyLink.dataset.url = address;
-      showCallbackRow(true);
-    });
-  }
-
-  // finishBrowserLogin trades the address the browser ended on for the grant.
-  // It is the manual half of the browser login: same state check, same
-  // exchange, and the address is never kept.
-  function finishBrowserLogin() {
-    if (els.setupFinish.disabled) return;
-    var callback = els.setupCallback.value.trim();
-    if (!callback) {
-      showFormError("先把浏览器地址栏里的整段地址粘贴到上面。");
-      els.setupCallback.focus();
-      return;
-    }
-    showFormError("");
-    els.setupFinish.disabled = true;
-    setSetupBusy(true, "正在完成登录…");
-    var generation = ++state.loginGeneration;
-    ask("auth.finish", { id: state.setup.id || state.accountId, callback: callback }).then(function (data) {
-      if (generation !== state.loginGeneration) return;
-      els.setupCallback.value = "";
-      els.setupFinish.disabled = false;
-      state.accounts = data.accounts || state.accounts;
-      setSetupBusy(false, "");
-      showCallbackRow(false);
-      showMail();
-      sync();
-      toast("已用浏览器登录");
-    }).catch(function (error) {
-      if (generation !== state.loginGeneration) return;
-      els.setupFinish.disabled = false;
-      setSetupBusy(false, "");
-      showFormError(error.message);
-    });
-  }
-
-  // showCallbackRow offers the paste row while a browser login is in flight or
-  // after it failed, and takes it away once the grant is in.
-  function showCallbackRow(visible) {
-    els.callbackField.hidden = !visible;
-    els.setupFinish.hidden = !visible;
-    if (visible) els.setupCallback.focus();
-  }
-
-  // loginAddress finds the consent page inside the runtime's "open it by hand"
-  // message, so the person can copy it when the browser refused to start.
-  function loginAddress(text) {
-    var found = /https?:\/\/[^\s，。]+/.exec(String(text || ""));
-    return found ? found[0] : "";
-  }
-
-  function testAccount() {
-    if (state.setup.busy) return;
-    var form = readForm();
-    if (form.error) { showFormError(form.error); return; }
-    showFormError("");
-    setSetupBusy(true, "正在连接…");
-    ask("account.test", { account: form.account }).then(function (data) {
-      setSetupBusy(false, "");
-      els.setupResult.textContent = "连接成功，收件箱里有 " + (data.exists || 0) + " 封邮件。";
-    }).catch(function (error) {
-      setSetupBusy(false, "");
-      showFormError(error.message);
-    });
-  }
 
   /* ---- reading actions ---------------------------------------------- */
 
@@ -2606,6 +2037,7 @@
       state.messages = data.messages || [];
       state.total = data.total || 0;
       state.syncedAt = data.syncedAt || "";
+      state.skipped = data.skipped || 0;
       if (state.message) {
         var fresh = findMessage(state.message.uid);
         if (!fresh) { state.message = null; state.readerState = "idle"; state.selectedUid = 0; }
@@ -2845,10 +2277,7 @@
   function bind() {
     var names = [
       "view-setup", "view-mail", "band-account", "sync-note", "refresh", "settings",
-      "setup-eyebrow", "setup-title", "setup-hint", "setup-error", "setup-save", "setup-test",
-      "setup-cancel", "setup-copy-link", "setup-finish", "callback-field", "setup-result",
-      "custom-fields", "picks", "account-form",
-      "auth-field", "auth-choice", "auth-web", "auth-code", "password-field", "client-field",
+      "setup-error", "setup-recheck",
       "shelves", "account-btn", "account-badge", "account-name", "account-address",
       "search", "list-title", "list-count", "list", "list-empty", "list-error", "list-error-text",
       "list-retry", "reader", "reader-tools", "reader-idle", "reader-loading", "reader-error",
@@ -2858,44 +2287,13 @@
       "letter-files-title", "file-list", "tool-read", "tool-read-label", "tool-flag",
       "tool-flag-label", "tool-snooze", "tool-trans", "tool-trans-label", "tool-copy",
       "snooze-popover", "sheet", "sheet-close",
-      "settings-accounts", "add-account", "pref-limit", "pref-sync", "pref-seen", "pref-preview",
+      "pref-limit", "pref-sync", "pref-seen", "pref-preview",
       "pref-trans-service",
       "switch-chord", "switch-edit", "picker", "picker-list", "picker-chord",
       "about-version", "about-keys", "toast"
     ];
     names.forEach(function (name) {
       els[name.replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); })] = id(name);
-    });
-    els.setupAddress = id("f-address");
-    els.setupPassword = id("f-password");
-    els.setupPasswordLabel = id("f-password-label");
-    els.setupClient = id("f-client");
-    els.setupCallback = id("f-callback");
-    els.setupName = id("f-name");
-    els.setupHost = id("f-host");
-    els.setupPort = id("f-port");
-    els.search = id("search");
-
-    els.authWeb.addEventListener("click", function () {
-      state.setup.auth = "oauth";
-      syncAuthChoice();
-    });
-    els.authCode.addEventListener("click", function () {
-      state.setup.auth = "password";
-      syncAuthChoice();
-      els.setupPassword.focus();
-    });
-    els.setupCopyLink.addEventListener("click", function () {
-      var address = els.setupCopyLink.dataset.url;
-      if (!address) return;
-      copyText(address).then(function () { toast("登录链接已复制"); }).catch(toastError);
-    });
-    els.setupFinish.addEventListener("click", finishBrowserLogin);
-    els.setupCallback.addEventListener("keydown", function (event) {
-      if (event.key === "Enter") {
-        event.preventDefault();
-        finishBrowserLogin();
-      }
     });
     els.refresh.addEventListener("click", function () { sync(); });
     els.settings.addEventListener("click", openSettings);
@@ -2911,25 +2309,7 @@
       state.capturing = !state.capturing;
       renderSettings();
     });
-    // The page runs sandboxed without `allow-forms` (PLUGINS.md §5), so a
-    // form's submit event never arrives. Saving is the button's click, and
-    // Enter in any of the account's fields asks for the same thing.
-    els.setupSave.addEventListener("click", saveAccount);
-    els.accountForm.addEventListener("keydown", function (event) {
-      if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
-      if (event.target.tagName !== "INPUT") return;
-      event.preventDefault();
-      saveAccount();
-    });
-    els.setupTest.addEventListener("click", testAccount);
-    els.setupCancel.addEventListener("click", function () {
-      showMail();
-      if (!state.messages.length && state.accountId) sync();
-    });
-    els.addAccount.addEventListener("click", function () {
-      closeSettings();
-      openSetup("add");
-    });
+    els.setupRecheck.addEventListener("click", loadState);
     els.listRetry.addEventListener("click", function () { sync(); });
     els.readerRetry.addEventListener("click", function () {
       var uid = state.selectedUid || (state.message ? state.message.uid : 0);
@@ -3055,12 +2435,6 @@
       if (!els.snoozePopover.hidden) { els.snoozePopover.hidden = true; return; }
       if (typing && target !== els.search) return;
       if (typing && target === els.search) { target.blur(); return; }
-      if (state.view === "setup") {
-        if (state.setup.mode === "first") return;
-        showMail();
-        if (!state.messages.length && state.accountId) sync();
-        return;
-      }
       if (state.view !== "mail") return;
       clearReader();
       return;
@@ -3275,10 +2649,12 @@
 
   /* ---- boot ---------------------------------------------------------- */
 
-  function boot() {
-    bind();
-    post({ v: 1, type: "ready" });
-    ask("load").then(function (data) {
+  // loadState is what the page knows about the machine: the accounts the
+  // runtime holds, the preferences, and the marks. The accounts page owns
+  // adding and changing them; this page asks again when the person comes back
+  // from it, and shows the notice while there is no mailbox at all.
+  function loadState() {
+    return ask("load").then(function (data) {
       state.version = data.version || state.version;
       state.accounts = data.accounts || [];
       state.prefs = data.prefs || state.prefs;
@@ -3286,21 +2662,29 @@
       // the runtime fills the default in, and this covers a host that does
       // not.
       if (typeof state.prefs.switchChord !== "string") state.prefs.switchChord = DEFAULT_CHORD;
-    if (!TRANS_SERVICES.some(function (service) { return service.id === state.prefs.translateService; })) {
-      state.prefs.translateService = DEFAULT_TRANS_SERVICE;
-    }
+      if (!TRANS_SERVICES.some(function (service) { return service.id === state.prefs.translateService; })) {
+        state.prefs.translateService = DEFAULT_TRANS_SERVICE;
+      }
       state.local = normalizeLocal(data.local);
       if (!state.accounts.length) {
-        openSetup("first");
+        showFormError("");
+        showView("setup");
         return;
       }
+      showFormError("");
       state.accountId = state.accounts[0].id;
       showMail();
       sync();
     }).catch(function (error) {
-      openSetup("first");
+      showView("setup");
       showFormError("读取本地设置失败：" + error.message);
     });
+  }
+
+  function boot() {
+    bind();
+    Bridge.post({ v: 1, type: "ready" });
+    loadState();
   }
 
   boot();

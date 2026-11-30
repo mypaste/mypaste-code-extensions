@@ -85,7 +85,9 @@ OFFICIAL = {
             {"goos": "darwin", "goarch": "arm64"},
             {"goos": "darwin", "goarch": "amd64"},
         ],
-        "assets": {"panel.html": "panel.html"},
+        # Two settings-window menu pages: the reading surface and the account
+        # page; both are named by the manifest and ship verbatim.
+        "menus": True,
     },
     "com.mypaste.code-edit": {
         # A UI package with a runtime of its own: the page plus the Go

@@ -21,10 +21,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "plugins" / "com.mypaste.mail"
 MANIFEST = json.loads((PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
-SOURCE = (PACKAGE / "src" / "panel.html").read_text(encoding="utf-8")
-# The shipped page: one style and one script block minified, with the source
-# digest in its header so a stale build is caught.
-BUILT_PAGE = (PACKAGE / "panel.html").read_text(encoding="utf-8")
+# The package has two settings-window pages — the reading surface and the
+# account page — and one copy of the code they share. The promises below hold
+# across all of it, so the source text is the union.
+PAGES = ("panel.html", "accounts.html")
+SOURCES = {
+    name: (PACKAGE / "src" / name).read_text(encoding="utf-8") for name in PAGES
+}
+SHARED_BRIDGE = (PACKAGE / "src" / "shared" / "page_bridge.js").read_text(
+    encoding="utf-8")
+SOURCE = "\n".join([*SOURCES.values(), SHARED_BRIDGE])
+# The shipped pages: one style and one script block minified, with every
+# source digest in the header so a stale build is caught.
+BUILT_PAGES = {
+    name: (PACKAGE / name).read_text(encoding="utf-8") for name in PAGES
+}
+BUILT_PAGE = BUILT_PAGES["panel.html"]
 MAIN = (PACKAGE / "src" / "cmd" / "mypaste-mail" / "main.go").read_text(
     encoding="utf-8")
 STORE_GO = (PACKAGE / "src" / "internal" / "store" / "store.go").read_text(
@@ -51,7 +63,7 @@ def load_official() -> dict:
 
 
 class ManifestTests(unittest.TestCase):
-    def test_one_menu_and_one_command(self) -> None:
+    def test_two_menu_pages_and_one_command(self) -> None:
         self.assertEqual(MANIFEST["id"], "com.mypaste.mail")
         self.assertEqual(MANIFEST["manifestVersion"], 3)
         self.assertEqual(MANIFEST["kind"], "ui")
@@ -62,12 +74,18 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(MANIFEST["capabilities"],
                          ["entity.read", "storage.plugin", "network.outbound",
                           "surface.network"])
+        # Two pages of the settings window: reading, and the mailbox accounts.
         self.assertEqual(MANIFEST["menus"], [{
             "id": "mail.panel",
             "title": "来信",
             "entry": "panel.html",
             "order": 56,
             "shortcut": "Ctrl+Alt+M",
+        }, {
+            "id": "mail.accounts",
+            "title": "邮箱账户",
+            "entry": "accounts.html",
+            "order": 57,
         }])
         command = MANIFEST["commands"][0]
         self.assertEqual(len(MANIFEST["commands"]), 1)
@@ -90,10 +108,11 @@ class ManifestTests(unittest.TestCase):
             "configuredHosts": ["openaiurl", "claudeurl"],
         })
 
-    def test_the_menu_page_ships_and_fits_the_host_cap(self) -> None:
-        entry = PACKAGE / MANIFEST["menus"][0]["entry"]
-        self.assertTrue(entry.is_file())
-        self.assertLess(entry.stat().st_size, 256 * 1024)
+    def test_the_menu_pages_ship_and_fit_the_host_cap(self) -> None:
+        for menu in MANIFEST["menus"]:
+            entry = PACKAGE / menu["entry"]
+            self.assertTrue(entry.is_file(), menu["entry"])
+            self.assertLess(entry.stat().st_size, 256 * 1024, menu["entry"])
 
     def test_the_description_fits_the_marketplace_feed(self) -> None:
         description = MANIFEST["description"]
@@ -124,15 +143,15 @@ class ManifestTests(unittest.TestCase):
         self.assertTrue((module / "go.mod").is_file())
         self.assertTrue((module / "cmd" / "mypaste-mail" / "main.go").is_file())
         self.assertEqual(spec["package"], "./cmd/mypaste-mail")
-        self.assertEqual(spec["assets"], {"panel.html": "panel.html"})
+        # Both menu entries are copied from the manifest's own list.
+        self.assertIs(spec["menus"], True)
         self.assertEqual(
             spec["targets"],
             [{"goos": "darwin", "goarch": "arm64"},
              {"goos": "darwin", "goarch": "amd64"}],
         )
-        for source, destination in spec["assets"].items():
-            self.assertTrue((PACKAGE / source).is_file(), source)
-            self.assertTrue(destination)
+        for menu in MANIFEST["menus"]:
+            self.assertTrue((PACKAGE / menu["entry"]).is_file(), menu["entry"])
 
 
 class CredentialTests(unittest.TestCase):
@@ -253,13 +272,28 @@ class PageTests(unittest.TestCase):
                 r'(\w+): \{\s*label: "[^"]+", host: "[^"]+", web: true', SOURCE)),
             {"gmail", "outlook"})
 
+    def test_accounts_have_their_own_page(self) -> None:
+        # The account list and the add/edit form live on the 「邮箱账户」 menu
+        # page; the reading page keeps only a pointer, so the settings sheet
+        # does not grow with every field the form needs.
+        form = SOURCES["accounts.html"]
+        for marker in ('ask("load"', 'ask("account.save"', 'ask("account.remove"',
+                       'ask("account.test"', 'ask("auth.begin"', 'ask("auth.finish"',
+                       'id="f-address"', 'id="f-callback"', "openForm(", "renderList"):
+            self.assertIn(marker, form)
+        for marker in ('ask("account.save"', 'ask("account.remove"',
+                       'ask("account.test"', 'ask("auth.begin"', 'ask("auth.finish"',
+                       'id="f-address"', "PROVIDERS", "openForm("):
+            self.assertNotIn(marker, SOURCES["panel.html"])
+        self.assertIn("邮箱账户", SOURCES["panel.html"])
+
     def test_a_pasted_address_finishes_the_login(self) -> None:
         # A login the loopback port never saw — a proxy swallowed the redirect,
         # or the consent page outlived the call — finishes from the address the
         # browser stopped on. The row is part of the login, not a fallback
         # discovered later, so it is shown while the login runs.
         for marker in ("登录回调地址", "完成登录", 'id="f-callback"',
-                       'id="setup-finish"', 'ask("auth.finish"',
+                       'id="form-finish"', 'ask("auth.finish"',
                        "finishBrowserLogin", "showCallbackRow(true)"):
             self.assertIn(marker, SOURCE)
         # The placeholder shows the shape without posing as an absolute address,
@@ -527,15 +561,27 @@ class PageTests(unittest.TestCase):
                 self.assertNotIn("openaikey", text, path)
                 self.assertNotIn("claudekey", text, path)
 
-    def test_the_shipped_page_is_the_build_of_the_source(self) -> None:
-        digest = hashlib.sha256((PACKAGE / "src" / "panel.html").read_bytes()).hexdigest()
-        self.assertIn(f"sha256={digest}", BUILT_PAGE)
-        self.assertIn("edit the source, not this file", BUILT_PAGE)
-        self.assertLess(len(BUILT_PAGE.encode("utf-8")), 256 * 1024,
-                        "the host reads a menu page under 256 KiB")
+    def test_the_shipped_pages_are_the_build_of_the_sources(self) -> None:
+        shared = hashlib.sha256(
+            (PACKAGE / "src" / "shared" / "page_bridge.js").read_bytes()).hexdigest()
+        for name in PAGES:
+            built = BUILT_PAGES[name]
+            digest = hashlib.sha256((PACKAGE / "src" / name).read_bytes()).hexdigest()
+            self.assertIn(f"sha256={digest}", built, name)
+            # Both pages include the shared bridge, and its digest is in the
+            # header so a page built before the bridge changed is caught.
+            self.assertIn("src/shared/page_bridge.js", built, name)
+            self.assertIn(f"sha256={shared}", built, name)
+            self.assertIn("edit the sources, not this file", built, name)
+            self.assertLess(len(built.encode("utf-8")), 256 * 1024,
+                            f"{name}: the host reads a menu page under 256 KiB")
+            self.assertEqual(built.count("<style>"), 1, name)
+            self.assertEqual(built.count("<script>"), 1, name)
         # The minifier must keep the protocol strings the host matches on.
         for marker in ('type:"ready"', '"com.mypaste.mail"', '"mail.call"'):
-            self.assertIn(marker.replace(" ", ""), BUILT_PAGE.replace(" ", ""))
+            for name in PAGES:
+                self.assertIn(marker.replace(" ", ""),
+                              BUILT_PAGES[name].replace(" ", ""), name)
 
 
 class DependencyTests(unittest.TestCase):

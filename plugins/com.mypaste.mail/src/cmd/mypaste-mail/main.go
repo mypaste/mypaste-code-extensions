@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.1.21"
+const Version = "1.2.0"
 
 const (
 	commandRequest = "mail.call"
@@ -154,8 +154,10 @@ type answer struct {
 	Messages []messageView `json:"messages,omitempty"`
 	Total    int           `json:"total,omitempty"`
 	// Fetched counts the messages this sync downloaded: zero means the window
-	// was already current and only flags moved.
+	// was already current and only flags moved. Skipped counts the older ones
+	// of a burst too wide for the window; they stay on the server.
 	Fetched  int    `json:"fetched,omitempty"`
+	Skipped  int    `json:"skipped,omitempty"`
 	SyncedAt string `json:"syncedAt,omitempty"`
 	// Translation is the translate action's answer for one block.
 	Translation string    `json:"translation,omitempty"`
@@ -844,10 +846,10 @@ func (r *repository) sync(ctx context.Context, id string) (answer, error) {
 		return answer{}, err
 	}
 	cache := caches[account.ID]
-	fetched := 0
+	fetched, skipped := 0, 0
 	reused := cache.UIDValidity == uidValidity && cache.High > 0 && len(cache.Messages) > 0
 	if reused {
-		cache, fetched, err = reconcile(ctx, client, cache, prefs.Limit, preview)
+		cache, fetched, skipped, err = reconcile(ctx, client, cache, prefs.Limit, preview)
 		if err != nil {
 			return answer{}, err
 		}
@@ -859,6 +861,9 @@ func (r *repository) sync(ctx context.Context, id string) (answer, error) {
 		if err != nil {
 			return answer{}, err
 		}
+		// A plain page is the newest limit messages by definition; nothing was
+		// jumped over inside it.
+		skipped = 0
 	}
 	cache.UIDValidity = uidValidity
 	cache.SyncedAt = time.Now().UTC().Format(time.RFC3339)
@@ -872,7 +877,7 @@ func (r *repository) sync(ctx context.Context, id string) (answer, error) {
 	}
 	return answer{
 		OK: true, Messages: messages, Total: exists, Fetched: fetched,
-		SyncedAt: cache.SyncedAt,
+		Skipped: skipped, SyncedAt: cache.SyncedAt,
 	}, nil
 }
 
@@ -889,12 +894,14 @@ type folder interface {
 
 // reconcile folds the server's current view into a cached window: only the
 // UIDs above the window's high mark are downloaded, the window's own flags are
-// refreshed, and messages the server no longer lists are dropped.
-func reconcile(ctx context.Context, client folder, cache store.Cache, limit, preview int) (store.Cache, int, error) {
+// refreshed, and messages the server no longer lists are dropped. It answers
+// how many it downloaded and how many of a burst too wide for the window it
+// left on the server.
+func reconcile(ctx context.Context, client folder, cache store.Cache, limit, preview int) (store.Cache, int, int, error) {
 	low := cache.Messages[len(cache.Messages)-1].UID
 	uids, err := client.SearchSince(ctx, low)
 	if err != nil {
-		return cache, 0, err
+		return cache, 0, 0, err
 	}
 	present := make(map[uint32]bool, len(uids))
 	fresh := make([]uint32, 0, len(uids))
@@ -912,19 +919,26 @@ func reconcile(ctx context.Context, client folder, cache store.Cache, limit, pre
 	}
 	flags, err := client.FetchFlags(ctx, entryUIDs(kept))
 	if err != nil {
-		return cache, 0, err
+		return cache, 0, 0, err
 	}
 	for index := range kept {
 		if set, ok := flags[kept[index].UID]; ok {
 			kept[index].Seen = seenFlag(set)
 		}
 	}
-	if len(fresh) > limit {
-		fresh = fresh[len(fresh)-limit:]
+	// The configured limit bounds a quiet sync, not a burst: when a hundred
+	// letters land between two fetches, the newest MaxLimit are read whole so
+	// none of them is jumped over silently, and trimWindow then keeps every
+	// unread one. Only a burst wider than MaxLimit leaves messages behind, and
+	// those are counted in the answer so the page can say where they went.
+	skipped := 0
+	if len(fresh) > store.MaxLimit {
+		skipped = len(fresh) - store.MaxLimit
+		fresh = fresh[len(fresh)-store.MaxLimit:]
 	}
 	records, err := client.FetchSummaries(ctx, fresh, preview)
 	if err != nil {
-		return cache, 0, err
+		return cache, 0, 0, err
 	}
 	entries := kept
 	for _, record := range records {
@@ -936,9 +950,9 @@ func reconcile(ctx context.Context, client folder, cache store.Cache, limit, pre
 	}
 	trimmed, err := trimWindow(window, limit)
 	if err != nil {
-		return cache, 0, err
+		return cache, 0, 0, err
 	}
-	return trimmed, len(records), nil
+	return trimmed, len(records), skipped, nil
 }
 
 // fillWindow reads the newest limit messages from scratch. It is the first
@@ -968,15 +982,28 @@ func fillWindow(ctx context.Context, client folder, cache store.Cache, limit, pr
 }
 
 // trimWindow bounds a window the way the page draws it: newest first, at most
-// limit entries.
+// limit entries — and never fewer than the newest unread message needs. A
+// burst of mail therefore stays in the list in full (up to MaxLimit) while it
+// is unread, and the window settles back to the configured limit once it has
+// been read. That is what keeps a hundred new letters from silently losing
+// sixty of themselves the moment they are fetched.
 func trimWindow(window store.Cache, limit int) (store.Cache, error) {
 	normalized, err := store.NormalizeCache(window)
 	if err != nil {
 		return store.Cache{}, err
 	}
 	sortEntries(normalized.Messages)
-	if len(normalized.Messages) > limit {
-		normalized.Messages = normalized.Messages[:limit]
+	keep := limit
+	for index, entry := range normalized.Messages {
+		if !entry.Seen && index+1 > keep {
+			keep = index + 1
+		}
+	}
+	if keep > store.MaxLimit {
+		keep = store.MaxLimit
+	}
+	if len(normalized.Messages) > keep {
+		normalized.Messages = normalized.Messages[:keep]
 	}
 	return normalized, nil
 }

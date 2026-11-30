@@ -884,13 +884,19 @@ the page wide, and at 560px the work actions and response actions take a full
 row. Go source lives in
 `plugins/com.mypaste.hoppscotch/src/` (own `go.mod`).
 
-`com.mypaste.mail` — the mail tab of the settings window, `来信` (order 56,
-`Ctrl+Alt+M`) — is a menu package with a runtime of its own: a read-first
-three-pane surface (shelves, the list, the letter) over an inbox the person
-connects once. The page opens no socket; it asks the internal `mail.call`
-command for the saved accounts and preferences (`load`), the newest page of
-the inbox (`sync`), one body (`message`), a read flag (`seen`) and the local
-marks (`local.save`), and the compiled `mail` binary is the only thing that
+`com.mypaste.mail` — the two mail tabs of the settings window, `来信` (order 56,
+`Ctrl+Alt+M`) and `邮箱账户` (order 57) — is a menu package with a runtime of
+its own: a read-first three-pane surface (shelves, the list, the letter) over
+an inbox the person connects once. Reading and account management are separate
+pages, so the reading page's settings sheet does not grow with the add/edit
+form; `邮箱账户` owns the list (test, reauthorize, edit, remove) and the form,
+and the reading page points at it. Neither page opens a socket; both ask the
+internal `mail.call` command, which answers with the saved accounts and
+preferences (`load`). The reading page also asks for the newest page of the
+inbox (`sync`), one body (`message`), a read flag (`seen`) and the local marks
+(`local.save`); the account page saves, removes and tests an account
+(`account.save`, `account.remove`, `account.test`) and runs the browser sign-in
+(`auth.begin`, `auth.finish`). The compiled `mail` binary is the only thing that
 speaks IMAP: TLS on 993 to Gmail, QQ, 163, Outlook, iCloud or a custom server,
 `BODY.PEEK` for both the header fields and the text, so the read flag only
 moves when someone acts: opening an unread letter sends one explicit
@@ -932,7 +938,12 @@ so its scroll and selection stay put. A fetch is incremental: the list window
 which UIDs still exist, downloads only what is above the window's top, refreshes
 the read flag of the entries it keeps and drops the ones that vanished; a full
 page is fetched again when the server's UIDVALIDITY changes, when the window is
-short of a page or when the per-page limit is raised. ⌘P (changeable in the
+short of a page or when the per-page limit is raised. A burst is fetched whole:
+when more mail lands between two fetches than the window holds, every fresh
+message up to 100 is downloaded so none is jumped over, and the window keeps
+every unread one even past the configured count until it is read. Only a burst
+wider than 100 leaves older messages on the server, and the page says how many
+(`skipped`) instead of hiding them. ⌘P (changeable in the
 preferences, Backspace turns it off) lists every mailbox in the panel; ↑↓ or
 J K choose, Enter, Tab or a digit switches, Escape cancels. The letter's toolbar
 carries a 翻译 button (T) and translation is asked for one letter at a time:
