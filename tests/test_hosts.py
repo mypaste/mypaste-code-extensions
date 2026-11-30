@@ -118,6 +118,27 @@ class PageTests(unittest.TestCase):
         self.assertIn("var(--mp-surface-solid,", PAGE)
         self.assertIn("var(--surface-solid)", PAGE)
 
+    def test_the_toolbar_tools_stay_flat(self) -> None:
+        # The band reads like the JSON editor's: a tool draws no box of its
+        # own until the pointer or the focus arrives, the accent action is the
+        # row's only filled control, and the two controls need no divider.
+        tools = re.search(r"\n  \.doc-tool,\n  \.doc-primary \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(tools)
+        self.assertIn("border: 1px solid transparent;", tools.group(1))
+        self.assertIn("background: transparent;", tools.group(1))
+        self.assertNotIn("doc-sep", PAGE)
+        pane_tool = re.search(r"\n  \.pane-tool \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(pane_tool)
+        self.assertIn("border: 1px solid transparent;", pane_tool.group(1))
+        self.assertIn("background: transparent;", pane_tool.group(1))
+        # The filter is a quiet well, not a third boxed edge in the pane head.
+        search = re.search(r"\n  \.search \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(search)
+        self.assertIn("border: 1px solid transparent;", search.group(1))
+        self.assertIn(
+            "background: color-mix(in oklab, var(--ink) 5%, transparent);",
+            search.group(1))
+
     def test_corners_come_from_the_radius_scale(self) -> None:
         values = set(re.findall(r"border-radius:\s*([^;]+);", PAGE))
         self.assertTrue(values)
