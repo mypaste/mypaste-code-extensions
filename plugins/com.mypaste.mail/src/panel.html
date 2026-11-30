@@ -793,7 +793,7 @@
 
         <div class="picks" id="picks"></div>
 
-        <form id="account-form" autocomplete="off" novalidate>
+        <div id="account-form">
           <div class="field">
             <label for="f-address">邮箱地址</label>
             <input id="f-address" type="email" spellcheck="false" placeholder="you@example.com" autocomplete="off">
@@ -832,13 +832,13 @@
           <p class="form-error" id="setup-error" hidden></p>
 
           <div class="form-actions">
-            <button class="primary" id="setup-save" type="submit">保存并开始</button>
+            <button class="primary" id="setup-save" type="button">保存并开始</button>
             <button class="secondary" id="setup-test" type="button">测试连接</button>
             <button class="secondary" id="setup-copy-link" type="button" hidden>复制登录链接</button>
             <button class="secondary" id="setup-cancel" type="button" hidden>取消</button>
             <span class="test-result" id="setup-result"></span>
           </div>
-        </form>
+        </div>
 
         <p class="setup-foot">授权码与浏览器登录得到的令牌都只保存在扩展的私有目录里，不进入列表、日志或备份；卸载扩展时一并删除。这一版只读收信，不会删除、移动或发送任何邮件。</p>
       </div>
@@ -1116,7 +1116,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.16",
+    version: "1.1.17",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -2168,8 +2168,7 @@
     els.setupError.hidden = !text;
   }
 
-  function saveAccount(event) {
-    event.preventDefault();
+  function saveAccount() {
     if (state.setup.busy) return;
     var form = readForm();
     if (form.error) { showFormError(form.error); return; }
@@ -2689,7 +2688,16 @@
       state.capturing = !state.capturing;
       renderSettings();
     });
-    els.accountForm.addEventListener("submit", saveAccount);
+    // The page runs sandboxed without `allow-forms` (PLUGINS.md §5), so a
+    // form's submit event never arrives. Saving is the button's click, and
+    // Enter in any of the account's fields asks for the same thing.
+    els.setupSave.addEventListener("click", saveAccount);
+    els.accountForm.addEventListener("keydown", function (event) {
+      if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+      if (event.target.tagName !== "INPUT") return;
+      event.preventDefault();
+      saveAccount();
+    });
     els.setupTest.addEventListener("click", testAccount);
     els.setupCancel.addEventListener("click", function () {
       showMail();
