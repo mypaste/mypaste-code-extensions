@@ -30,6 +30,8 @@ MAIN = (PACKAGE / "src" / "cmd" / "mypaste-hoppscotch" / "main.go").read_text(
     encoding="utf-8")
 API_GO = (PACKAGE / "src" / "internal" / "api" / "api.go").read_text(
     encoding="utf-8")
+SCRIPT_GO = (PACKAGE / "src" / "internal" / "api" / "script.go").read_text(
+    encoding="utf-8")
 STATE_GO = (PACKAGE / "src" / "internal" / "state" / "state.go").read_text(
     encoding="utf-8")
 HOOK_GO = (PACKAGE / "src" / "internal" / "hook" / "client.go").read_text(
@@ -179,7 +181,7 @@ class PageTests(unittest.TestCase):
     def test_the_pages_actions_are_the_runtimes_cases(self) -> None:
         asked = set(re.findall(r'action:\s*"([a-z]+)"', PAGE))
         served = set(re.findall(r'case "([a-z]+)":', MAIN))
-        self.assertEqual(asked, {"send", "ws", "load", "save"})
+        self.assertEqual(asked, {"send", "ws", "load", "save", "check"})
         self.assertEqual(asked, served)
 
     def test_the_two_sides_use_the_same_field_names(self) -> None:
@@ -197,6 +199,38 @@ class PageTests(unittest.TestCase):
             self.assertIn(field, MAIN)
         for field in ("answer.ok", "answer.response", "answer.state", "answer.error"):
             self.assertIn(field, PAGE)
+
+    def test_a_request_carries_its_two_programs(self) -> None:
+        # The editor's two phases ride the request as pre/post, the way
+        # api.ScriptSpec names them; the environment travels beside them so a
+        # script never has to guess what the page had selected.
+        for field in ("pre", "post", "variables"):
+            self.assertIn(f'json:"{field}', SCRIPT_GO)
+        self.assertIn(
+            "request.script = { pre: pre, post: post, "
+            "variables: environmentValues() };", PAGE)
+        # The same two words name the phases on both sides of the check.
+        self.assertIn('data-script-phase="pre"', PAGE)
+        self.assertIn('data-script-phase="post"', PAGE)
+        self.assertIn('phase == "post"', SCRIPT_GO)
+        # Check compiles in the runtime; the page has no parser of its own.
+        self.assertIn(
+            'invoke({ action: "check", phase: phase, source: source })', PAGE)
+        # Both programs survive the workspace: blank, normalize, save, open.
+        self.assertIn('preScript: ""', PAGE)
+        self.assertIn('postScript: ""', PAGE)
+        self.assertIn("request.preScript = scriptSource(raw.preScript);", PAGE)
+        self.assertIn("request.postScript = scriptSource(raw.postScript);", PAGE)
+        self.assertGreaterEqual(PAGE.count("preScript: current.preScript,"), 2)
+        self.assertGreaterEqual(PAGE.count("postScript: current.postScript,"), 2)
+        self.assertIn("preScript: request.preScript,", PAGE)
+        self.assertIn("postScript: request.postScript,", PAGE)
+        self.assertIn('target.preScript = origin.preScript || "";', PAGE)
+        # A Postman request's events map onto the same two programs.
+        self.assertIn("function postmanScripts(events, notes) {", PAGE)
+        self.assertIn('listen === "prerequest"', PAGE)
+        self.assertIn('listen === "test"', PAGE)
+        self.assertIn("var scripts = postmanScripts(item.event, notes);", PAGE)
 
     def test_page_takes_its_appearance_from_the_host(self) -> None:
         self.assertIn('message.type === "theme"', PAGE)
@@ -470,7 +504,7 @@ class PageTests(unittest.TestCase):
         self.assertIn("          foldWholeTree();\n          restoreSession(loaded.session);", PAGE)
         # The tab words are one list, read by both the switch and the restore.
         self.assertIn(
-            'var EDITOR_TABS = ["params", "headers", "body", "messages", "auth"];', PAGE)
+            'var EDITOR_TABS = ["params", "headers", "body", "script", "messages", "auth"];', PAGE)
         self.assertIn("EDITOR_TABS.forEach(function (pane) {", PAGE)
         self.assertIn("activeTab = name;", PAGE)
         # Opening, switching, starting over and searching are each written
@@ -983,6 +1017,29 @@ class RuntimeTests(unittest.TestCase):
     def test_the_runtime_calls_only_private_storage(self) -> None:
         services = set(re.findall(r'c\.Call\(ctx, "([a-z.]+)"', HOOK_GO))
         self.assertEqual(services, {"storage.plugin"})
+
+    def test_the_runtime_runs_scripts_in_its_own_sandbox(self) -> None:
+        # A script is compiled and run inside the runtime, never in the page:
+        # the page only asks whether a program compiles. Every axis that can
+        # grow from a script is bounded, and the VM is interrupted.
+        self.assertIn("github.com/dop251/goja v0.0.0", GO_MOD)
+        self.assertIn("func CheckScript", SCRIPT_GO)
+        self.assertIn("goja.Compile", SCRIPT_GO)
+        for limit in ("MaxScriptBytes", "MaxScriptMs", "MaxScriptLogs",
+                      "MaxScriptLogLen", "MaxScriptTests", "MaxScriptVars",
+                      "MaxScriptVarKey", "MaxScriptVarValue",
+                      "MaxScriptVarBytes"):
+            self.assertIn(limit, SCRIPT_GO)
+        self.assertIn("box.vm.Interrupt", SCRIPT_GO)
+        # The sandbox binds env, variables, logging and checks; it has no
+        # require, process, fetch or XMLHttpRequest to reach for.
+        for name in ("__envSet", "__varSet", "__log", "__test"):
+            self.assertIn(name, SCRIPT_GO)
+        self.assertNotIn('vm.Set("require"', SCRIPT_GO)
+        self.assertNotIn('vm.Set("process"', SCRIPT_GO)
+        # The pre program's edits are what the limits check: it runs in Do.
+        self.assertIn("scripts.runPre(&req)", API_GO)
+        self.assertIn("answer.Script = scripts.finish(answer)", API_GO)
 
     def test_the_runtime_bounds_the_network(self) -> None:
         # Only the two URL schemes exist; a file or ssh URL is refused
