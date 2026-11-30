@@ -35,7 +35,8 @@ GO_MOD = (PACKAGE / "src" / "go.mod").read_text(encoding="utf-8")
 
 ACTIONS = {
     "load", "account.save", "account.remove", "account.test", "auth.begin",
-    "prefs.save", "local.save", "sync", "message", "seen", "translate",
+    "auth.finish", "prefs.save", "local.save", "sync", "message", "seen",
+    "translate",
 }
 
 
@@ -251,6 +252,32 @@ class PageTests(unittest.TestCase):
             set(re.findall(
                 r'(\w+): \{\s*label: "[^"]+", host: "[^"]+", web: true', SOURCE)),
             {"gmail", "outlook"})
+
+    def test_a_pasted_address_finishes_the_login(self) -> None:
+        # A login the loopback port never saw — a proxy swallowed the redirect,
+        # or the consent page outlived the call — finishes from the address the
+        # browser stopped on. The row is part of the login, not a fallback
+        # discovered later, so it is shown while the login runs.
+        for marker in ("登录回调地址", "完成登录", 'id="f-callback"',
+                       'id="setup-finish"', 'ask("auth.finish"',
+                       "finishBrowserLogin", "showCallbackRow(true)"):
+            self.assertIn(marker, SOURCE)
+        # The placeholder shows the shape without posing as an absolute address,
+        # so the page still names no URL but its own SVG namespace.
+        self.assertNotIn("127.0.0.1:…/?", SOURCE)
+
+    def test_the_debug_report_carries_no_letter_or_login(self) -> None:
+        for marker in ('id="debug-panel"', 'id="debug-open"', "renderDebug",
+                       "unhandledrejection", 'getElementById("mypaste-host-style")',
+                       "event.shiftKey"):
+            self.assertIn(marker, SOURCE)
+        start = SOURCE.rindex("---- debug ---")
+        block = SOURCE[start:SOURCE.index("---- boot ---")]
+        # The report is built from names, counts and the page's own sentences:
+        # it must never read a letter, an account or the pasted login address.
+        for forbidden in ("setupCallback", "state.message(", "state.message.",
+                          "state.accounts", "letterBody", "els.letter"):
+            self.assertNotIn(forbidden, block)
 
     def test_corners_come_from_the_radius_scale(self) -> None:
         values = set(re.findall(r"border-radius:\s*([^;]+);", SOURCE))

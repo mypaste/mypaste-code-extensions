@@ -15,6 +15,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -289,6 +290,70 @@ func TestDialRefusedIsNetworkError(t *testing.T) {
 	}
 	if networkError.Address != net.JoinHostPort("127.0.0.1", strconv.Itoa(port)) {
 		t.Errorf("address = %q", networkError.Address)
+	}
+}
+
+// A proxy or TUN stack can drop the first TLS session while it opens the
+// route. Dial retries a handshake that closed before the greeting, so one
+// dropped session is not a permanent 「无法连接 …：EOF」.
+func TestDialRetriesDroppedHandshake(t *testing.T) {
+	certificate, pool := testCertificate(t)
+	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{certificate}})
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { listener.Close() })
+	port := listener.Addr().(*net.TCPAddr).Port
+	var served atomic.Int32
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			number := served.Add(1)
+			if number == 1 {
+				conn.Close() // the dropped handshake
+				continue
+			}
+			conn.Write([]byte("* OK fake IMAP ready\r\n"))
+			conn.Close()
+		}
+	}()
+	client, err := Dial(context.Background(), Config{
+		Host: "127.0.0.1", Port: port, Timeout: 2 * time.Second, RootCAs: pool,
+	})
+	if err != nil {
+		t.Fatalf("Dial after a dropped handshake: %v", err)
+	}
+	client.Close()
+	if served.Load() != 2 {
+		t.Errorf("handshakes = %d, want 2", served.Load())
+	}
+}
+
+// A failure that a second try cannot change is reported at once, with the
+// count of attempts that were made.
+func TestDialDoesNotRetryAClosedPort(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	listener.Close()
+	started := time.Now()
+	_, err = Dial(context.Background(), Config{
+		Host: "127.0.0.1", Port: port, Timeout: 2 * time.Second,
+	})
+	var networkError *NetworkError
+	if !errors.As(err, &networkError) {
+		t.Fatalf("Dial error = %v", err)
+	}
+	if networkError.Attempts != 1 {
+		t.Errorf("attempts = %d, want 1", networkError.Attempts)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Errorf("Dial waited %v for a refused port", elapsed)
 	}
 }
 

@@ -745,6 +745,31 @@
   @media (prefers-reduced-motion: reduce) {
     * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
   }
+
+  /* ---- debug --------------------------------------------------------- */
+  /* The panel a report needs when the page cannot be seen from here: the
+     frame it was drawn in, the tokens the host sent, the shape of the last
+     letters and every error the document swallowed. Counts, names and the
+     page's own sentences only — never a letter, an account or a login code. */
+  .debug-panel {
+    position: fixed; right: 12px; bottom: 12px; z-index: 60;
+    width: min(560px, calc(100vw - 24px)); max-height: 62vh;
+    display: flex; flex-direction: column;
+    background: var(--surface-raised); color: var(--ink);
+    border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+    box-shadow: 0 14px 36px color-mix(in srgb, var(--ink) 22%, transparent);
+  }
+  .debug-head {
+    display: flex; align-items: center; gap: 2px;
+    padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line);
+  }
+  .debug-head .title { font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+  .debug-head .grow { flex: 1; }
+  .debug-head .ghost { height: 24px; padding: 0 9px; font-size: 11px; }
+  .debug-body {
+    margin: 0; padding: 10px 12px 12px; overflow: auto;
+    font: 10.5px/1.6 var(--font-mono); white-space: pre-wrap; word-break: break-word;
+  }
 </style>
 </head>
 <body>
@@ -831,9 +856,17 @@
           <p class="hint" id="setup-hint"></p>
           <p class="form-error" id="setup-error" hidden></p>
 
+          <div class="field" id="callback-field" hidden>
+            <label for="f-callback">登录回调地址</label>
+            <input id="f-callback" type="text" spellcheck="false" autocomplete="off"
+              placeholder="127.0.0.1:端口/?state=…&amp;code=…">
+            <p class="hint">浏览器停在「无法访问此网站」时，把地址栏里的整段地址粘贴到这里，再点「完成登录」。</p>
+          </div>
+
           <div class="form-actions">
             <button class="primary" id="setup-save" type="button">保存并开始</button>
             <button class="secondary" id="setup-test" type="button">测试连接</button>
+            <button class="secondary" id="setup-finish" type="button" hidden>完成登录</button>
             <button class="secondary" id="setup-copy-link" type="button" hidden>复制登录链接</button>
             <button class="secondary" id="setup-cancel" type="button" hidden>取消</button>
             <span class="test-result" id="setup-result"></span>
@@ -1036,15 +1069,33 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.16</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.18</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
+      </div>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">调试模式</span>
+          <span class="why">显示这个页面收到的主题、它的尺寸与它吞掉的错误；按 ⌘⇧D 也能开关。报告里只有版式、动作名和错误句子，没有信件内容、账号或登录码。</span>
+        </span>
+        <button class="secondary" id="debug-open" type="button">打开</button>
       </div>
     </div>
   </div>
 </div>
 
 <div class="toast" id="toast" hidden></div>
+
+<aside class="debug-panel" id="debug-panel" hidden aria-label="调试面板">
+  <div class="debug-head">
+    <span class="title">调试</span>
+    <span class="grow"></span>
+    <button class="ghost" id="debug-copy" type="button">复制报告</button>
+    <button class="ghost" id="debug-reload" type="button">重新载入</button>
+    <button class="ghost" id="debug-close" type="button">关闭</button>
+  </div>
+  <pre class="debug-body" id="debug-body"></pre>
+</aside>
 
 <script>
 (function () {
@@ -1116,7 +1167,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.17",
+    version: "1.1.18",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1135,6 +1186,7 @@
     readerState: "idle",
     readerError: "",
     loadToken: 0,
+    loginGeneration: 0,
     trans: {},
     translated: {},
     cache: [],
@@ -1161,9 +1213,33 @@
 
   function ask(action, payload) {
     var text = JSON.stringify(Object.assign({ action: action }, payload || {}));
+    var started = Date.now();
+    var settled = false;
+    // A host answer that never comes is the quietest failure there is: the
+    // view stays half drawn and nothing says why. The watchdog only records
+    // the wait; the request itself stays pending as it always did.
+    var watchdog = setTimeout(function () {
+      if (!settled) debugError("等待", action + " 发出 15 秒还没有回答");
+    }, 15000);
     return request({
       type: "invoke", pluginId: PLUGIN_ID, commandId: COMMAND_ID, text: text
-    }).then(readAnswer);
+    }).then(function (output) {
+      settled = true;
+      clearTimeout(watchdog);
+      try {
+        var data = readAnswer(output);
+        debugAction(action, true, Date.now() - started, "");
+        return data;
+      } catch (error) {
+        debugAction(action, false, Date.now() - started, error.message);
+        throw error;
+      }
+    }, function (error) {
+      settled = true;
+      clearTimeout(watchdog);
+      debugAction(action, false, Date.now() - started, error && error.message);
+      throw error;
+    });
   }
 
   function readAnswer(output) {
@@ -1197,6 +1273,10 @@
       root.style.setProperty("--mp-" + name, value);
       appliedTokens.push(name);
     });
+    debug.themeCount += 1;
+    debug.themeNames = appliedTokens.slice();
+    debug.scheme = root.dataset.scheme || "";
+    if (debug.open) renderDebug();
   }
 
   window.addEventListener("message", function (event) {
@@ -1663,6 +1743,7 @@
   function drawBody(container, body) {
     container.textContent = "";
     var blocks = body.blocks || [];
+    debugLetter(blocks);
     container.classList.toggle("plain", blocks.length === 0);
     if (!blocks.length) {
       var plain = body.text || "";
@@ -1928,6 +2009,12 @@
             reauth.disabled = false;
             reauth.textContent = entry.authorized ? "重新授权" : "去授权";
             toastError(error);
+            // The redirect may never reach MyPaste. Hand the same login to the
+            // setup form, where the address the browser stopped on can finish it.
+            closeSettings();
+            openSetup("edit", entry);
+            showFormError(error.message);
+            showCallbackRow(true);
           });
         });
       }
@@ -2055,6 +2142,11 @@
     els.setupClient.value = "";
     els.setupCopyLink.hidden = true;
     els.setupCopyLink.dataset.url = "";
+    els.setupCallback.value = "";
+    els.setupFinish.disabled = false;
+    showCallbackRow(false);
+    // A login started for the previous form must not land on this one.
+    state.loginGeneration += 1;
     els.setupAddress.value = entry ? entry.address : "";
     els.setupName.value = entry && entry.name ? entry.name : "";
     els.setupHost.value = entry ? entry.host : PROVIDERS.gmail.host;
@@ -2117,6 +2209,10 @@
     els.authCode.setAttribute("aria-checked", useBrowser ? "false" : "true");
     els.passwordField.hidden = useBrowser;
     els.clientField.hidden = !useBrowser;
+    if (!useBrowser) {
+      els.callbackField.hidden = true;
+      els.setupFinish.hidden = true;
+    }
     // A browser account that is not saved yet has nothing to test yet; an
     // existing one can still be tested against its stored grant.
     els.setupTest.hidden = useBrowser && state.setup.mode !== "edit";
@@ -2160,7 +2256,9 @@
     state.setup.busy = busy;
     els.setupSave.disabled = busy;
     els.setupTest.disabled = busy;
-    if (label) els.setupResult.textContent = label;
+    // The status line belongs to the attempt that just ended: a finished one
+    // clears it, so 「在浏览器里完成登录…」 never outlives the login it names.
+    els.setupResult.textContent = busy ? (label || "") : "";
   }
 
   function showFormError(text) {
@@ -2178,6 +2276,7 @@
     ask("account.save", { account: form.account }).then(function (data) {
       state.accounts = data.accounts || [];
       state.accountId = data.savedId || state.accountId;
+      state.setup.id = state.accountId;
       state.messages = [];
       state.message = null;
       state.selectedUid = 0;
@@ -2208,21 +2307,72 @@
 
   // beginBrowserLogin waits for the runtime's loopback login. The browser
   // window closes itself back to the provider; the person only has to return.
+  // When it cannot reach MyPaste's loopback port (a proxy, or a consent page
+  // that outlived the call), the address it stopped on finishes the login, so
+  // the paste row is offered from the start.
   function beginBrowserLogin() {
+    showCallbackRow(true);
+    els.setupCallback.value = "";
     setSetupBusy(true, "在浏览器里完成登录…");
-    return ask("auth.begin", { id: state.accountId }).then(function (data) {
+    var generation = ++state.loginGeneration;
+    return ask("auth.begin", { id: state.setup.id || state.accountId }).then(function (data) {
+      if (generation !== state.loginGeneration) return;
       state.accounts = data.accounts || state.accounts;
       setSetupBusy(false, "");
+      showCallbackRow(false);
       showMail();
       sync();
       toast("已用浏览器登录");
     }).catch(function (error) {
+      if (generation !== state.loginGeneration) return;
       setSetupBusy(false, "");
       showFormError(error.message);
       var address = loginAddress(error.message);
       els.setupCopyLink.hidden = !address;
       els.setupCopyLink.dataset.url = address;
+      showCallbackRow(true);
     });
+  }
+
+  // finishBrowserLogin trades the address the browser ended on for the grant.
+  // It is the manual half of the browser login: same state check, same
+  // exchange, and the address is never kept.
+  function finishBrowserLogin() {
+    if (els.setupFinish.disabled) return;
+    var callback = els.setupCallback.value.trim();
+    if (!callback) {
+      showFormError("先把浏览器地址栏里的整段地址粘贴到上面。");
+      els.setupCallback.focus();
+      return;
+    }
+    showFormError("");
+    els.setupFinish.disabled = true;
+    setSetupBusy(true, "正在完成登录…");
+    var generation = ++state.loginGeneration;
+    ask("auth.finish", { id: state.setup.id || state.accountId, callback: callback }).then(function (data) {
+      if (generation !== state.loginGeneration) return;
+      els.setupCallback.value = "";
+      els.setupFinish.disabled = false;
+      state.accounts = data.accounts || state.accounts;
+      setSetupBusy(false, "");
+      showCallbackRow(false);
+      showMail();
+      sync();
+      toast("已用浏览器登录");
+    }).catch(function (error) {
+      if (generation !== state.loginGeneration) return;
+      els.setupFinish.disabled = false;
+      setSetupBusy(false, "");
+      showFormError(error.message);
+    });
+  }
+
+  // showCallbackRow offers the paste row while a browser login is in flight or
+  // after it failed, and takes it away once the grant is in.
+  function showCallbackRow(visible) {
+    els.callbackField.hidden = !visible;
+    els.setupFinish.hidden = !visible;
+    if (visible) els.setupCallback.focus();
   }
 
   // loginAddress finds the consent page inside the runtime's "open it by hand"
@@ -2632,7 +2782,8 @@
     var names = [
       "view-setup", "view-mail", "band-account", "sync-note", "refresh", "settings",
       "setup-eyebrow", "setup-title", "setup-hint", "setup-error", "setup-save", "setup-test",
-      "setup-cancel", "setup-copy-link", "setup-result", "custom-fields", "picks", "account-form",
+      "setup-cancel", "setup-copy-link", "setup-finish", "callback-field", "setup-result",
+      "custom-fields", "picks", "account-form",
       "auth-field", "auth-choice", "auth-web", "auth-code", "password-field", "client-field",
       "shelves", "account-btn", "account-badge", "account-name", "account-address",
       "search", "list-title", "list-count", "list", "list-empty", "list-error", "list-error-text",
@@ -2655,6 +2806,7 @@
     els.setupPassword = id("f-password");
     els.setupPasswordLabel = id("f-password-label");
     els.setupClient = id("f-client");
+    els.setupCallback = id("f-callback");
     els.setupName = id("f-name");
     els.setupHost = id("f-host");
     els.setupPort = id("f-port");
@@ -2673,6 +2825,13 @@
       var address = els.setupCopyLink.dataset.url;
       if (!address) return;
       copyText(address).then(function () { toast("登录链接已复制"); }).catch(toastError);
+    });
+    els.setupFinish.addEventListener("click", finishBrowserLogin);
+    els.setupCallback.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        finishBrowserLogin();
+      }
     });
     els.refresh.addEventListener("click", function () { sync(); });
     els.settings.addEventListener("click", openSettings);
@@ -2893,6 +3052,145 @@
     var next = index + step;
     if (next < 0 || next >= visible.length) return;
     openMessage(visible[next].uid);
+  }
+
+  /* ---- debug --------------------------------------------------------- */
+
+  // Debug mode. The page normally fails quietly: a thrown error, a letter
+  // part it did not understand or a host answer that never came leaves a
+  // frame that looks wrong with no explanation. This panel prints what the
+  // page knows about itself — the frame it was drawn in, the tokens the host
+  // sent, the shape of the last letters and every error it caught — so one
+  // screenshot from the person's machine answers the question. It is built
+  // from counts, names and the page's own sentences; it never records a
+  // letter's text, an account, a password or a login code, and the pasted
+  // login address is deliberately not part of any log line.
+  var debug = {
+    panel: null, body: null, open: false, themeCount: 0, themeNames: [],
+    scheme: "", actions: [], errors: [], letters: []
+  };
+
+  function debugTime() {
+    return new Date().toTimeString().slice(0, 8);
+  }
+
+  function debugText(value, limit) {
+    var text = value === undefined || value === null ? "" : String(value);
+    var cap = limit || 240;
+    return text.length > cap ? text.slice(0, cap) + "…" : text;
+  }
+
+  function debugAction(action, ok, ms, message) {
+    debug.actions.push({ at: debugTime(), action: action, ok: ok, ms: ms, message: debugText(message) });
+    if (debug.actions.length > 40) debug.actions.shift();
+    if (debug.open) renderDebug();
+  }
+
+  function debugError(kind, message, source) {
+    debug.errors.push({ at: debugTime(), kind: kind, message: debugText(message), source: debugText(source) });
+    if (debug.errors.length > 20) debug.errors.shift();
+    if (debug.open) renderDebug();
+  }
+
+  function debugLetter(blocks) {
+    var kinds = {};
+    blocks.forEach(function (block) {
+      var kind = block && block.kind ? block.kind : "?";
+      kinds[kind] = (kinds[kind] || 0) + 1;
+    });
+    debug.letters.push({
+      at: debugTime(), blocks: blocks.length,
+      kinds: Object.keys(kinds).map(function (kind) { return kind + "×" + kinds[kind]; }).join(" "),
+      plain: blocks.length === 0
+    });
+    if (debug.letters.length > 8) debug.letters.shift();
+    if (debug.open) renderDebug();
+  }
+
+  window.addEventListener("error", function (event) {
+    debugError("脚本", event.message, (event.filename || "") + ":" + event.lineno + ":" + event.colno);
+  });
+  window.addEventListener("unhandledrejection", function (event) {
+    var reason = event.reason;
+    debugError("Promise", reason && reason.message ? reason.message : reason, "");
+  });
+
+  function tokenValue(name) {
+    return getComputedStyle(root).getPropertyValue(name).trim();
+  }
+
+  function renderDebug() {
+    if (!debug.body) return;
+    var frame = document.documentElement;
+    var lines = [];
+    var views = { setup: "初次设置", mail: "信件" };
+    lines.push("来信 " + state.version + " · " + (window.parent === window ? "独立文档" : "宿主里的页面") +
+      " · 视图 " + (views[state.view] || state.view || "?"));
+    lines.push("外观 " + (root.dataset.scheme || "?") + "（系统" +
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "深色" : "浅色") +
+      "）· DPR " + (window.devicePixelRatio || 1));
+    lines.push("视口 " + window.innerWidth + "×" + window.innerHeight +
+      " · 文档 " + frame.scrollWidth + "×" + frame.scrollHeight);
+    if (frame.scrollWidth > window.innerWidth + 1) {
+      lines.push("横向溢出 " + (frame.scrollWidth - window.innerWidth) + "px：有元素比画布宽");
+    }
+    lines.push("宿主样式 " + (document.getElementById("mypaste-host-style") ? "在" : "不在") +
+      " · 滚动脚本 " + (document.getElementById("mypaste-host-lane") ? "在" : "不在"));
+    lines.push("主题 " + debug.themeCount + " 条 · 令牌 " +
+      (debug.themeNames.length ? debug.themeNames.length + " 个：" + debug.themeNames.join(" ") : "没有"));
+    lines.push("令牌值 --surface-solid=" + tokenValue("--surface-solid") +
+      " --ink=" + tokenValue("--ink") +
+      " --radius-md=" + tokenValue("--radius-md") +
+      " --font-body=" + debugText(tokenValue("--font-body"), 60));
+    if (debug.letters.length) {
+      lines.push("信件块 " + debug.letters.length + " 封（最近）：");
+      debug.letters.slice(-4).forEach(function (letter) {
+        lines.push("  " + letter.at + " " + (letter.plain ? "纯文本" : letter.blocks + " 块 " + letter.kinds));
+      });
+    }
+    lines.push("动作 " + debug.actions.length + " 条：");
+    debug.actions.slice(-12).forEach(function (action) {
+      lines.push("  " + action.at + " " + action.action + (action.ok ? " ok " : " 失败 ") +
+        action.ms + "ms" + (action.message ? " · " + action.message : ""));
+    });
+    lines.push("错误 " + debug.errors.length + " 条：");
+    debug.errors.slice(-10).forEach(function (error) {
+      lines.push("  " + error.at + " " + error.kind + " · " + error.message +
+        (error.source ? " · " + error.source : ""));
+    });
+    debug.body.textContent = lines.join("\n");
+  }
+
+  function openDebug(open) {
+    if (!debug.panel) {
+      debug.panel = id("debug-panel");
+      debug.body = id("debug-body");
+      id("debug-close").addEventListener("click", function () { openDebug(false); });
+      id("debug-copy").addEventListener("click", function () {
+        copyText(debug.body.textContent || "").then(function () {
+          toast("调试报告已复制");
+        }, function () {
+          toast("没能复制调试报告");
+        });
+      });
+      id("debug-reload").addEventListener("click", function () { location.reload(); });
+      id("debug-open").addEventListener("click", function () { openDebug(true); });
+    }
+    debug.open = open;
+    debug.panel.hidden = !open;
+    if (open) renderDebug();
+  }
+
+  document.addEventListener("keydown", function (event) {
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey &&
+        (event.key === "d" || event.key === "D")) {
+      event.preventDefault();
+      openDebug(!debug.open);
+    }
+  }, true);
+
+  if (location.search.indexOf("debug") >= 0 || location.hash.indexOf("debug") >= 0) {
+    openDebug(true);
   }
 
   /* ---- boot ---------------------------------------------------------- */

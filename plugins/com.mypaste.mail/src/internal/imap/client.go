@@ -20,6 +20,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -55,6 +56,10 @@ func (e *AuthError) Error() string { return "登录被拒绝：" + e.Server }
 type NetworkError struct {
 	Address string
 	Err     error
+	// Attempts is how many dials were tried before giving up. A local proxy or
+	// TUN stack can drop the first handshake while it opens the route, so one
+	// dropped TLS session is retried before it becomes an error.
+	Attempts int
 }
 
 func (e *NetworkError) Error() string { return e.Address + " 无法连接" }
@@ -98,35 +103,92 @@ func Dial(ctx context.Context, cfg Config) (*Client, error) {
 		port = 993
 	}
 	address := net.JoinHostPort(cfg.Host, strconv.Itoa(port))
-	dialer := &net.Dialer{Timeout: timeout}
+	client := &Client{
+		timeout: timeout, host: cfg.Host,
+		username: cfg.Username, password: cfg.Password, caps: map[string]bool{},
+	}
+	var lastErr error
+	for attempt := 1; attempt <= dialAttempts; attempt++ {
+		if attempt > 1 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(dialBackoff * time.Duration(attempt-1)):
+			}
+		}
+		greeting, err := client.handshake(ctx, address, cfg)
+		if err == nil {
+			upper := strings.ToUpper(greeting)
+			if !strings.HasPrefix(upper, "* OK") && !strings.HasPrefix(upper, "* PREAUTH") {
+				client.conn.Close()
+				return nil, fmt.Errorf("服务器拒绝了连接：%s", summarise(greeting))
+			}
+			return client, nil
+		}
+		var networkFailure *NetworkError
+		if !errors.As(err, &networkFailure) {
+			return nil, err
+		}
+		networkFailure.Attempts = attempt
+		if !retryableHandshake(networkFailure.Err) {
+			return nil, networkFailure
+		}
+		lastErr = networkFailure
+	}
+	return nil, lastErr
+}
+
+// dialAttempts is how many TLS handshakes Dial tries. A proxy or TUN stack may
+// drop the first one while it opens the route; the retry is only safe before
+// any IMAP command is written, which is exactly what handshake covers.
+const dialAttempts = 3
+
+// dialBackoff spaces the retries out so a route can settle.
+const dialBackoff = 400 * time.Millisecond
+
+// handshake dials and reads the greeting. Any failure here happens before the
+// client has said anything, so the caller may safely try again.
+func (c *Client) handshake(ctx context.Context, address string, cfg Config) (string, error) {
+	if err := c.applyContext(ctx); err != nil {
+		return "", &NetworkError{Address: address, Err: err, Attempts: 1}
+	}
+	dialer := &net.Dialer{Timeout: c.timeout}
 	conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{
 		ServerName: cfg.Host,
 		MinVersion: tls.VersionTLS12,
 		RootCAs:    cfg.RootCAs,
 	})
 	if err != nil {
-		return nil, &NetworkError{Address: address, Err: err}
+		return "", &NetworkError{Address: address, Err: err, Attempts: 1}
 	}
-	client := &Client{
-		conn: conn, reader: bufio.NewReaderSize(conn, 64<<10),
-		writer: bufio.NewWriterSize(conn, 16<<10), timeout: timeout, host: cfg.Host,
-		username: cfg.Username, password: cfg.Password, caps: map[string]bool{},
-	}
-	if err := client.applyContext(ctx); err != nil {
-		conn.Close()
-		return nil, err
-	}
-	greeting, err := client.readLine()
+	c.conn = conn
+	c.reader = bufio.NewReaderSize(conn, 64<<10)
+	c.writer = bufio.NewWriterSize(conn, 16<<10)
+	line, err := c.readLine()
 	if err != nil {
 		conn.Close()
-		return nil, fmt.Errorf("服务器没有先说话：%w", err)
+		return "", &NetworkError{Address: address, Err: err, Attempts: 1}
 	}
-	upper := strings.ToUpper(greeting)
-	if !strings.HasPrefix(upper, "* OK") && !strings.HasPrefix(upper, "* PREAUTH") {
-		conn.Close()
-		return nil, fmt.Errorf("服务器拒绝了连接：%s", summarise(greeting))
+	return line, nil
+}
+
+// retryableHandshake reports whether a failed handshake may simply be redone:
+// the peer closed before the conversation, or the read ran out of time. A
+// certificate or name failure will not change on a second try.
+func retryableHandshake(err error) bool {
+	if err == nil {
+		return false
 	}
-	return client, nil
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, net.ErrClosed) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+	var networkFailure net.Error
+	if errors.As(err, &networkFailure) && networkFailure.Timeout() {
+		return true
+	}
+	return false
 }
 
 // Close closes the connection.

@@ -125,12 +125,20 @@ const (
 	waiting = 5 * time.Minute
 )
 
+// ErrNoCallback says the browser never reached the loopback address in time.
+// The login is not lost: the runtime keeps what Resume needs, and the address
+// the browser ended on can finish it.
+var ErrNoCallback = errors.New("没有等到浏览器的登录结果")
+
 // httpClient is the test seam for the token endpoints.
 var httpClient = &http.Client{Timeout: 20 * time.Second}
 
 // Flow is one pending browser login: a loopback listener, the address that
 // carries the code back, and the PKCE secret that finishes the exchange.
 type Flow struct {
+	// name is the provider word ("gmail", "outlook"), which is what Pending
+	// stores and Resume looks up.
+	name         string
 	provider     Provider
 	clientID     string
 	clientSecret string
@@ -144,8 +152,57 @@ type Flow struct {
 // URL is the consent page to open.
 func (f *Flow) URL() string { return f.url }
 
-// Close releases the loopback listener. Wait closes it too.
-func (f *Flow) Close() error { return f.listener.Close() }
+// Close releases the loopback listener. Wait closes it too. A flow rebuilt by
+// Resume has no listener and needs no closing.
+func (f *Flow) Close() error {
+	if f.listener == nil {
+		return nil
+	}
+	return f.listener.Close()
+}
+
+// Pending is one started login without its listener: everything a later
+// invocation needs to finish the exchange from the address the browser ended
+// on. The state and the PKCE verifier belong to this login only; they live in
+// the plugin's private storage and never reach the page.
+type Pending struct {
+	Provider    string `json:"provider"`
+	ClientID    string `json:"clientId"`
+	RedirectURI string `json:"redirectUri"`
+	State       string `json:"state"`
+	Verifier    string `json:"verifier"`
+}
+
+// Pending is the record a later invocation reads back to finish this login.
+func (f *Flow) Pending() Pending {
+	return Pending{
+		Provider: f.name, ClientID: f.clientID,
+		RedirectURI: f.redirectURI, State: f.state, Verifier: f.verifier,
+	}
+}
+
+// Resume rebuilds a started login for the exchange. It has no listener: the
+// browser is not coming back to this process — the person pastes the address
+// it ended on, and Finish reads the code out of it.
+func Resume(p Pending) (*Flow, error) {
+	known, err := providerFor(p.Provider)
+	if err != nil {
+		return nil, err
+	}
+	if p.ClientID == "" || p.State == "" || p.Verifier == "" || p.RedirectURI == "" {
+		return nil, errors.New("这次登录的记录不完整，请重新点一次「用浏览器登录」")
+	}
+	secret := ""
+	if configured := Configured(p.Provider); configured.ClientID == p.ClientID {
+		secret = configured.ClientSecret
+	}
+	flow := &Flow{
+		name: p.Provider, provider: known, clientID: p.ClientID, clientSecret: secret,
+		redirectURI: p.RedirectURI, state: p.State, verifier: p.Verifier,
+	}
+	flow.url = flow.authorizationURL()
+	return flow, nil
+}
 
 // Start prepares one login for the provider. The client ID may come from the
 // package's configuration or from the person's own app registration; a
@@ -180,7 +237,8 @@ func Start(provider, clientID string) (*Flow, error) {
 		return nil, err
 	}
 	flow := &Flow{
-		provider: known, clientID: clientID, clientSecret: secret, listener: listener,
+		name: provider, provider: known, clientID: clientID, clientSecret: secret,
+		listener:    listener,
 		redirectURI: fmt.Sprintf("http://%s:%d/", known.RedirectHost, port),
 		state:       state, verifier: verifier,
 	}
@@ -241,7 +299,7 @@ func (f *Flow) Wait(ctx context.Context, open func(string) error) (Tokens, error
 	defer cancel()
 	select {
 	case <-waitCtx.Done():
-		return Tokens{}, errors.New("没有等到浏览器的登录结果，请重新开始授权")
+		return Tokens{}, ErrNoCallback
 	case reply := <-answers:
 		if reply.failure != "" {
 			return Tokens{}, &ProviderError{Message: describeFailure(reply.failure, reply.description)}
@@ -251,6 +309,61 @@ func (f *Flow) Wait(ctx context.Context, open func(string) error) (Tokens, error
 		}
 		return f.exchange(waitCtx, reply.code)
 	}
+}
+
+// Finish completes a login from the address the browser ended on: the one the
+// person copies out of the address bar when the redirect cannot reach the
+// loopback port (a proxy that swallows the address, or a login that outlived
+// the call that started it). Only its state and code are read; neither is
+// stored or echoed back.
+func (f *Flow) Finish(ctx context.Context, pasted string) (Tokens, error) {
+	query, err := callbackQuery(pasted)
+	if err != nil {
+		return Tokens{}, err
+	}
+	if state := query.Get("state"); state != "" && state != f.state {
+		return Tokens{}, errors.New("这次登录没有对上。请回到 MyPaste 重新开始。")
+	}
+	if failure := query.Get("error"); failure != "" {
+		return Tokens{}, &ProviderError{Message: describeFailure(failure, query.Get("error_description"))}
+	}
+	code := query.Get("code")
+	if code == "" {
+		return Tokens{}, &ProviderError{Message: "这个地址里没有授权码，请从浏览器地址栏整段复制"}
+	}
+	return f.exchange(ctx, code)
+}
+
+// callbackQuery reads the parameters out of a pasted callback address. People
+// paste the whole address, sometimes only its query, and sometimes the bare
+// code the consent page ended on; all three are accepted.
+func callbackQuery(pasted string) (url.Values, error) {
+	text := strings.TrimSpace(pasted)
+	if text == "" {
+		return nil, errors.New("还没有粘贴浏览器地址栏里的地址")
+	}
+	if strings.Contains(text, "://") {
+		parsed, err := url.Parse(text)
+		if err != nil {
+			return nil, errors.New("这个地址无法解析，请从浏览器地址栏整段复制")
+		}
+		values := parsed.Query()
+		if len(values) == 0 && parsed.Fragment != "" {
+			values, _ = url.ParseQuery(parsed.Fragment)
+		}
+		return values, nil
+	}
+	if strings.Contains(text, "code=") {
+		values, err := url.ParseQuery(text)
+		if err != nil {
+			return nil, errors.New("这个地址无法解析，请从浏览器地址栏整段复制")
+		}
+		return values, nil
+	}
+	if strings.ContainsAny(text, " \t\r\n") {
+		return nil, errors.New("看起来不是登录后浏览器停下的地址，请整段复制地址栏里的内容")
+	}
+	return url.Values{"code": {text}}, nil
 }
 
 func (f *Flow) exchange(ctx context.Context, code string) (Tokens, error) {

@@ -361,3 +361,104 @@ func TestTheSecretNeverRidesTheConsentAddress(t *testing.T) {
 		t.Fatal("the consent address carries the secret")
 	}
 }
+
+// --- finishing a login from a pasted address ------------------------------
+
+// The browser may end on a loopback address nobody listens on any more: a
+// proxy that swallows it, or a consent page that outlived the call which
+// opened it. The person pastes that address, and the stored state and verifier
+// finish the exchange.
+func TestAPastedAddressFinishesTheLogin(t *testing.T) {
+	var seen url.Values
+	server := fakeToken(t, func(form url.Values) (int, string) {
+		seen = form
+		return http.StatusOK,
+			`{"access_token":"access-one","refresh_token":"refresh-one","expires_in":3600}`
+	})
+	useProvider(t, "gmail", server.URL)
+	flow, err := Start("gmail", "client-123")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	consent, _ := url.Parse(flow.URL())
+	pending := flow.Pending()
+	flow.Close()
+
+	resumed, err := Resume(pending)
+	if err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	defer resumed.Close()
+	callback := consent.Query().Get("redirect_uri") + "?state=" +
+		url.QueryEscape(consent.Query().Get("state")) + "&iss=" +
+		url.QueryEscape("https://accounts.example.test") + "&code=4%2F0Aabc&scope=" +
+		url.QueryEscape("https://mail.example.test/")
+	tokens, err := resumed.Finish(context.Background(), callback)
+	if err != nil {
+		t.Fatalf("finish: %v", err)
+	}
+	if tokens.Refresh != "refresh-one" || tokens.Access != "access-one" {
+		t.Fatalf("tokens = %+v", tokens)
+	}
+	if seen.Get("code") != "4/0Aabc" || seen.Get("code_verifier") != pending.Verifier ||
+		seen.Get("redirect_uri") != pending.RedirectURI {
+		t.Fatalf("exchange form = %v", seen)
+	}
+}
+
+// The bare code is what some people copy out of the address bar once the rest
+// of the address is gone; PKCE still binds it to this login.
+func TestAPastedCodeAloneIsAccepted(t *testing.T) {
+	var seen url.Values
+	server := fakeToken(t, func(form url.Values) (int, string) {
+		seen = form
+		return http.StatusOK, `{"access_token":"access-one","refresh_token":"refresh-one"}`
+	})
+	useProvider(t, "gmail", server.URL)
+	flow, err := Start("gmail", "client-123")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	pending := flow.Pending()
+	flow.Close()
+	resumed, err := Resume(pending)
+	if err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	tokens, err := resumed.Finish(context.Background(), "4/0Aabc")
+	if err != nil {
+		t.Fatalf("finish: %v", err)
+	}
+	if tokens.Refresh != "refresh-one" || seen.Get("code") != "4/0Aabc" {
+		t.Fatalf("tokens = %+v, form = %v", tokens, seen)
+	}
+}
+
+// An address from another login is refused before anything is exchanged.
+func TestAPastedAddressFromAnotherLoginIsRefused(t *testing.T) {
+	useProvider(t, "gmail", fakeToken(t, func(url.Values) (int, string) {
+		t.Error("the exchange ran for another login's state")
+		return http.StatusOK, `{}`
+	}).URL)
+	flow, err := Start("gmail", "client-123")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	pending := flow.Pending()
+	flow.Close()
+	resumed, err := Resume(pending)
+	if err != nil {
+		t.Fatalf("resume: %v", err)
+	}
+	_, err = resumed.Finish(context.Background(),
+		"http://127.0.0.1:51507/?state=not-the-one&code=abc")
+	if err == nil || !strings.Contains(err.Error(), "没有对上") {
+		t.Fatalf("finish error = %v", err)
+	}
+}
+
+func TestResumeRefusesAnIncompleteRecord(t *testing.T) {
+	if _, err := Resume(Pending{Provider: "gmail", ClientID: "client-123", State: "s"}); err == nil {
+		t.Fatal("resume accepted a record without its verifier")
+	}
+}

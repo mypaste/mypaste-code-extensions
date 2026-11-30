@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/hook"
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/imap"
+	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/oauth"
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/store"
 )
 
@@ -328,6 +330,28 @@ func TestFailureMapping(t *testing.T) {
 	}
 }
 
+// A handshake the peer dropped reads as a dropped connection with the number
+// of tries, not as a bare 「无法连接 …：EOF」.
+func TestDroppedHandshakeWording(t *testing.T) {
+	mapped := failureOf(&imap.NetworkError{
+		Address: "imap.gmail.com:993", Err: io.EOF, Attempts: 3,
+	})
+	if mapped.Code != "network" {
+		t.Fatalf("code = %q", mapped.Code)
+	}
+	if !strings.Contains(mapped.Message, "被对端中断") || !strings.Contains(mapped.Message, "试了 3 次") {
+		t.Errorf("message = %q", mapped.Message)
+	}
+	// A certificate failure still names the certificate, never the retry.
+	mapped = failureOf(&imap.NetworkError{
+		Address: "imap.gmail.com:993", Attempts: 1,
+		Err: x509.UnknownAuthorityError{},
+	})
+	if !strings.Contains(mapped.Message, "证书") {
+		t.Errorf("certificate message = %q", mapped.Message)
+	}
+}
+
 // --- the incremental window ----------------------------------------------
 
 func TestTrimWindowKeepsTheNewestAndBumpsHigh(t *testing.T) {
@@ -616,5 +640,82 @@ func TestTranslateRefusesAnUnnamedTarget(t *testing.T) {
 	}
 	if len(host.networked) != 0 {
 		t.Fatalf("a refused target reached the network: %+v", host.networked)
+	}
+}
+
+// --- finishing a browser login from a pasted address -----------------------
+
+func saveBrowserAccount(t *testing.T, host *fakeHost) string {
+	t.Helper()
+	saved, _ := invoke(t, host, map[string]any{
+		"action": "account.save",
+		"account": map[string]any{
+			"address": "writer@example.com", "provider": "gmail",
+			"host": "imap.gmail.com", "port": 993, "auth": "oauth",
+		},
+	})
+	if !saved.OK || saved.SavedID == "" {
+		t.Fatalf("save = %+v", saved)
+	}
+	return saved.SavedID
+}
+
+func startPending(t *testing.T, host *fakeHost, accountID string, startedAt time.Time) {
+	t.Helper()
+	raw, err := json.Marshal(pendingLogin{
+		AccountID: accountID,
+		Flow: oauth.Pending{
+			Provider: "gmail", ClientID: "test-client",
+			RedirectURI: "http://127.0.0.1:51507/", State: "the-one",
+			Verifier: "verifier-of-this-login",
+		},
+		StartedAt: startedAt.Unix(),
+	})
+	if err != nil {
+		t.Fatalf("marshal pending: %v", err)
+	}
+	host.files[pendingKey] = raw
+}
+
+func TestFinishAuthWithoutAStartedLogin(t *testing.T) {
+	host := newHost(t)
+	reply, _ := invoke(t, host, map[string]any{
+		"action": "auth.finish", "id": "abcdefabcdef",
+		"callback": "http://127.0.0.1:51507/?state=x&code=y",
+	})
+	if reply.OK || reply.Error == nil || !strings.Contains(reply.Error.Message, "还没有正在进行的登录") {
+		t.Fatalf("finish without a started login = %+v", reply)
+	}
+}
+
+func TestFinishAuthRefusesAnAddressFromAnotherLogin(t *testing.T) {
+	host := newHost(t)
+	accountID := saveBrowserAccount(t, host)
+	startPending(t, host, accountID, time.Now())
+	reply, _ := invoke(t, host, map[string]any{
+		"action": "auth.finish", "id": accountID,
+		"callback": "http://127.0.0.1:51507/?state=another&code=abc",
+	})
+	if reply.OK || reply.Error == nil || !strings.Contains(reply.Error.Message, "没有对上") {
+		t.Fatalf("finish = %+v", reply)
+	}
+	if _, kept := host.files[pendingKey]; !kept {
+		t.Error("a refused finish dropped the pending login")
+	}
+}
+
+func TestFinishAuthRefusesAnExpiredLogin(t *testing.T) {
+	host := newHost(t)
+	accountID := saveBrowserAccount(t, host)
+	startPending(t, host, accountID, time.Now().Add(-pendingLife-time.Minute))
+	reply, _ := invoke(t, host, map[string]any{
+		"action": "auth.finish", "id": accountID,
+		"callback": "http://127.0.0.1:51507/?state=the-one&code=abc",
+	})
+	if reply.OK || reply.Error == nil || !strings.Contains(reply.Error.Message, "已经过期") {
+		t.Fatalf("finish = %+v", reply)
+	}
+	if _, kept := host.files[pendingKey]; kept {
+		t.Error("an expired login stayed in storage")
 	}
 }
