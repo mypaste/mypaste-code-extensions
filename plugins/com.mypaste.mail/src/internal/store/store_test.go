@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/translate"
@@ -39,6 +40,30 @@ func TestNormalizeAccountRejectsBadInput(t *testing.T) {
 		if _, err := NormalizeAccount(candidate); err == nil {
 			t.Errorf("accepted %+v", candidate)
 		}
+	}
+}
+
+func TestAnAppPasswordLosesTheSpacesItWasShownWith(t *testing.T) {
+	account, err := NormalizeAccount(Account{
+		Address: "writer@example.com", Host: "imap.gmail.com", Provider: "gmail",
+		Password: strings.Join([]string{"abcdefgh", "ijklmnop"}, " "),
+	})
+	if err != nil {
+		t.Fatalf("NormalizeAccount: %v", err)
+	}
+	if account.Password != "abcdefghijklmnop" {
+		t.Errorf("password kept its grouping: %q", account.Password)
+	}
+	// A custom server owns its password, spaces and all.
+	custom, err := NormalizeAccount(Account{
+		Address: "a@example.com", Host: "imap.example.com",
+		Password: "two words",
+	})
+	if err != nil {
+		t.Fatalf("NormalizeAccount: %v", err)
+	}
+	if custom.Password != "two words" {
+		t.Errorf("a custom password was rewritten: %q", custom.Password)
 	}
 }
 

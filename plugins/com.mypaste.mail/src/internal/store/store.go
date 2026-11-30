@@ -238,6 +238,14 @@ func NormalizeAccount(account Account) (Account, error) {
 		// Going back to a password drops whatever grant was held.
 		account.ClientID, account.RefreshToken = "", ""
 		account.AccessToken, account.AccessExpiry = "", 0
+		// Mail providers print an app password in groups of four and people
+		// paste it the way it is shown. The spaces are typography, not part of
+		// the code — Gmail rejects the spaced form — so they are dropped here
+		// for every provider whose code has none. A custom server keeps its
+		// password exactly as typed.
+		if account.Provider != "custom" {
+			account.Password = withoutSpaces(account.Password)
+		}
 		if len(account.Password) > MaxPasswordBytes || strings.Contains(account.Password, "\x00") {
 			return Account{}, errors.New("授权码过长")
 		}
@@ -249,6 +257,17 @@ func NormalizeAccount(account Account) (Account, error) {
 		return Account{}, errors.New("账户 ID 无效")
 	}
 	return account, nil
+}
+
+// withoutSpaces drops the white space a pasted app password carries, half-width
+// or full-width, so the code survives however it was copied.
+func withoutSpaces(value string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, value)
 }
 
 func cleanAddress(value string) (string, error) {

@@ -1078,7 +1078,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.19</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.20</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1117,7 +1117,7 @@
     gmail: {
       label: "Gmail", host: "imap.gmail.com", web: true,
       webHint: "点下面的按钮，在打开的浏览器页面里选好账号并允许读取邮件，不用生成密码。登录窗口关掉后回到这里。",
-      hint: "先在 Google 账号的「安全性」里开启两步验证，再生成一个 16 位应用专用密码。这里填应用专用密码，不是 Google 登录密码。"
+      hint: "先在 Google 账号的「安全性」里开启两步验证，再生成一个 16 位应用专用密码。这里填应用专用密码，不是 Google 登录密码；粘贴时带不带空格都可以。"
     },
     qq: { label: "QQ 邮箱", host: "imap.qq.com", hint: "在 QQ 邮箱的「设置 → 账号」里开启 IMAP 服务，按提示生成授权码。这里填授权码。" },
     netease: { label: "163 邮箱", host: "imap.163.com", hint: "在网易邮箱的「设置 → POP3/SMTP/IMAP」里开启 IMAP 服务，并生成授权码。" },
@@ -1176,7 +1176,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.19",
+    version: "1.1.20",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },

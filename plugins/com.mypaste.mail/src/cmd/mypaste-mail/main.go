@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.1.19"
+const Version = "1.1.20"
 
 const (
 	commandRequest = "mail.call"
@@ -740,6 +740,22 @@ func (r *repository) keepGrant(ctx context.Context, account store.Account, token
 	granted.RefreshToken = tokens.Refresh
 	granted.AccessToken = tokens.Access
 	granted.AccessExpiry = tokens.Expiry.Unix()
+	// The grant is used before it is kept: a browser that was signed in to a
+	// different mailbox hands back a token for that mailbox, Gmail refuses it
+	// for this address, and storing it would leave the account retrying a
+	// grant that can never work.
+	client, _, _, err := r.connect(ctx, granted)
+	if err != nil {
+		_ = r.client.Delete(ctx, pendingKey)
+		var authFailure *imap.AuthError
+		if errors.As(err, &authFailure) {
+			return answer{}, errors.New("浏览器登录回来了，但服务器不认这次授权（" +
+				authFailure.Error() + "）。授权时浏览器里登录的必须就是 " +
+				granted.Address + " 这个邮箱；请先用这个地址登录网页版邮箱（或开一个无痕窗口），再点一次「用浏览器登录」")
+		}
+		return answer{}, err
+	}
+	client.Logout()
 	for index := range accounts {
 		if accounts[index].ID == granted.ID {
 			accounts[index] = granted
@@ -750,11 +766,6 @@ func (r *repository) keepGrant(ctx context.Context, account store.Account, token
 		return answer{}, err
 	}
 	_ = r.client.Delete(ctx, pendingKey)
-	client, _, _, err := r.connect(ctx, granted)
-	if err != nil {
-		return answer{}, err
-	}
-	client.Logout()
 	return answer{OK: true, Accounts: store.Views(accounts)}, nil
 }
 
@@ -1136,8 +1147,9 @@ func failureOf(err error) *failure {
 	var authFailure *imap.AuthError
 	if errors.As(err, &authFailure) {
 		return &failure{Code: "auth", Message: authFailure.Error() +
-			"。用浏览器登录的邮箱请在设置里点「重新授权」；用授权码的，Gmail 请使用应用专用密码，" +
-			"QQ / 163 请使用授权码，并在邮箱设置里开启 IMAP 后再试。"}
+			"。用浏览器登录的邮箱：点「重新授权」，并且浏览器里要登录这个邮箱本身。" +
+			"用授权码的：Gmail 用 16 位应用专用密码（粘贴时带空格也可以），" +
+			"QQ / 163 用授权码，并先在邮箱设置里开启 IMAP。"}
 	}
 	var networkFailure *imap.NetworkError
 	if errors.As(err, &networkFailure) {
