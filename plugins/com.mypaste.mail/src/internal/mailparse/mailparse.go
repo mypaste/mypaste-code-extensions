@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"html"
 	"io"
@@ -82,7 +83,18 @@ type Body struct {
 	Links       []Link       `json:"links,omitempty"`
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Pictures    []Picture    `json:"pictures,omitempty"`
+	// HTML is the letter as one self-contained document — its own layout,
+	// rebuilt from an allowlist (see Document). When it is present, Text and
+	// Pictures are not: the document already carries the words and the
+	// inline pictures it could fit.
+	HTML string `json:"html,omitempty"`
 }
+
+// AnswerBudget is the most one letter's answer may weigh, in the bytes the
+// runtime writes. The host admits a response of the configured text ceiling
+// plus its envelope slack (320 KiB at the default); the document and the
+// blocks share that room, and the document is given what the blocks left.
+const AnswerBudget = 280 << 10
 
 // DecodeHeader reads one header block (the bytes IMAP returns for
 // BODY[HEADER.FIELDS ...]).
@@ -146,6 +158,17 @@ func rawHeader(message *mail.Message) string {
 // transferEncoding are the top-level header values; the body bytes are the raw
 // content after those headers (IMAP's BODY[TEXT]), possibly truncated.
 func Extract(contentType, transferEncoding string, body []byte) Body {
+	return extract(contentType, transferEncoding, body, false)
+}
+
+// ExtractDocument is Extract plus the letter as the one document the reading
+// pane shows inside its frame. It is the message answer's build: the list
+// snippet and the preview keep the lighter Extract.
+func ExtractDocument(contentType, transferEncoding string, body []byte) Body {
+	return extract(contentType, transferEncoding, body, true)
+}
+
+func extract(contentType, transferEncoding string, body []byte, withDocument bool) Body {
 	collector := &collector{}
 	walk(contentType, transferEncoding, body, 0, collector)
 	text := collapse(strings.Join(collector.plain, "\n"))
@@ -164,8 +187,36 @@ func Extract(contentType, transferEncoding string, body []byte) Body {
 	} else if strings.TrimSpace(extracted.Text) != "" {
 		extracted.Blocks = textBlocks(extracted.Text)
 	}
+	if withDocument && len(collector.htmlSources) > 0 {
+		// The document carries the same words the blocks do, so it is given
+		// what the rest of the answer left. The blocks stay: the reader draws
+		// them when a translation is turned on for this letter.
+		room := AnswerBudget - answerSize(Body{
+			Blocks: extracted.Blocks, Links: extracted.Links,
+			Attachments: extracted.Attachments,
+		})
+		if document, _ := Document(collector.htmlSources, collector.pictureList(), room); document != "" {
+			extracted.HTML = document
+			extracted.Text = ""
+			extracted.Pictures = nil
+			return extracted
+		}
+	}
 	collector.attachPictures(&extracted)
 	return extracted
+}
+
+// answerSize is how many bytes value takes on the answer line. The encoder
+// writes JSON with its HTML escaping off, here and in the runtime, so a letter
+// full of tags is measured by its own size and not by its escapes.
+func answerSize(value Body) int {
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return AnswerBudget
+	}
+	return buffer.Len()
 }
 
 // Preview is the one-line snippet for a list row. It reads the same partial

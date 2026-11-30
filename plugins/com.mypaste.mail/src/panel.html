@@ -377,6 +377,15 @@
     font-size: 14.5px; line-height: 1.75; overflow-wrap: anywhere;
   }
   .letter-body.plain { white-space: pre-wrap; }
+  /* A letter written as its own layout is drawn as its own document, in a
+     frame this page owns and sizes: the frame has no same-origin access and no
+     forms or popups, so the letter can neither read this page nor leave the
+     pane, and the page follows the document's own height instead of scrolling
+     a second bar inside it. */
+  .letter-body .mail-doc {
+    display: block; width: 100%; border: 0; background: #ffffff;
+    border-radius: var(--radius-sm);
+  }
   .letter-body > *:first-child { margin-top: 0; }
   .letter-body .mail-p { margin: 0 0 14px; }
   .letter-body .mail-p:last-child { margin-bottom: 0; }
@@ -1069,7 +1078,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.1.18</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.1.19</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1167,7 +1176,7 @@
 
   var state = {
     view: "loading",
-    version: "1.1.18",
+    version: "1.1.19",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1279,9 +1288,37 @@
     if (debug.open) renderDebug();
   }
 
+  // documentMessage takes the two reports a letter's frame may make. A message
+  // from any other window, or of any other shape, is ignored: the frame is a
+  // separate origin and this is the only channel it has.
+  function documentMessage(event, message) {
+    var frame = document.querySelector("#letter-body iframe.mail-doc");
+    if (!frame || event.source !== frame.contentWindow) return;
+    if (message.m === "mail-height") {
+      var height = Math.round(Number(message.h) || 0);
+      if (!height) return;
+      height = Math.max(40, Math.min(height, 20000));
+      if (frame.dataset.height === String(height)) return;
+      frame.dataset.height = String(height);
+      frame.style.height = height + "px";
+      debugDocument(Number(frame.dataset.bytes) || 0, height, 0);
+      return;
+    }
+    if (message.m === "mail-link") {
+      var url = typeof message.u === "string" ? message.u : "";
+      if (!/^https?:\/\//i.test(url)) return;
+      copyText(url).then(function () { toast("链接已复制"); }).catch(toastError);
+    }
+  }
+
   window.addEventListener("message", function (event) {
     var message = event.data;
-    if (!message || typeof message !== "object" || message.v !== 1) return;
+    if (!message || typeof message !== "object") return;
+    if (message.m === "mail-height" || message.m === "mail-link") {
+      documentMessage(event, message);
+      return;
+    }
+    if (message.v !== 1) return;
     if (message.type === "theme") { applyTheme(message); return; }
     if (message.type !== "result") return;
     var waiter = pending.get(message.requestId);
@@ -1740,10 +1777,36 @@
      would have to trust. The reader's own type draws it, so a newsletter keeps
      its headings, lists and emphasis without bringing its own styles, images
      or links that fire on their own. */
+  // A letter that carries its own layout is shown as the document it was
+  // written as. The frame is sandboxed to scripts only: no same-origin access,
+  // no forms, no popups, no navigation of the pane. The document is built by
+  // the runtime from an allowlist, and its own script — the only script the
+  // builder writes — reports two things to this page: how tall the document
+  // is, and that a link was clicked. Both are checked against this frame's own
+  // content window before they are used.
+  function drawDocument(container, html, blocks) {
+    container.classList.remove("plain");
+    var frame = document.createElement("iframe");
+    frame.className = "mail-doc";
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    frame.setAttribute("scrolling", "no");
+    frame.setAttribute("title", "信件正文");
+    frame.dataset.bytes = String(html.length);
+    frame.dataset.height = "0";
+    frame.srcdoc = html;
+    container.appendChild(frame);
+    debugDocument(html.length, 0, blocks);
+  }
+
   function drawBody(container, body) {
     container.textContent = "";
     var blocks = body.blocks || [];
     debugLetter(blocks);
+    if (body.html && !isTranslated()) {
+      drawDocument(container, body.html, blocks.length);
+      return;
+    }
     container.classList.toggle("plain", blocks.length === 0);
     if (!blocks.length) {
       var plain = body.text || "";
@@ -3067,7 +3130,7 @@
   // login address is deliberately not part of any log line.
   var debug = {
     panel: null, body: null, open: false, themeCount: 0, themeNames: [],
-    scheme: "", actions: [], errors: [], letters: []
+    scheme: "", actions: [], errors: [], letters: [], doc: null
   };
 
   function debugTime() {
@@ -3089,6 +3152,17 @@
   function debugError(kind, message, source) {
     debug.errors.push({ at: debugTime(), kind: kind, message: debugText(message), source: debugText(source) });
     if (debug.errors.length > 20) debug.errors.shift();
+    if (debug.open) renderDebug();
+  }
+
+  // debugDocument names the last document by size and measured height only —
+  // the shape of what was drawn, never a word of it.
+  function debugDocument(bytes, height, blocks) {
+    var previous = debug.doc || {};
+    debug.doc = {
+      at: debugTime(), bytes: bytes, height: height || previous.height || 0,
+      blocks: blocks || previous.blocks || 0
+    };
     if (debug.open) renderDebug();
   }
 
@@ -3142,6 +3216,11 @@
       " --ink=" + tokenValue("--ink") +
       " --radius-md=" + tokenValue("--radius-md") +
       " --font-body=" + debugText(tokenValue("--font-body"), 60));
+    if (debug.doc) {
+      lines.push("正文文档 " + (debug.doc.bytes ? bytes(debug.doc.bytes) : "无") +
+        " · 高度 " + (debug.doc.height ? debug.doc.height + "px" : "等待测量") +
+        " · 块 " + debug.doc.blocks + "（开译文时按块显示）");
+    }
     if (debug.letters.length) {
       lines.push("信件块 " + debug.letters.length + " 封（最近）：");
       debug.letters.slice(-4).forEach(function (letter) {

@@ -7,6 +7,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/x509"
 	"encoding/json"
@@ -31,7 +32,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.1.18"
+const Version = "1.1.19"
 
 const (
 	commandRequest = "mail.call"
@@ -1063,7 +1064,7 @@ func (r *repository) message(ctx context.Context, id string, uid uint32) (answer
 	if err != nil {
 		header = mailparse.Header{Subject: "（邮件头无法读取）"}
 	}
-	body := mailparse.Extract(header.ContentType, header.Encoding, record.Text)
+	body := mailparse.ExtractDocument(header.ContentType, header.Encoding, record.Text)
 	seen := record.Seen()
 	if prefs.MarkSeen && !seen {
 		if err := client.StoreSeen(ctx, uid, true); err == nil {
@@ -1208,11 +1209,16 @@ func deadline(ms int64) (context.Context, context.CancelFunc) {
 }
 
 func encode(value answer) (string, error) {
-	encoded, err := json.Marshal(value)
-	if err != nil {
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	// A letter's document is its own markup; escaping every tag would inflate
+	// it several times over and spend the host's answer room on escapes. JSON
+	// is not an HTML context, so the encoder writes it as it is.
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
 		return "", errors.New("无法编码结果")
 	}
-	return string(encoded), nil
+	return strings.TrimSuffix(buffer.String(), "\n"), nil
 }
 
 func write(client *hook.Client, payload response) {

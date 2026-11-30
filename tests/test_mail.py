@@ -290,6 +290,22 @@ class PageTests(unittest.TestCase):
         # D-1122: surface layers are flat tokens, never a decorative gradient.
         self.assertNotIn("gradient", SOURCE)
 
+    def test_a_letter_with_its_own_layout_is_a_sandboxed_document(self) -> None:
+        # A newsletter's tables are drawn as the document the sender wrote,
+        # but in a frame of its own: no same-origin access, no forms, no
+        # popups, no navigation of the pane. The only two things that frame
+        # may say are how tall it is and that a link was clicked, and the page
+        # checks the sender before it uses either.
+        self.assertIn('frame.className = "mail-doc"', SOURCE)
+        self.assertIn('frame.setAttribute("sandbox", "allow-scripts")', SOURCE)
+        self.assertNotIn("allow-same-origin", SOURCE)
+        self.assertIn("frame.srcdoc = html", SOURCE)
+        self.assertIn("event.source !== frame.contentWindow", SOURCE)
+        self.assertIn('message.m === "mail-height"', SOURCE)
+        self.assertIn('message.m === "mail-link"', SOURCE)
+        self.assertIn("if (body.html && !isTranslated())", SOURCE)
+        self.assertNotIn("innerHTML", SOURCE)
+
     def test_the_reading_pane_draws_blocks_without_markup(self) -> None:
         # A rich body arrives as blocks of runs, so the page never interprets
         # mail HTML: there is no sink for markup, and every stretch of text
@@ -523,9 +539,13 @@ class PageTests(unittest.TestCase):
 
 
 class DependencyTests(unittest.TestCase):
-    def test_the_module_adds_only_the_text_decoder(self) -> None:
+    def test_the_module_adds_the_html_parser_and_the_text_decoder(self) -> None:
+        # x/net/html is the from-spec parser the letter's document is rebuilt
+        # from. A hand-written scanner in front of a sanitizer is how mail
+        # readers get bypassed; the parser plus an allowlist is the shape the
+        # mainstream clients use.
         requires = re.findall(r"^(?:require\s+)?(golang\.org/x/\S+) v", GO_MOD, re.M)
-        self.assertEqual(requires, ["golang.org/x/text"])
+        self.assertEqual(sorted(requires), ["golang.org/x/net", "golang.org/x/text"])
         self.assertIn("go 1.27.1", GO_MOD)
         self.assertIn("CGO_ENABLED", (ROOT / "scripts" / "build-official.py").read_text(
             encoding="utf-8"))

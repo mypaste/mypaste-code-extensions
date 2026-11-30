@@ -73,6 +73,17 @@ func (c *collector) pictureTable() map[string]string {
 	return table
 }
 
+// pictureList names every inline part the letter carried, without the answer
+// budget applied: the document builder decides which of them fit inside the
+// document it is writing.
+func (c *collector) pictureList() []Picture {
+	list := make([]Picture, 0, len(c.pictures))
+	for _, item := range c.pictures {
+		list = append(list, Picture{ID: item.id, URI: item.uri})
+	}
+	return list
+}
+
 // attachPictures hands the letter as many pictures as its answer still has
 // room for. The letter is encoded once without them to measure the text, and
 // every picture that does not fit is left out — the page names it instead.
