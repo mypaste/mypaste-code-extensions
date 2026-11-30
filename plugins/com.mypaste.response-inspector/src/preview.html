@@ -437,14 +437,14 @@
     </button>
   </header>
 
-  <form id="inspect-form" class="inspect" novalidate>
+  <div class="inspect">
     <div class="field">
       <label class="field-label" for="address">地址</label>
       <input id="address" type="text" inputmode="url" autocomplete="off" spellcheck="false"
              placeholder="example.com" maxlength="2048">
     </div>
-    <button id="run" type="submit">检查</button>
-  </form>
+    <button id="run" type="button">检查</button>
+  </div>
 
   <p id="status" class="status" role="status" data-tone="info">打开一条链接，或输入地址后按回车。</p>
 
