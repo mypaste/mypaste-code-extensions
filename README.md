@@ -1012,7 +1012,12 @@ page itself: the package declares `surface.network`, the host widens this one
 menu page's policy to `img-src data: http: https:`, and the reader keeps only
 an `http(s)` address — any other scheme, `javascript:` or `file:` among them,
 falls back to the alt text. The page draws those blocks with its own type,
-and clicking a link in the body copies its address. Links also become a list
+and clicking a link in the body copies its address. A letter that carries its
+own layout instead is drawn as its own document in a sandboxed frame; in the
+light appearance that document borrows the reader's paper, so a letter with no
+background of its own reads as part of the page rather than a white slab laid
+over it, while the dark appearance keeps it on light paper as a mail client
+does and redraws it when the appearance changes. Links also become a list
 under the body, and an attachment is a chip with its name and size whose bytes
 are never fetched; the one thing a letter can make the page fetch is a remote
 picture, loaded as an `<img>` when its letter is opened. A picture that arrives

@@ -423,9 +423,17 @@
      forms or popups, so the letter can neither read this page nor leave the
      pane, and the page follows the document's own height instead of scrolling
      a second bar inside it. */
+  /* The letter's default paper is this page's paper: a letter that brings no
+     background of its own reads as part of the page instead of a white slab
+     laid over it. The frame's document is made transparent to match, and a
+     letter may still paint its own background. The dark appearance keeps the
+     letter on light paper, as a mail client does, so ink written for paper
+     stays readable. */
   .letter-body .mail-doc {
-    display: block; width: 100%; border: 0; background: #ffffff;
-    border-radius: var(--radius-sm);
+    display: block; width: 100%; border: 0; background: transparent;
+  }
+  [data-scheme="dark"] .letter-body .mail-doc {
+    background: #ffffff; border-radius: var(--radius-sm);
   }
   .letter-body > *:first-child { margin-top: 0; }
   .letter-body .mail-p { margin: 0 0 14px; }
@@ -1214,7 +1222,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.7</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.8</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1286,7 +1294,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.7",
+    version: "1.2.8",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1377,6 +1385,10 @@
     debug.themeCount += 1;
     debug.themeNames = names;
     debug.scheme = scheme;
+    // A letter drawn as its own document was given the paper of the appearance
+    // it was built in; a new appearance is a new paper, so the open letter is
+    // drawn again rather than kept as a white slab in the dark.
+    if (state.message && els.letterBody.querySelector(".mail-doc")) renderReader();
     if (debug.open) renderDebug();
   });
 
@@ -2255,6 +2267,23 @@
   // builder writes — reports two things to this page: how tall the document
   // is, and that a link was clicked. Both are checked against this frame's own
   // content window before they are used.
+  /* The runtime gives the document light paper, because the client it comes
+     from is light. In the light appearance this page lends the letter its own
+     paper instead, so a letter that carries no background reads as part of the
+     page; a letter that paints one keeps it, because an inline style outranks
+     a sheet rule. The dark appearance keeps the document's own paper. */
+  function paperDocument(html) {
+    if (document.documentElement.dataset.scheme === "dark") return html;
+    // The rule goes at the end of the runtime's own sheet, so no second sheet
+    // is added and the document's frame style stays the only one.
+    var rule = "html,body{background:transparent}";
+    // The sheet's end tag is found by its name, not written down: a literal
+    // one in this script is where the host's document splice would cut the
+    // page.
+    var end = html.indexOf("/style>") - 1;
+    return end < 0 ? html : html.slice(0, end) + rule + html.slice(end);
+  }
+
   function drawDocument(container, html, blocks) {
     container.classList.remove("plain");
     var frame = document.createElement("iframe");
@@ -2265,7 +2294,7 @@
     frame.setAttribute("title", "信件正文");
     frame.dataset.bytes = String(html.length);
     frame.dataset.height = "0";
-    frame.srcdoc = html;
+    frame.srcdoc = paperDocument(html);
     container.appendChild(frame);
     debugDocument(html.length, 0, blocks);
   }

@@ -374,12 +374,31 @@ class PageTests(unittest.TestCase):
         self.assertIn('frame.className = "mail-doc"', SOURCE)
         self.assertIn('frame.setAttribute("sandbox", "allow-scripts")', SOURCE)
         self.assertNotIn("allow-same-origin", SOURCE)
-        self.assertIn("frame.srcdoc = html", SOURCE)
+        self.assertIn("frame.srcdoc = paperDocument(html)", SOURCE)
         self.assertIn("event.source !== frame.contentWindow", SOURCE)
         self.assertIn('message.m === "mail-height"', SOURCE)
         self.assertIn('message.m === "mail-link"', SOURCE)
         self.assertIn("if (body.html && !isTranslated())", SOURCE)
         self.assertNotIn("innerHTML", SOURCE)
+
+    def test_a_document_borrows_the_readers_paper(self) -> None:
+        # A letter with no background of its own should read as part of the
+        # page, not as a white slab laid over it: the light appearance makes
+        # the frame's paper transparent, while an inline background the
+        # letter wrote still wins. The dark appearance keeps the document's
+        # own light paper, and a new appearance redraws an open document.
+        self.assertIn("function paperDocument(html)", SOURCE)
+        self.assertIn('html,body{background:transparent}', SOURCE)
+        self.assertIn('html.indexOf("/style>")', SOURCE)
+        self.assertIn('dataset.scheme === "dark") return html', SOURCE)
+        self.assertIn('[data-scheme="dark"] .letter-body .mail-doc', SOURCE)
+        self.assertIn("background: transparent;", SOURCE)
+        self.assertIn('els.letterBody.querySelector(".mail-doc")', SOURCE)
+        start = SOURCE.index("function paperDocument(")
+        end = SOURCE.index("function drawDocument(")
+        # The frame is never built with a literal end tag: the host splices its
+        # own style before the document's first body end tag.
+        self.assertNotIn("</head>", SOURCE[start:end])
 
     def test_the_reading_pane_draws_blocks_without_markup(self) -> None:
         # A rich body arrives as blocks of runs, so the page never interprets
