@@ -316,11 +316,59 @@ func TestUnknownActionAndBadInvocation(t *testing.T) {
 	}
 }
 
-func TestSeenNeedsAValue(t *testing.T) {
+func TestMarkNeedsAValueAndLetters(t *testing.T) {
 	host := newHost(t)
-	reply, _ := invoke(t, host, map[string]any{"action": "seen", "id": "abcdefabcdef", "uid": 5})
+	reply, _ := invoke(t, host, map[string]any{"action": "mark", "id": "abcdefabcdef", "uids": []uint32{5}})
 	if reply.OK || reply.Error == nil {
-		t.Fatalf("seen without a value = %+v", reply)
+		t.Fatalf("mark without a value = %+v", reply)
+	}
+	reply, _ = invoke(t, host, map[string]any{"action": "mark", "id": "abcdefabcdef", "seen": true})
+	if reply.OK || reply.Error == nil {
+		t.Fatalf("mark without letters = %+v", reply)
+	}
+	reply, _ = invoke(t, host, map[string]any{"action": "move", "id": "abcdefabcdef", "uids": []uint32{5}})
+	if reply.OK || reply.Error == nil {
+		t.Fatalf("move without a folder = %+v", reply)
+	}
+}
+
+func TestMarkCachedFollowsTheChosenLetters(t *testing.T) {
+	messages := []store.Message{{UID: 3}, {UID: 5}, {UID: 8}}
+	markCached(messages, []uint32{3, 8}, true)
+	if !messages[0].Seen || messages[1].Seen || !messages[2].Seen {
+		t.Errorf("flags = %+v", messages)
+	}
+}
+
+func TestForgetCachedGivesThePagingRoomBack(t *testing.T) {
+	messages := []store.Message{{UID: 4}, {UID: 6}, {UID: 9}}
+	kept, removed := forgetCached(messages, []uint32{6, 9, 11})
+	if removed != 2 || len(kept) != 1 || kept[0].UID != 4 {
+		t.Errorf("kept = %+v, removed = %d", kept, removed)
+	}
+}
+
+func TestFolderViewsOrderSpecialsAndDecodeNames(t *testing.T) {
+	boxes := []imap.Mailbox{
+		{Name: "INBOX", Delim: "/", Flags: []string{`\HasNoChildren`}},
+		{Name: "&XfJT0ZAB-", Delim: "/", Flags: []string{`\Sent`}},
+		{Name: "Archive", Delim: "/", Flags: []string{`\Archive`}},
+		{Name: "Receipts", Delim: "/", Flags: []string{`\HasNoChildren`}},
+		{Name: "Projects", Delim: "/", Flags: []string{`\Noselect`, `\HasChildren`}},
+		{Name: "[Gmail]/Drafts", Delim: "/", Flags: []string{`\Drafts`}},
+	}
+	views := folderViews(boxes)
+	if len(views) != 4 {
+		t.Fatalf("views = %+v", views)
+	}
+	if views[0].Label != "已发送" || views[0].Name != "&XfJT0ZAB-" {
+		t.Errorf("first = %+v", views[0])
+	}
+	if views[1].Label != "Drafts" || views[2].Label != "Archive" {
+		t.Errorf("specials = %+v", views)
+	}
+	if views[3].Label != "Receipts" {
+		t.Errorf("last = %+v", views[3])
 	}
 }
 

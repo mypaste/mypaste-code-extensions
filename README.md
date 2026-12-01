@@ -896,15 +896,17 @@ again. That view owns the account list (test, reauthorize, edit, remove) and
 the form, so the reading view's settings sheet does not grow with the add/edit
 form. The page opens no socket; it asks the internal `mail.call` command for
 the saved accounts and preferences (`load`), the newest page of the inbox
-(`sync`), one body (`message`), a read flag (`seen`) and the local marks
+(`sync`), one body (`message`), read flags in batches (`mark`), the mailbox
+folders (`folders`), a move between folders (`move`) and the local marks
 (`local.save`); the accounts view saves, removes and tests an account
 (`account.save`, `account.remove`, `account.test`) and runs the browser sign-in
 (`auth.begin`, `auth.finish`). The compiled `mail` binary is the only thing that
 speaks IMAP: TLS on 993 to Gmail, QQ, 163, Outlook, iCloud or a custom server,
 `BODY.PEEK` for both the header fields and the text, so the read flag only
-moves when someone acts: opening an unread letter sends one explicit
-`UID STORE +FLAGS.SILENT` (the default preference "mark read on open"), and U
-toggles it back. The password — an app password or the provider's authorization code — is
+moves when someone acts: opening an unread letter flips its row, its badge and
+the 来信 / 待读 / 通知 counts on the click (the default preference "mark read on
+open"), a letter that is already cached gets its own batched
+`UID STORE +FLAGS.SILENT`, and a refusal puts the flag back; U toggles it back. The password — an app password or the provider's authorization code — is
 written once into the package's private `storage.plugin` document and never
 leaves it: the page sends the value it has just typed and receives an account
 view that says no more than `hasPassword`, and `account.test` re-uses the
@@ -927,7 +929,15 @@ PKCE with the loopback redirect stays what actually protects the exchange. Googl
 a verified app — while an app sits in Testing its refresh tokens last seven
 days, so the account has to sign in again weekly until verification. The shelves are
 来信 / 待读 / 通知 / 稍后 / 标星; the last two are local marks in `local.json`
-keyed by account and UID, not server folders, so nothing on the server moves.
+keyed by account and UID, not server folders, so a shelf never moves mail on
+the server. ⌘- or Ctrl-clicking a row picks it, ⇧-click takes the range from
+the last picked row, ⌘A picks the whole list and X picks the open row; a bar
+above the list reports the count and offers read, unread, star, snooze and
+move, and a right-click on any row opens the same choices. A move is one
+`MOVE` when the server has it, otherwise `COPY` followed by a `UID EXPUNGE` of
+exactly the moved UIDs so nothing else flagged `\Deleted` is swept; a server
+with neither is refused. Folder names come from `LIST` and are decoded from
+modified UTF-7, and the special folders sort first.
 J K move, Enter opens, U toggles read, F stars, S snoozes an hour, until
 09:00 the next morning or a week, `/` filters the loaded page by sender,
 subject and preview, R fetches again, and Escape closes the sheet. The
@@ -1000,10 +1010,11 @@ no larger than a mark in both directions — a bullet, a rule, a tracking pixel,
 often shipped with a lazy-load placeholder as its alt — is drawn as the mark it
 is, with no card and no caption; and a picture the page cannot fetch says so in
 place of the sender's alt, since the page, not the runtime, does the loading.
-The version is read-only — no send, delete, move or draft — and keeps no body on
-disk: a letter is fetched each time it is opened, the list cache holds only the
-fields a row draws, and the account documents, preferences and star and snooze
-marks are otherwise what stays. The second
+The version cannot send, delete or draft — moving a letter between folders and
+turning its read flag over are the only writes — and keeps no body on disk: a
+letter is fetched each time it is opened, the list cache holds only the fields
+a row draws, and the account documents, preferences and star and snooze marks
+are otherwise what stays. The second
 capability, `entity.read`, is what the host requires before a menu page may
 hand text to a command; the runtime calls only `storage.plugin`.
 `tests/test_mail.py` pins the manifest, the page and the runtime to one

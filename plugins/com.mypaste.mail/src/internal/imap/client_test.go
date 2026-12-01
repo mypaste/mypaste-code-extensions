@@ -29,6 +29,7 @@ type fakeIMAP struct {
 	reject   bool
 	commands chan string
 	text     []byte
+	caps     string
 }
 
 func newFakeIMAP(t *testing.T) *fakeIMAP {
@@ -43,6 +44,7 @@ func newFakeIMAP(t *testing.T) *fakeIMAP {
 		pool:     pool,
 		commands: make(chan string, 64),
 		text:     []byte("Hello from the fake box\r\n"),
+		caps:     "IMAP4rev1 ID",
 	}
 	server.port = listener.Addr().(*net.TCPAddr).Port
 	go server.serve()
@@ -90,7 +92,7 @@ func (s *fakeIMAP) serveConn(conn net.Conn) {
 		}
 		switch {
 		case command == "CAPABILITY":
-			writeLine(writer, "* CAPABILITY IMAP4rev1 ID")
+			writeLine(writer, "* CAPABILITY "+s.caps)
 			writeLine(writer, tag+" OK CAPABILITY done")
 		case command == "LOGIN":
 			if s.reject {
@@ -110,6 +112,19 @@ func (s *fakeIMAP) serveConn(conn net.Conn) {
 			writeLine(writer, tag+" OK FETCH done")
 		case command == "UID" && strings.HasPrefix(strings.ToUpper(argument), "STORE"):
 			writeLine(writer, tag+" OK STORE done")
+		case command == "UID" && strings.HasPrefix(strings.ToUpper(argument), "MOVE"):
+			writeLine(writer, tag+" OK MOVE done")
+		case command == "UID" && strings.HasPrefix(strings.ToUpper(argument), "COPY"):
+			writeLine(writer, tag+" OK COPY done")
+		case command == "UID" && strings.HasPrefix(strings.ToUpper(argument), "EXPUNGE"):
+			writeLine(writer, "* 3 EXPUNGE")
+			writeLine(writer, tag+" OK EXPUNGE done")
+		case command == "LIST":
+			writeLine(writer, `* LIST (\HasNoChildren \Sent) "/" "[Gmail]/Sent Mail"`)
+			writeLine(writer, `* LIST (\HasNoChildren \Noselect) "/" "Parent"`)
+			writeLine(writer, `* LIST (\HasNoChildren) "/" {10}`)
+			writeLine(writer, "&XfJT0ZAB-")
+			writeLine(writer, tag+" OK LIST done")
 		case command == "LOGOUT":
 			writeLine(writer, "* BYE")
 			writeLine(writer, tag+" OK LOGOUT done")
@@ -246,7 +261,7 @@ func (s *fakeIMAP) assertCommand(t *testing.T, want string) {
 	for {
 		select {
 		case line := <-s.commands:
-			if line == want {
+			if line == want || strings.HasSuffix(line, " "+want) {
 				return
 			}
 		case <-deadline:
@@ -419,4 +434,92 @@ func TestSearchSinceAndFlagRefresh(t *testing.T) {
 		t.Fatalf("empty FetchFlags = %+v, %v", empty, err)
 	}
 	client.Logout()
+}
+
+func dialInbox(t *testing.T, server *fakeIMAP) (*Client, context.Context) {
+	t.Helper()
+	ctx := context.Background()
+	client, err := Dial(ctx, server.config())
+	if err != nil {
+		t.Fatalf("Dial: %v", err)
+	}
+	if err := client.Login(ctx); err != nil {
+		t.Fatalf("Login: %v", err)
+	}
+	if _, _, err := client.Select(ctx, "INBOX"); err != nil {
+		t.Fatalf("Select: %v", err)
+	}
+	t.Cleanup(client.Logout)
+	return client, ctx
+}
+
+func TestMailboxesKeepRawNamesAndReadLiterals(t *testing.T) {
+	server := newFakeIMAP(t)
+	client, ctx := dialInbox(t, server)
+	boxes, err := client.Mailboxes(ctx)
+	if err != nil {
+		t.Fatalf("Mailboxes: %v", err)
+	}
+	if len(boxes) != 3 {
+		t.Fatalf("mailboxes = %d", len(boxes))
+	}
+	if boxes[0].Name != "[Gmail]/Sent Mail" || boxes[0].Delim != "/" {
+		t.Errorf("first = %+v", boxes[0])
+	}
+	if !containsWord(boxes[0].Flags, "\\Sent") || !containsWord(boxes[1].Flags, "\\Noselect") {
+		t.Errorf("flags = %v / %v", boxes[0].Flags, boxes[1].Flags)
+	}
+	// The third name travels as a literal; it is 已发送 in modified UTF-7.
+	if boxes[2].Name != "&XfJT0ZAB-" {
+		t.Errorf("literal name = %q", boxes[2].Name)
+	}
+	server.assertCommand(t, `LIST "" "*"`)
+}
+
+func containsWord(words []string, want string) bool {
+	for _, word := range words {
+		if strings.EqualFold(word, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestMoveIsOneRoundTripWhenTheServerOffersMove(t *testing.T) {
+	server := newFakeIMAP(t)
+	server.caps = "IMAP4rev1 MOVE UIDPLUS"
+	client, ctx := dialInbox(t, server)
+	if err := client.Move(ctx, []uint32{5, 3, 4}, "&XfJT0ZAB-"); err != nil {
+		t.Fatalf("Move: %v", err)
+	}
+	server.assertCommand(t, `UID MOVE 3:5 "&XfJT0ZAB-"`)
+}
+
+func TestMoveCopiesAndExpungesOnlyItsOwnUIDs(t *testing.T) {
+	server := newFakeIMAP(t)
+	server.caps = "IMAP4rev1 UIDPLUS"
+	client, ctx := dialInbox(t, server)
+	if err := client.Move(ctx, []uint32{4}, "Archive"); err != nil {
+		t.Fatalf("Move: %v", err)
+	}
+	server.assertCommand(t, `UID COPY 4 "Archive"`)
+	server.assertCommand(t, `UID STORE 4 +FLAGS.SILENT (\Deleted)`)
+	server.assertCommand(t, `UID EXPUNGE 4`)
+}
+
+func TestMoveRefusesAServerThatCannotExpungeOnlyItsOwnUIDs(t *testing.T) {
+	server := newFakeIMAP(t)
+	client, ctx := dialInbox(t, server)
+	if err := client.Move(ctx, []uint32{4}, "Archive"); err == nil {
+		t.Fatal("Move succeeded without MOVE or UIDPLUS")
+	}
+}
+
+func TestStoreManySendsOneSet(t *testing.T) {
+	server := newFakeIMAP(t)
+	client, ctx := dialInbox(t, server)
+	if err := client.StoreMany(ctx, []uint32{7, 2, 3}, true); err != nil {
+		t.Fatalf("StoreMany: %v", err)
+	}
+	server.assertCommand(t, `UID STORE 2:3,7 +FLAGS.SILENT (\Seen)`)
 }

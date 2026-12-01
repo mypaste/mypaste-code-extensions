@@ -269,11 +269,11 @@
     {
       "id": "com.mypaste.mail",
       "name": "来信",
-      "version": "1.2.2",
+      "version": "1.2.3",
       "kind": "ui",
-      "description": "在设置窗口的「来信」里读收件箱，账户也在同一个窗口里管理。直接连接 IMAP（Gmail、QQ、163、Outlook、iCloud 或自定义）。按来信、待读、通知、稍后、标星分类阅读，列表滚到底接着载入更早的信件并给出提示，J K 翻阅、U 标已读、F 标星、S 稍后。信件图片画在正文里，内嵌与远端地址的都显示。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务，首选出错自动改用备用。授权码与令牌只由宿主保存；这一版只读，不删除、移动或发送邮件。",
-      "fileName": "com.mypaste.mail-1.2.2.mypaste-plugin",
-      "sha256": "3c498363fdda0d129951899e35e93fd1ba39f426f088c8eb654f57dd5abc541d",
+      "description": "在设置窗口的「来信」里读收件箱，账户也在同一个窗口里管理。直接连接 IMAP（Gmail、QQ、163、Outlook 或自定义）。按来信、待读、通知、稍后、标星分类阅读，列表滚到底接着载入更早的信件并给出提示，打开即标为已读、计数同步更新。J K 翻阅、U 标已读、F 标星、S 稍后；⌘ 或 ⇧ 点选多封、右键批量标已读/未读或移动到其他文件夹。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务。授权码与令牌只由宿主保存；不删除、不发送邮件。",
+      "fileName": "com.mypaste.mail-1.2.3.mypaste-plugin",
+      "sha256": "fbd3ab1fce394dc3341b317aafccaddde5ac6995dcf67510617f9c1c60c26185",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.mail"
     },

@@ -48,7 +48,7 @@ GO_MOD = (PACKAGE / "src" / "go.mod").read_text(encoding="utf-8")
 ACTIONS = {
     "load", "account.save", "account.remove", "account.test", "auth.begin",
     "auth.finish", "prefs.save", "local.save", "sync", "older", "message",
-    "seen", "translate",
+    "mark", "folders", "move", "translate",
 }
 
 
@@ -423,10 +423,117 @@ class PageTests(unittest.TestCase):
         opened = re.search(r"function openMessage\(uid\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(opened)
         body = opened.group(1)
-        # Reading by opening must move the shelf badge, not only the row.
-        self.assertIn("renderShelves()", body)
-        # A cached letter that is still unread is marked on the server too.
-        self.assertIn('ask("seen"', body)
+        # Reading by opening moves the row, the shelf badge and the open
+        # letter's badge with the click, before the runtime answers.
+        self.assertIn("setRowsSeen([uid], true)", body)
+        self.assertIn("state.prefs.markSeen", body)
+        # A cached letter is still unread on the server: it needs its own mark,
+        # and a refusal puts the row back.
+        self.assertIn("cacheGet(uid)", body)
+        self.assertIn('ask("mark"', body)
+        self.assertIn("setRowsSeen([uid], false)", body)
+
+    def test_the_count_follows_the_flags_without_a_round_trip(self) -> None:
+        # setRowsSeen is the one place a flag reaches the screen: it flips the
+        # row, the cached letter and the open letter, then redraws the shelves
+        # (来信 / 待读 / 通知 counts) and the list in the same pass. A failure is
+        # undone by calling it with the old flag.
+        marked = re.search(r"function setRowsSeen\(uids, seen\) \{(.*?)\n  \}",
+                           SOURCE, re.S)
+        self.assertIsNotNone(marked)
+        body = marked.group(1)
+        for marker in ("row.seen = seen", "cached.seen = seen",
+                       "state.message.seen = seen", "renderShelves()",
+                       "renderList()", "els.letterBadge.classList"):
+            self.assertIn(marker, body)
+        self.assertIn("var changed = false", body)
+        # A failed store rolls back only what it changed, and says why.
+        self.assertIn("if (changed) setRowsSeen(uids, !seen);", SOURCE)
+        failed = SOURCE.index("if (changed) setRowsSeen(uids, !seen);")
+        self.assertIn("toastError(error);", SOURCE[failed:failed + 200])
+
+    def test_a_letter_fetched_after_a_quick_switch_still_updates_its_row(self) -> None:
+        # Switching to the next row before the first fetch answers used to
+        # drop the first letter's flags with the stale reader token. The answer
+        # is cached and applied to its row before the token check decides
+        # whether it may also fill the reader.
+        opened = re.search(r"function openMessage\(uid\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        body = opened.group(1)
+        cached_at = body.index("cachePut(data.message)")
+        applied_at = body.index("setRowsSeen([uid], data.message.seen)")
+        token_at = body.index("token !== state.loadToken")
+        self.assertLess(cached_at, applied_at)
+        self.assertLess(applied_at, token_at)
+
+    def test_rows_can_be_picked_and_the_bar_reports_them(self) -> None:
+        # ⌘ / Ctrl click toggles one row, ⇧ click takes the range from the last
+        # chosen row, ⌘A takes the whole shelf, and Escape lets go. The bar is
+        # the only place a batch is fired from.
+        for marker in ("function togglePick(uid)", "function pickRange(uid)",
+                       "function pickedUids()", "function clearPicked()",
+                       "event.metaKey || event.ctrlKey", "event.shiftKey",
+                       "state.anchorUid", 'id="pick-bar"', 'id="pick-count"',
+                       'id="pick-read"', 'id="pick-unread"', 'id="pick-star"',
+                       'id="pick-move"', 'id="pick-clear"', "已选 ",
+                       "renderPickBar()"):
+            self.assertIn(marker, SOURCE)
+        # The pick bar follows the shelf and the query: a pick that scrolls
+        # out of the list is dropped rather than acted on unseen.
+        pruned = re.search(r"function renderList\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(pruned)
+        self.assertIn("state.picked = kept", pruned.group(1))
+        # Select-all and the batch keys sit after the picker chord and never
+        # while a field has the caret.
+        self.assertIn('(event.key === "a" || event.key === "A")', SOURCE)
+        self.assertIn('key === "x"', SOURCE)
+        self.assertIn("if (pickedUids().length) { clearPicked(); return; }", SOURCE)
+
+    def test_the_batch_actions_are_the_common_ones(self) -> None:
+        for marker in ("function markPicked(uids, seen)",
+                       "function flagPicked(uids, flagged)",
+                       "function snoozePicked(uids)",
+                       "function movePicked(uids, folder)",
+                       'ask("mark", { id: state.accountId, uids: uids',
+                       "toast(seen ? \"已标为已读\" : \"已标为未读\")",
+                       'ask("move", { id: state.accountId, uids: uids, folder: folder.name })',
+                       "forgetMessages(uids)"):
+            self.assertIn(marker, SOURCE)
+
+    def test_the_row_menu_and_the_move_menu(self) -> None:
+        # Right-clicking a row that is not picked picks it first, so the menu
+        # acts on what was clicked. The folder list is fetched on demand and
+        # drawn only if the menu it belongs to is still open.
+        for marker in ("function openRowMenu(", "function openActionsMenu(",
+                       "function openFolderMenu(", "function loadFolders(",
+                       "state.menuToken", "移动到", "标为已读", "标为未读",
+                       "取消标星", "放入稍后", "取消选择", "正在读取文件夹…",
+                       "文件夹没有读到", "← 返回"):
+            self.assertIn(marker, SOURCE)
+        self.assertIn('item.addEventListener("contextmenu"', SOURCE)
+        self.assertIn('document.addEventListener("mousedown"', SOURCE)
+        # A move forgets the letters it moved, which gives the paging room
+        # back, and reads the next letter instead of keeping a blank reader.
+        self.assertIn("function forgetMessages(uids)", SOURCE)
+        self.assertIn("maybeLoadOlder()", SOURCE)
+
+    def test_the_runtime_marks_in_batches_and_moves_letters(self) -> None:
+        for marker in ('case "mark":', 'case "folders":', 'case "move":',
+                       '`json:"uids,omitempty"`', '`json:"folder,omitempty"`'):
+            self.assertIn(marker, MAIN)
+        self.assertRegex(MAIN, r"UIDs\s+\[\]uint32")
+        self.assertRegex(MAIN, r"Folder\s+string")
+        # A move is one MOVE when the server has it, and otherwise COPY plus
+        # the flags of exactly the moved letters: a bare EXPUNGE would delete
+        # whatever else was flagged \Deleted in the box.
+        self.assertIn('c.caps["MOVE"]', IMAP_GO)
+        self.assertIn("UID MOVE", IMAP_GO)
+        self.assertIn('c.caps["UIDPLUS"]', IMAP_GO)
+        # Even the EXPUNGE names the UID set it takes: the only such line in
+        # the package is `UID EXPUNGE <set>`, never an unaddressed EXPUNGE.
+        self.assertIn('fmt.Sprintf("UID EXPUNGE %s", set)', IMAP_GO)
+        self.assertEqual(IMAP_GO.count('"EXPUNGE"'), 1)
+        self.assertIn("服务器不支持移动邮件", IMAP_GO)
 
     def test_the_reader_can_choose_the_automatic_fetch_interval(self) -> None:
         self.assertIn('id="pref-sync"', SOURCE)

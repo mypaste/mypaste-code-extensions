@@ -1,6 +1,8 @@
 // Package imap is the smallest IMAP reader the mail page needs: connect over
-// TLS, log in, list the newest messages, read one message, and set or clear
-// the \Seen flag. It never deletes, moves or sends anything, and it speaks to
+// TLS, log in, list the newest messages, read one message, set or clear the
+// \Seen flag, list the mailbox's folders and move letters between them. It
+// never deletes or sends anything — a move is a MOVE (or a copy followed by
+// an expunge of exactly that copy), never a bare EXPUNGE — and it speaks to
 // exactly the one server the person configured.
 //
 // The dialect is RFC 3501 with the two things real mailboxes require: partial
@@ -18,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -490,22 +493,181 @@ func (c *Client) FetchMessage(ctx context.Context, uid uint32, limit int) (Recor
 	return records[0], nil
 }
 
-// StoreSeen sets or clears \Seen.
+// StoreSeen sets or clears \Seen on one message.
 func (c *Client) StoreSeen(ctx context.Context, uid uint32, seen bool) error {
+	return c.StoreMany(ctx, []uint32{uid}, seen)
+}
+
+// StoreMany sets or clears \Seen on a set of messages in one round trip.
+func (c *Client) StoreMany(ctx context.Context, uids []uint32, seen bool) error {
+	if len(uids) == 0 {
+		return errors.New("没有指定邮件")
+	}
 	operation := "-FLAGS.SILENT"
 	if seen {
 		operation = "+FLAGS.SILENT"
 	}
+	return c.simple(ctx, "STORE", fmt.Sprintf("UID STORE %s %s (\\Seen)", uidSet(sortedUIDs(uids)), operation))
+}
+
+// Mailbox is one entry of a LIST answer, spelled the way the server spells it:
+// names travel in modified UTF-7 and are decoded only for display.
+type Mailbox struct {
+	Name  string
+	Delim string
+	Flags []string
+}
+
+// Mailboxes lists the account's mailboxes.
+func (c *Client) Mailboxes(ctx context.Context) ([]Mailbox, error) {
 	tag := c.nextTag()
-	if err := c.writeLine(fmt.Sprintf("%s UID STORE %d %s (\\Seen)", tag, uid, operation)); err != nil {
+	if err := c.writeLine(tag + ` LIST "" "*"`); err != nil {
+		return nil, err
+	}
+	boxes := []Mailbox{}
+	for {
+		line, err := c.readLine()
+		if err != nil {
+			return nil, err
+		}
+		if strings.HasPrefix(line, tag+" ") {
+			status, text := statusOf(line)
+			if status != "OK" {
+				return nil, &CommandError{Command: "LIST", Status: status, Message: text}
+			}
+			return boxes, nil
+		}
+		if !strings.HasPrefix(strings.ToUpper(line), "* LIST ") {
+			continue
+		}
+		box, err := c.readMailbox(line[len("* LIST "):])
+		if err != nil {
+			return nil, err
+		}
+		boxes = append(boxes, box)
+	}
+}
+
+// readMailbox parses the part of a LIST line after the command: flags, the
+// hierarchy delimiter and the name. A name may arrive as a literal, which is
+// read from the connection after its announcing line.
+func (c *Client) readMailbox(rest string) (Mailbox, error) {
+	rest = strings.TrimLeft(rest, " ")
+	if !strings.HasPrefix(rest, "(") {
+		return Mailbox{}, errors.New("服务器的邮箱清单无法解析")
+	}
+	end := strings.IndexByte(rest, ')')
+	if end < 0 {
+		return Mailbox{}, errors.New("服务器的邮箱清单无法解析")
+	}
+	flags := strings.Fields(rest[1:end])
+	rest = strings.TrimLeft(rest[end+1:], " ")
+	delim, rest, err := readAString(rest)
+	if err != nil {
+		return Mailbox{}, err
+	}
+	rest = strings.TrimLeft(rest, " ")
+	name, err := c.readMailboxName(rest)
+	if err != nil {
+		return Mailbox{}, err
+	}
+	return Mailbox{Name: name, Delim: delim, Flags: flags}, nil
+}
+
+// readMailboxName reads a quoted name or a literal. The literal's bytes come
+// after the line that announces its length, followed by a line ending.
+func (c *Client) readMailboxName(rest string) (string, error) {
+	if strings.HasPrefix(rest, "{") {
+		end := strings.IndexByte(rest, '}')
+		if end < 0 {
+			return "", errors.New("服务器的邮箱清单无法解析")
+		}
+		size, err := strconv.Atoi(strings.TrimSuffix(rest[1:end], "+"))
+		if err != nil || size < 0 || size > MaxLine {
+			return "", errors.New("服务器的邮箱清单无法解析")
+		}
+		buf := make([]byte, size)
+		c.conn.SetDeadline(time.Now().Add(c.timeout))
+		if _, err := io.ReadFull(c.reader, buf); err != nil {
+			return "", err
+		}
+		if _, err := c.readLine(); err != nil {
+			return "", err
+		}
+		return string(buf), nil
+	}
+	name, _, err := readAString(rest)
+	return name, err
+}
+
+// readAString reads one atom or quoted string, returning it and the rest of
+// the line. NIL reads as the empty string.
+func readAString(value string) (string, string, error) {
+	if strings.HasPrefix(value, "NIL") {
+		return "", value[3:], nil
+	}
+	if !strings.HasPrefix(value, `"`) {
+		return "", value, errors.New("服务器的邮箱清单无法解析")
+	}
+	var out strings.Builder
+	for index := 1; index < len(value); index++ {
+		switch value[index] {
+		case '\\':
+			index++
+			if index >= len(value) {
+				return "", "", errors.New("服务器的邮箱清单无法解析")
+			}
+			out.WriteByte(value[index])
+		case '"':
+			return out.String(), value[index+1:], nil
+		default:
+			out.WriteByte(value[index])
+		}
+	}
+	return "", "", errors.New("服务器的邮箱清单无法解析")
+}
+
+// Move moves the given messages out of the selected mailbox into another one.
+// UID MOVE is one round trip where the server offers it; otherwise the letters
+// are copied, the originals marked deleted and only those UIDs expunged, which
+// needs UIDPLUS. A server with neither is refused: a bare EXPUNGE could take
+// letters the person deleted elsewhere with it.
+func (c *Client) Move(ctx context.Context, uids []uint32, mailbox string) error {
+	if len(uids) == 0 {
+		return errors.New("没有指定邮件")
+	}
+	if strings.TrimSpace(mailbox) == "" {
+		return errors.New("没有指定要移动到哪里")
+	}
+	set := uidSet(sortedUIDs(uids))
+	target := quote(mailbox)
+	if c.caps["MOVE"] {
+		return c.simple(ctx, "MOVE", fmt.Sprintf("UID MOVE %s %s", set, target))
+	}
+	if !c.caps["UIDPLUS"] {
+		return errors.New("服务器不支持移动邮件：既没有 MOVE，也不能只清除移动过的那几封")
+	}
+	if err := c.simple(ctx, "COPY", fmt.Sprintf("UID COPY %s %s", set, target)); err != nil {
 		return err
 	}
-	status, text, err := c.readTagged(tag, "STORE")
+	if err := c.simple(ctx, "STORE", fmt.Sprintf("UID STORE %s +FLAGS.SILENT (\\Deleted)", set)); err != nil {
+		return err
+	}
+	return c.simple(ctx, "EXPUNGE", fmt.Sprintf("UID EXPUNGE %s", set))
+}
+
+// simple runs one tagged command that answers with nothing but a status.
+func (c *Client) simple(ctx context.Context, command, line string) error {
+	tag := c.nextTag()
+	if err := c.writeLine(tag + " " + line); err != nil {
+		return err
+	}
+	status, text, err := c.readTagged(tag, command)
 	if err != nil {
 		return err
 	}
 	if status != "OK" {
-		return &CommandError{Command: "STORE", Status: status, Message: text}
+		return &CommandError{Command: command, Status: status, Message: text}
 	}
 	return nil
 }
@@ -608,6 +770,14 @@ func summarise(text string) string {
 func quote(value string) string {
 	replacer := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "\r", " ", "\n", " ")
 	return "\"" + replacer.Replace(value) + "\""
+}
+
+// sortedUIDs is a copy in ascending order: the page sends a selection in the
+// order it was clicked, and a sorted set collapses runs into ranges.
+func sortedUIDs(uids []uint32) []uint32 {
+	ordered := append([]uint32(nil), uids...)
+	sort.Slice(ordered, func(left, right int) bool { return ordered[left] < ordered[right] })
+	return ordered
 }
 
 func uidSet(uids []uint32) string {

@@ -262,6 +262,32 @@
     background: var(--accent);
     animation: breathe 1.4s var(--ease) infinite;
   }
+  .pick-bar {
+    display: flex; align-items: center; gap: 4px;
+    padding: 6px 10px; border-bottom: 1px solid var(--line);
+    background: var(--surface-raised);
+  }
+  .pick-count { font-size: 11.5px; color: var(--ink-soft); }
+  .pick-bar .ghost { height: 24px; padding: 0 8px; font-size: 11.5px; }
+  .menu {
+    position: fixed; z-index: 40; min-width: 176px;
+    padding: 4px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: 0 12px 30px color-mix(in srgb, var(--ink) 16%, transparent);
+  }
+  .menu button {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; padding: 6px 8px;
+    border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink);
+    font-size: 12.5px; text-align: left; cursor: pointer;
+  }
+  .menu button:hover, .menu button:focus-visible { background: var(--wash); outline: none; }
+  .menu-title { margin: 0; padding: 4px 8px 6px; font-size: 11px; color: var(--ink-soft); }
+  .menu-note { margin: 0; padding: 4px 8px 8px; font-size: 11.5px; color: var(--ink-soft); }
+  .menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }
   .row { border-top: 1px solid var(--line); }
   .row:first-child { border-top: 0; }
   .row-btn {
@@ -295,6 +321,9 @@
     margin-top: 3px; font-size: 11.5px; color: var(--ink-soft);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  .row.picked { background: var(--accent-wash); }
+  .row-check { color: var(--accent); display: inline-flex; }
+  .row-check .icon { width: 12px; height: 12px; stroke-width: 2; }
   .row.on { background: var(--accent-wash); }
   .row.on .row-btn::before {
     content: "";
@@ -881,7 +910,7 @@
           <button class="secondary" id="setup-recheck" type="button">重新检查</button>
         </div>
         <p class="form-error" id="setup-error" hidden></p>
-        <p class="setup-foot">授权码与浏览器登录得到的令牌都只保存在扩展的私有目录里，不进入列表、日志或备份；卸载扩展时一并删除。这一版只读收信，不会删除、移动或发送任何邮件。</p>
+        <p class="setup-foot">授权码与浏览器登录得到的令牌都只保存在扩展的私有目录里，不进入列表、日志或备份；卸载扩展时一并删除。这一版只读收信：可以把信移到其他文件夹，但不会删除或发送任何邮件。</p>
       </div>
     </section>
 
@@ -909,6 +938,15 @@
         <div class="list-meta">
           <span class="eyebrow" id="list-title">来信</span>
           <span class="count" id="list-count"></span>
+        </div>
+        <div class="pick-bar" id="pick-bar" hidden>
+          <span class="pick-count" id="pick-count"></span>
+          <span class="grow"></span>
+          <button class="ghost" id="pick-read" type="button">已读</button>
+          <button class="ghost" id="pick-unread" type="button">未读</button>
+          <button class="ghost" id="pick-star" type="button">标星</button>
+          <button class="ghost" id="pick-move" type="button">移动</button>
+          <button class="ghost" id="pick-clear" type="button">取消</button>
         </div>
         <ol class="list" id="list"></ol>
         <div class="list-error" id="list-error" hidden>
@@ -1163,9 +1201,9 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.2</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.3</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
-        <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
+        <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
       <div class="setting">
         <span class="grow">
@@ -1179,6 +1217,7 @@
 </div>
 
 <div class="toast" id="toast" hidden></div>
+<div class="menu" id="menu" role="menu" hidden></div>
 
 <aside class="debug-panel" id="debug-panel" hidden aria-label="调试面板">
   <div class="debug-head">
@@ -1234,7 +1273,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.2",
+    version: "1.2.3",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1255,6 +1294,14 @@
     shelf: "all",
     query: "",
     selectedUid: 0,
+    // picked maps a uid to true for the rows a batch action will touch; the
+    // anchor is where a shift-click range starts. folders caches the move
+    // menu's list for the signed-in account.
+    picked: {},
+    anchorUid: 0,
+    picking: false,
+    folders: null,
+    menuToken: 0,
     message: null,
     readerState: "idle",
     readerError: "",
@@ -1570,6 +1617,14 @@
     var visible = items();
     var scroll = list.scrollTop;
     list.textContent = "";
+    // A selection only ever names rows that are on screen: filtering, marking
+    // and syncing all change what that is.
+    var kept = {};
+    visible.forEach(function (message) {
+      if (state.picked[message.uid]) kept[message.uid] = true;
+    });
+    state.picked = kept;
+    renderPickBar();
 
     var shelf = null;
     for (var index = 0; index < SHELVES.length; index += 1) {
@@ -1700,6 +1755,7 @@
     var item = node("li", "row");
     if (!message.seen) item.classList.add("unread");
     if (message.uid === state.selectedUid) item.classList.add("on");
+    if (state.picked[message.uid]) item.classList.add("picked");
     var button = node("button", "row-btn");
     button.type = "button";
     button.setAttribute("aria-label", message.subject || "（无主题）");
@@ -1716,7 +1772,13 @@
       flag.appendChild(icon("i-star"));
       side.appendChild(flag);
     }
-    if (!message.seen) side.appendChild(node("span", "dot"));
+    if (state.picked[message.uid]) {
+      var check = node("span", "row-check");
+      check.appendChild(icon("i-check"));
+      side.appendChild(check);
+    } else if (!message.seen) {
+      side.appendChild(node("span", "dot"));
+    }
     side.appendChild(node("span", "row-time", shortTime(message.date)));
     top.appendChild(side);
     main.appendChild(top);
@@ -1725,9 +1787,277 @@
       main.appendChild(node("span", "row-preview", message.preview));
     }
     button.appendChild(main);
-    button.addEventListener("click", function () { openMessage(message.uid); });
+    button.addEventListener("click", function (event) {
+      if (event.metaKey || event.ctrlKey) { event.preventDefault(); togglePick(message.uid); return; }
+      if (event.shiftKey) { event.preventDefault(); pickRange(message.uid); return; }
+      if (pickedUids().length) clearPicked();
+      openMessage(message.uid);
+    });
     item.appendChild(button);
+    item.addEventListener("contextmenu", function (event) {
+      event.preventDefault();
+      openRowMenu(message.uid, event.clientX, event.clientY);
+    });
     return item;
+  }
+
+  /* ---- selection and the batch menu ---------------------------------- */
+
+  // pickedUids is the click order of the chosen rows, filtered to what the
+  // current shelf and query show.
+  function pickedUids() {
+    return items().filter(function (message) {
+      return state.picked[message.uid];
+    }).map(function (message) { return message.uid; });
+  }
+
+  function togglePick(uid) {
+    if (state.picked[uid]) delete state.picked[uid];
+    else state.picked[uid] = true;
+    state.anchorUid = uid;
+    renderList();
+  }
+
+  function pickRange(uid) {
+    var visible = items();
+    var from = -1;
+    var to = -1;
+    for (var index = 0; index < visible.length; index += 1) {
+      if (visible[index].uid === state.anchorUid) from = index;
+      if (visible[index].uid === uid) to = index;
+    }
+    if (to < 0) return;
+    if (from < 0) from = to;
+    for (var cursor = Math.min(from, to); cursor <= Math.max(from, to); cursor += 1) {
+      state.picked[visible[cursor].uid] = true;
+    }
+    state.anchorUid = uid;
+    renderList();
+  }
+
+  function clearPicked() {
+    state.picked = {};
+    state.anchorUid = 0;
+    renderList();
+  }
+
+  function renderPickBar() {
+    if (!els.pickBar) return;
+    var uids = pickedUids();
+    els.pickBar.hidden = uids.length === 0;
+    els.pickCount.textContent = uids.length ? "已选 " + uids.length + " 封" : "";
+    var busy = uids.length === 0 || state.picking;
+    [els.pickRead, els.pickUnread, els.pickStar, els.pickMove].forEach(function (button) {
+      button.disabled = busy;
+    });
+    els.pickStar.textContent = uids.length && uids.every(function (uid) { return isFlagged(uid); })
+      ? "取消标星" : "标星";
+  }
+
+  // setRowsSeen flips the rows, the shelf counts and the open letter's badge
+  // in one pass, answering whether anything changed so a failed mark can put
+  // the flags back.
+  function setRowsSeen(uids, seen) {
+    var changed = false;
+    uids.forEach(function (uid) {
+      var row = findMessage(uid);
+      if (row && row.seen !== seen) { row.seen = seen; changed = true; }
+      var cached = cacheGet(uid);
+      if (cached && cached.seen !== seen) cached.seen = seen;
+      if (state.message && state.message.uid === uid && state.message.seen !== seen) {
+        state.message.seen = seen;
+        changed = true;
+      }
+    });
+    if (!changed) return false;
+    renderShelves();
+    renderList();
+    if (state.readerState === "ready" && state.message) {
+      els.letterBadge.classList.toggle("hot", !state.message.seen);
+      renderTools();
+    }
+    return true;
+  }
+
+  function markPicked(uids, seen) {
+    if (!uids.length || state.picking) return;
+    state.picking = true;
+    renderPickBar();
+    var changed = setRowsSeen(uids, seen);
+    ask("mark", { id: state.accountId, uids: uids, seen: seen }).then(function () {
+      toast(seen ? "已标为已读" : "已标为未读");
+    }).catch(function (error) {
+      if (changed) setRowsSeen(uids, !seen);
+      toastError(error);
+    }).then(function () {
+      state.picking = false;
+      renderPickBar();
+    });
+  }
+
+  function flagPicked(uids, flagged) {
+    uids.forEach(function (uid) {
+      var key = keyOf(uid);
+      if (flagged) state.local.flagged[key] = true;
+      else delete state.local.flagged[key];
+    });
+    saveLocal();
+    renderShelves();
+    renderList();
+    toast(flagged ? "已标星" : "已取消标星");
+    advanceIfHidden();
+  }
+
+  function snoozePicked(uids) {
+    var until = snoozeTime("tomorrow");
+    uids.forEach(function (uid) { state.local.snoozed[keyOf(uid)] = until; });
+    saveLocal();
+    renderShelves();
+    renderList();
+    toast("已放入稍后");
+    advanceIfHidden();
+  }
+
+  function movePicked(uids, folder) {
+    if (!uids.length || state.picking) return;
+    state.picking = true;
+    renderPickBar();
+    ask("move", { id: state.accountId, uids: uids, folder: folder.name }).then(function (data) {
+      forgetMessages(uids);
+      toast("已移动 " + (data.moved || uids.length) + " 封到 " + folder.label);
+    }).catch(toastError).then(function () {
+      state.picking = false;
+      renderPickBar();
+    });
+  }
+
+  // forgetMessages drops letters the server has moved out of the inbox: their
+  // rows, their cached copies, their paging room and the count in the band.
+  function forgetMessages(uids) {
+    var gone = {};
+    uids.forEach(function (uid) { gone[uid] = true; });
+    var removed = state.messages.filter(function (message) { return gone[message.uid]; }).length;
+    state.messages = state.messages.filter(function (message) { return !gone[message.uid]; });
+    state.total = Math.max(0, state.total - removed);
+    var prefix = state.accountId + "|";
+    state.cache = state.cache.filter(function (entry) {
+      if (entry.key.indexOf(prefix) !== 0) return true;
+      return !gone[Number(entry.key.slice(prefix.length))];
+    });
+    state.picked = {};
+    state.anchorUid = 0;
+    if (state.message && gone[state.message.uid]) {
+      state.message = null;
+      state.readerState = "idle";
+      state.selectedUid = 0;
+    }
+    state.atEnd = state.total > 0 && state.messages.length >= state.total;
+    renderBand();
+    renderShelves();
+    renderList();
+    renderReader();
+    if (state.readerState === "idle") {
+      var first = items()[0];
+      if (first) openMessage(first.uid);
+    }
+    maybeLoadOlder();
+  }
+
+  /* ---- the context menu --------------------------------------------- */
+
+  function menuTitle(text) { return node("p", "menu-title", text); }
+
+  function menuNote(text) { return node("p", "menu-note", text); }
+
+  function menuSep() { return node("div", "menu-sep"); }
+
+  function menuItem(label, action) {
+    var button = node("button", "", label);
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.addEventListener("click", function () {
+      closeMenu();
+      action();
+    });
+    return button;
+  }
+
+  function closeMenu() {
+    state.menuToken += 1;
+    if (els.menu) els.menu.hidden = true;
+  }
+
+  // showMenu draws one menu and answers its token: a slower answer (the folder
+  // list) only replaces the menu it was asked for.
+  function showMenu(x, y, parts) {
+    var menu = els.menu;
+    state.menuToken += 1;
+    var token = state.menuToken;
+    menu.textContent = "";
+    parts.forEach(function (part) { menu.appendChild(part); });
+    menu.hidden = false;
+    var box = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - box.width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - box.height - 8)) + "px";
+    var first = menu.querySelector("button");
+    if (first) first.focus();
+    return token;
+  }
+
+  function openRowMenu(uid, x, y) {
+    if (!state.picked[uid]) {
+      state.picked = {};
+      state.picked[uid] = true;
+      state.anchorUid = uid;
+      renderList();
+    }
+    var uids = pickedUids();
+    if (uids.length) openActionsMenu(uids, x, y);
+  }
+
+  function openActionsMenu(uids, x, y) {
+    var parts = [menuTitle(uids.length === 1 ? "1 封来信" : "已选 " + uids.length + " 封")];
+    if (uids.length === 1) {
+      parts.push(menuItem("打开", function () { openMessage(uids[0]); clearPicked(); }));
+    }
+    parts.push(menuItem("标为已读", function () { markPicked(uids, true); }));
+    parts.push(menuItem("标为未读", function () { markPicked(uids, false); }));
+    var allFlagged = uids.every(function (uid) { return isFlagged(uid); });
+    parts.push(menuItem(allFlagged ? "取消标星" : "标星", function () { flagPicked(uids, !allFlagged); }));
+    parts.push(menuItem("放入稍后", function () { snoozePicked(uids); }));
+    parts.push(menuSep());
+    parts.push(menuItem("移动到…", function () { openFolderMenu(uids, x, y); }));
+    parts.push(menuItem("取消选择", function () { clearPicked(); }));
+    showMenu(x, y, parts);
+  }
+
+  function openFolderMenu(uids, x, y) {
+    var token = showMenu(x, y, [menuTitle("移动到"), menuNote("正在读取文件夹…")]);
+    loadFolders().then(function (folders) {
+      if (token !== state.menuToken) return;
+      var parts = [menuTitle(folders.length ? "移动到" : "这个邮箱没有别的文件夹")];
+      folders.forEach(function (folder) {
+        parts.push(menuItem(folder.label, function () { movePicked(uids, folder); }));
+      });
+      parts.push(menuSep());
+      parts.push(menuItem("← 返回", function () { openActionsMenu(uids, x, y); }));
+      showMenu(x, y, parts);
+    }).catch(function (error) {
+      if (token !== state.menuToken) return;
+      showMenu(x, y, [
+        menuTitle("移动到"),
+        menuNote("文件夹没有读到：" + error.message),
+        menuItem("← 返回", function () { openActionsMenu(uids, x, y); })
+      ]);
+    });
+  }
+
+  function loadFolders() {
+    if (state.folders) return Promise.resolve(state.folders);
+    return ask("folders", { id: state.accountId }).then(function (data) {
+      state.folders = data.folders || [];
+      return state.folders;
+    });
   }
 
   /* ---- rendering: reader -------------------------------------------- */
@@ -2731,8 +3061,24 @@
 
   function openMessage(uid) {
     if (!uid || !state.accountId) return;
+    closeMenu();
     var sameMessage = state.readerState === "ready" && state.message && state.message.uid === uid;
+    var row = findMessage(uid);
+    var wasSeen = row ? row.seen : true;
     state.selectedUid = uid;
+    // Opening is reading: the row and the shelf counts change with the click,
+    // not when the server answers. A letter that still has to be fetched is
+    // marked by the runtime while it reads it; a cached one needs its own mark,
+    // and a failure puts the flags back.
+    if (state.prefs.markSeen && row && !row.seen) {
+      setRowsSeen([uid], true);
+      if (cacheGet(uid)) {
+        ask("mark", { id: state.accountId, uids: [uid], seen: true }).catch(function (error) {
+          setRowsSeen([uid], false);
+          toastError(error);
+        });
+      }
+    }
     renderList();
     if (sameMessage) { renderTools(); return; }
 
@@ -2743,40 +3089,26 @@
       state.readerState = "ready";
       state.message = cached;
       renderReader();
-      // Opening is reading: a cached copy that is still unread is marked once
-      // the server confirms, and the shelf count follows the row.
-      if (state.prefs.markSeen && !cached.seen) {
-        ask("seen", { id: state.accountId, uid: uid, seen: true }).then(function () {
-          cached.seen = true;
-          var row = findMessage(uid);
-          if (row) row.seen = true;
-          renderShelves();
-          renderList();
-          renderReader();
-        }).catch(toastError);
-      }
       return;
     }
     state.readerState = "loading";
     renderReader();
     var token = ++state.loadToken;
     ask("message", { id: state.accountId, uid: uid }).then(function (data) {
-      if (token !== state.loadToken) return;
       if (!data.message) throw new Error("这封邮件没有返回内容");
+      // The letter goes into the cache whatever the reader is showing now: a
+      // quick switch to the next row must not leave this row's flags stale.
       cachePut(data.message);
+      var fresh = findMessage(uid);
+      if (fresh && fresh.seen !== data.message.seen) setRowsSeen([uid], data.message.seen);
+      if (token !== state.loadToken) return;
       state.message = data.message;
       state.readerState = "ready";
       renderReader();
-      var row = findMessage(uid);
-      if (row && row.seen !== data.message.seen) {
-        row.seen = data.message.seen;
-        // The shelves count unread letters, so the badge has to hear about a
-        // letter that was read by opening it.
-        renderShelves();
-        renderList();
-      }
     }).catch(function (error) {
       if (token !== state.loadToken) return;
+      // A failed fetch was marked by nothing on the server; undo the guess.
+      if (state.prefs.markSeen && !wasSeen) setRowsSeen([uid], false);
       state.readerState = "error";
       state.readerError = error.message;
       renderReader();
@@ -2806,16 +3138,14 @@
     var message = state.message;
     if (!message || state.accountId === "") return;
     els.toolRead.disabled = true;
-    ask("seen", { id: state.accountId, uid: message.uid, seen: seen }).then(function () {
-      message.seen = seen;
+    var changed = setRowsSeen([message.uid], seen);
+    ask("mark", { id: state.accountId, uids: [message.uid], seen: seen }).then(function () {
       cachePut(message);
-      var row = findMessage(message.uid);
-      if (row) row.seen = seen;
-      renderShelves();
-      renderList();
-      renderReader();
       toast(seen ? "已标为已读" : "已标为未读");
-    }).catch(toastError).then(function () { els.toolRead.disabled = false; });
+    }).catch(function (error) {
+      if (changed) setRowsSeen([message.uid], !seen);
+      toastError(error);
+    }).then(function () { els.toolRead.disabled = false; });
   }
 
   function saveLocal() {
@@ -3072,6 +3402,9 @@
     state.olderError = "";
     state.atEnd = false;
     state.syncedAt = "";
+    state.picked = {};
+    state.anchorUid = 0;
+    state.folders = null;
     state.selectedUid = 0;
     state.message = null;
     state.readerState = "idle";
@@ -3128,7 +3461,9 @@
       "manage-accounts", "picker-manage",
       "shelves", "account-btn", "account-badge", "account-name", "account-address",
       "search", "list-title", "list-count", "list", "list-empty", "list-error", "list-error-text",
-      "list-retry", "reader", "reader-tools", "reader-idle", "reader-loading", "reader-error",
+      "list-retry", "pick-bar", "pick-count", "pick-read", "pick-unread", "pick-star",
+      "pick-move", "pick-clear", "menu",
+      "reader", "reader-tools", "reader-idle", "reader-loading", "reader-error",
       "reader-error-text", "reader-retry", "letter", "letter-eyebrow", "letter-subject",
       "letter-badge", "letter-from", "letter-address", "letter-date", "letter-body",
       "letter-note", "letter-links", "letter-links-title", "link-list", "letter-files",
@@ -3145,6 +3480,26 @@
     });
     els.refresh.addEventListener("click", function () { sync(); });
     els.settings.addEventListener("click", openSettings);
+    els.pickRead.addEventListener("click", function () { markPicked(pickedUids(), true); });
+    els.pickUnread.addEventListener("click", function () { markPicked(pickedUids(), false); });
+    els.pickStar.addEventListener("click", function () {
+      var uids = pickedUids();
+      if (!uids.length) return;
+      var allFlagged = uids.every(function (uid) { return isFlagged(uid); });
+      flagPicked(uids, !allFlagged);
+    });
+    els.pickMove.addEventListener("click", function () {
+      var uids = pickedUids();
+      if (!uids.length) return;
+      var box = els.pickMove.getBoundingClientRect();
+      openFolderMenu(uids, box.left, box.bottom + 6);
+    });
+    els.pickClear.addEventListener("click", clearPicked);
+    document.addEventListener("mousedown", function (event) {
+      if (els.menu && !els.menu.hidden && !els.menu.contains(event.target)) closeMenu();
+    });
+    els.list.addEventListener("scroll", closeMenu);
+    els.list.addEventListener("scroll", maybeLoadOlder);
     els.sheetClose.addEventListener("click", closeSettings);
     els.sheet.addEventListener("click", function (event) {
       if (event.target === els.sheet) closeSettings();
@@ -3164,7 +3519,6 @@
     els.manageAccounts.addEventListener("click", accountsView.show);
     els.pickerManage.addEventListener("click", accountsView.show);
     els.listRetry.addEventListener("click", function () { sync(); });
-    els.list.addEventListener("scroll", maybeLoadOlder);
     els.readerRetry.addEventListener("click", function () {
       var uid = state.selectedUid || (state.message ? state.message.uid : 0);
       if (uid) { state.cache = state.cache.filter(function (entry) { return entry.key !== keyOf(uid); }); openMessage(uid); }
@@ -3285,14 +3639,24 @@
       openPicker();
       return;
     }
+    // Selecting the whole shelf is the one other place a modifier belongs.
+    if (!typing && (event.metaKey || event.ctrlKey) && (event.key === "a" || event.key === "A") &&
+      state.view === "mail" && els.sheet.hidden) {
+      event.preventDefault();
+      items().forEach(function (message) { state.picked[message.uid] = true; });
+      renderList();
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.altKey) return;
 
     if (event.key === "Escape") {
+      if (!els.menu.hidden) { closeMenu(); return; }
       if (!els.sheet.hidden) { closeSettings(); return; }
       if (!els.snoozePopover.hidden) { els.snoozePopover.hidden = true; return; }
       if (typing && target !== els.search) return;
       if (typing && target === els.search) { target.blur(); return; }
       if (state.view !== "mail") return;
+      if (pickedUids().length) { clearPicked(); return; }
       clearReader();
       return;
     }
@@ -3321,6 +3685,10 @@
     }
     if (event.key === "u" || event.key === "U") {
       if (state.message) { event.preventDefault(); setSeen(!state.message.seen); }
+      return;
+    }
+    if (event.key === "x" || event.key === "X") {
+      if (state.selectedUid) { event.preventDefault(); togglePick(state.selectedUid); }
       return;
     }
     if (event.key === "f" || event.key === "F") {

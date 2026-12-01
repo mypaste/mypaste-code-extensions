@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.2.2"
+const Version = "1.2.3"
 
 const (
 	commandRequest = "mail.call"
@@ -113,6 +113,10 @@ type request struct {
 	Seen    *bool         `json:"seen,omitempty"`
 	Prefs   *store.Prefs  `json:"prefs,omitempty"`
 	Local   *store.Local  `json:"local,omitempty"`
+	// UIDs is the selected letters a batch action works on; Folder is the
+	// mailbox a move puts them into, spelled as the server listed it.
+	UIDs   []uint32 `json:"uids,omitempty"`
+	Folder string   `json:"folder,omitempty"`
 	// Callback is the address the browser ended on, pasted by the person to
 	// finish a login whose redirect never reached this runtime.
 	Callback string `json:"callback,omitempty"`
@@ -159,6 +163,10 @@ type answer struct {
 	Fetched  int    `json:"fetched,omitempty"`
 	Skipped  int    `json:"skipped,omitempty"`
 	SyncedAt string `json:"syncedAt,omitempty"`
+	// Folders is the move menu's list; Moved counts the letters a move took
+	// out of the inbox.
+	Folders []folderView `json:"folders,omitempty"`
+	Moved   int          `json:"moved,omitempty"`
 	// AtEnd belongs to the older action: it reports that the window below the
 	// cached list is empty, so the page can say the list has reached the end
 	// instead of asking again.
@@ -240,11 +248,15 @@ func dispatch(ctx context.Context, repo *repository, asked request) (answer, err
 		return repo.message(ctx, asked.ID, asked.UID)
 	case "translate":
 		return repo.translate(ctx, asked.Text, asked.Target)
-	case "seen":
+	case "mark":
 		if asked.Seen == nil {
 			return answer{}, errors.New("没有说明要标为已读还是未读")
 		}
-		return repo.markSeen(ctx, asked.ID, asked.UID, *asked.Seen)
+		return repo.mark(ctx, asked.ID, asked.UIDs, *asked.Seen)
+	case "folders":
+		return repo.folders(ctx, asked.ID)
+	case "move":
+		return repo.move(ctx, asked.ID, asked.UIDs, asked.Folder)
 	default:
 		return answer{}, errors.New("未知的操作")
 	}
@@ -1263,9 +1275,14 @@ func (r *repository) message(ctx context.Context, id string, uid uint32) (answer
 	return answer{OK: true, Message: &view}, nil
 }
 
-func (r *repository) markSeen(ctx context.Context, id string, uid uint32, seen bool) (answer, error) {
-	if uid == 0 {
+// mark sets or clears \Seen on a batch of letters in one IMAP round trip. A
+// failed cache write does not undo what the server already accepted.
+func (r *repository) mark(ctx context.Context, id string, uids []uint32, seen bool) (answer, error) {
+	if len(uids) == 0 {
 		return answer{}, errors.New("没有指定邮件")
+	}
+	if len(uids) > store.MaxCacheMessages {
+		return answer{}, fmt.Errorf("一次最多标记 %d 封", store.MaxCacheMessages)
 	}
 	account, err := r.find(ctx, id)
 	if err != nil {
@@ -1276,10 +1293,159 @@ func (r *repository) markSeen(ctx context.Context, id string, uid uint32, seen b
 		return answer{}, err
 	}
 	defer client.Logout()
-	if err := client.StoreSeen(ctx, uid, seen); err != nil {
+	if err := client.StoreMany(ctx, uids, seen); err != nil {
 		return answer{}, err
 	}
+	if caches, err := r.caches(ctx); err == nil {
+		if cache, ok := caches[account.ID]; ok {
+			markCached(cache.Messages, uids, seen)
+			caches[account.ID] = cache
+			_ = r.saveCaches(ctx, caches)
+		}
+	}
 	return answer{OK: true}, nil
+}
+
+// markCached keeps the window's flags in step with what the server accepted.
+func markCached(messages []store.Message, uids []uint32, seen bool) {
+	wanted := make(map[uint32]bool, len(uids))
+	for _, uid := range uids {
+		wanted[uid] = true
+	}
+	for index := range messages {
+		if wanted[messages[index].UID] {
+			messages[index].Seen = seen
+		}
+	}
+}
+
+// folderView is one row of the move menu: Name travels back unchanged, Label
+// is what the person reads.
+type folderView struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+}
+
+// folders lists where a letter can be moved. INBOX is where letters already
+// are, and a \Noselect container cannot hold one, so neither is offered.
+func (r *repository) folders(ctx context.Context, id string) (answer, error) {
+	account, err := r.find(ctx, id)
+	if err != nil {
+		return answer{}, err
+	}
+	client, _, _, err := r.connect(ctx, account)
+	if err != nil {
+		return answer{}, err
+	}
+	defer client.Logout()
+	boxes, err := client.Mailboxes(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	return answer{OK: true, Folders: folderViews(boxes)}, nil
+}
+
+// folderViews turns LIST entries into menu rows, special-use folders first.
+// The page never sees a raw server name in its text: only the decoded label.
+func folderViews(boxes []imap.Mailbox) []folderView {
+	ranks := map[string]int{
+		`\Sent`: 0, `\Drafts`: 1, `\Archive`: 2, `\Trash`: 3, `\Junk`: 4, `\All`: 5,
+	}
+	type ranked struct {
+		view folderView
+		rank int
+	}
+	rows := make([]ranked, 0, len(boxes))
+	for _, box := range boxes {
+		if hasMailboxFlag(box.Flags, `\Noselect`) || strings.EqualFold(box.Name, mailbox) {
+			continue
+		}
+		label := imap.DecodeMailbox(box.Name)
+		if box.Delim != "" {
+			if cut := strings.LastIndex(label, box.Delim); cut >= 0 {
+				label = label[cut+len(box.Delim):]
+			}
+		}
+		rank := len(ranks)
+		for flag, value := range ranks {
+			if hasMailboxFlag(box.Flags, flag) && value < rank {
+				rank = value
+			}
+		}
+		rows = append(rows, ranked{view: folderView{Name: box.Name, Label: label}, rank: rank})
+	}
+	sort.SliceStable(rows, func(left, right int) bool {
+		if rows[left].rank != rows[right].rank {
+			return rows[left].rank < rows[right].rank
+		}
+		return rows[left].view.Label < rows[right].view.Label
+	})
+	views := make([]folderView, len(rows))
+	for index, row := range rows {
+		views[index] = row.view
+	}
+	return views
+}
+
+func hasMailboxFlag(flags []string, want string) bool {
+	for _, flag := range flags {
+		if strings.EqualFold(flag, want) {
+			return true
+		}
+	}
+	return false
+}
+
+// move takes a batch of letters out of the inbox. The cached window forgets
+// them and gives their paging room back, so the list neither shows a row the
+// server no longer has nor counts a page it can no longer load.
+func (r *repository) move(ctx context.Context, id string, uids []uint32, folder string) (answer, error) {
+	if len(uids) == 0 {
+		return answer{}, errors.New("没有指定邮件")
+	}
+	if strings.TrimSpace(folder) == "" {
+		return answer{}, errors.New("没有指定要移动到哪里")
+	}
+	account, err := r.find(ctx, id)
+	if err != nil {
+		return answer{}, err
+	}
+	client, _, _, err := r.connect(ctx, account)
+	if err != nil {
+		return answer{}, err
+	}
+	defer client.Logout()
+	if err := client.Move(ctx, uids, folder); err != nil {
+		return answer{}, err
+	}
+	if caches, err := r.caches(ctx); err == nil {
+		if cache, ok := caches[account.ID]; ok {
+			kept, removed := forgetCached(cache.Messages, uids)
+			cache.Messages = kept
+			cache.Extra -= removed
+			if cache.Extra < 0 {
+				cache.Extra = 0
+			}
+			caches[account.ID] = cache
+			_ = r.saveCaches(ctx, caches)
+		}
+	}
+	return answer{OK: true, Moved: len(uids)}, nil
+}
+
+// forgetCached drops the moved letters and reports how many left.
+func forgetCached(messages []store.Message, uids []uint32) ([]store.Message, int) {
+	gone := make(map[uint32]bool, len(uids))
+	for _, uid := range uids {
+		gone[uid] = true
+	}
+	kept := make([]store.Message, 0, len(messages))
+	for _, message := range messages {
+		if !gone[message.UID] {
+			kept = append(kept, message)
+		}
+	}
+	return kept, len(messages) - len(kept)
 }
 
 func parseDate(value string) (time.Time, bool) {
