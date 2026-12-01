@@ -1201,7 +1201,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.4</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.5</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1273,7 +1273,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.4",
+    version: "1.2.5",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1292,6 +1292,11 @@
     olderError: "",
     atEnd: false,
     shelf: "all",
+    // shelfHeld is the set of rows the current shelf showed when it was
+    // entered. Reading, starring or snoozing a letter changes the counts, but
+    // a row only leaves the list when the person leaves the shelf: a row
+    // vanishing under the pointer would shift every row below it.
+    shelfHeld: {},
     query: "",
     selectedUid: 0,
     // picked maps a uid to true for the rows a batch action will touch; the
@@ -1536,6 +1541,21 @@
     return state.messages.filter(function (message) { return matchesShelf(message, shelf); });
   }
 
+  // Entering a shelf takes its rows once, so the list keeps its order while
+  // letters are read or flagged; the shelf's count stays live.
+  function holdShelf() {
+    state.shelfHeld = {};
+    extendShelf();
+  }
+
+  // A fetch adds the letters that belong to the shelf now; it never withdraws
+  // a row already on screen.
+  function extendShelf() {
+    state.messages.forEach(function (message) {
+      if (matchesShelf(message, state.shelf)) state.shelfHeld[message.uid] = true;
+    });
+  }
+
   function items() {
     var query = state.query.trim().toLowerCase();
     return state.messages.filter(function (message) {
@@ -1547,13 +1567,10 @@
         ].join(" ").toLowerCase();
         if (haystack.indexOf(query) < 0) return false;
       }
-      if (matchesShelf(message, state.shelf)) return true;
-      // The open letter keeps its row while it is being read: marking it read
-      // takes it out of 待读, and a row vanishing under the click would shift
-      // the list under the pointer and read as "jumped to the next one". The
-      // counts above still drop at once; moving to another letter, Escape or
-      // another shelf lets the row go.
-      return message.uid === state.selectedUid;
+      // Reading a letter takes it out of 待读's count at once, but its row
+      // stays where it was for the rest of the shelf visit: dropping it would
+      // shift every row below — and the row being read — under the pointer.
+      return state.shelfHeld[message.uid] === true || matchesShelf(message, state.shelf);
     });
   }
 
@@ -1601,6 +1618,7 @@
         els.search.value = "";
         // The open letter's row only stays for the shelf it was opened in.
         state.selectedUid = 0;
+        holdShelf();
         var first = items()[0];
         renderShelves();
         renderList();
@@ -1640,8 +1658,9 @@
       if (SHELVES[index].id === state.shelf) shelf = SHELVES[index];
     }
     els.listTitle.textContent = state.query.trim() ? "搜索「" + state.query.trim() + "」" : (shelf ? shelf.label : "来信");
-    var total = state.query.trim() ? visible.length : shelfItems(state.shelf).length;
-    els.listCount.textContent = total ? total + " 封" : "";
+    // The band's count is the rows on screen; the shelf's own count above is
+    // what still belongs there.
+    els.listCount.textContent = visible.length ? visible.length + " 封" : "";
 
     els.listError.hidden = !state.syncError;
     els.listErrorText.textContent = state.syncError || "";
@@ -1736,6 +1755,7 @@
       state.olderBusy = false;
       state.messages = data.messages || state.messages;
       state.total = data.total || state.total;
+      extendShelf();
       state.atEnd = data.atEnd === true ||
         (state.total > 0 && state.messages.length >= state.total);
       // A page that added nothing would otherwise be asked for forever.
@@ -1914,7 +1934,6 @@
     renderShelves();
     renderList();
     toast(flagged ? "已标星" : "已取消标星");
-    advanceIfHidden();
   }
 
   function snoozePicked(uids) {
@@ -1924,7 +1943,6 @@
     renderShelves();
     renderList();
     toast("已放入稍后");
-    advanceIfHidden();
   }
 
   function movePicked(uids, folder) {
@@ -3129,18 +3147,11 @@
     state.message = null;
     state.readerState = "idle";
     state.readerError = "";
+    // Closing the letter ends the shelf visit's protection: rows that no
+    // longer belong here leave now, in one step rather than one per click.
+    holdShelf();
     renderReader();
     renderList();
-  }
-
-  /* A mark can move the open letter out of the shelf being read; then the
-     next letter in that shelf takes its place. */
-  function advanceIfHidden() {
-    var message = state.message;
-    if (!message) return;
-    if (matchesShelf(message, state.shelf)) { renderTools(); return; }
-    var next = items()[0] || null;
-    if (next) openMessage(next.uid); else clearReader();
   }
 
   function setSeen(seen) {
@@ -3171,7 +3182,6 @@
     renderList();
     saveLocal();
     toast(state.local.flagged[key] ? "已标星" : "已取消标星");
-    advanceIfHidden();
   }
 
   function snoozeTime(kind) {
@@ -3193,7 +3203,6 @@
     renderShelves();
     renderList();
     toast(kind === "clear" ? "已取消稍后" : "已放入稍后");
-    advanceIfHidden();
   }
 
   /* ---- sync ---------------------------------------------------------- */
@@ -3212,6 +3221,7 @@
       lastSyncedAt = Date.now();
       state.messages = data.messages || [];
       state.total = data.total || 0;
+      extendShelf();
       state.syncedAt = data.syncedAt || "";
       state.skipped = data.skipped || 0;
       state.olderError = "";
@@ -3415,6 +3425,7 @@
     state.anchorUid = 0;
     state.folders = null;
     state.selectedUid = 0;
+    state.shelfHeld = {};
     state.message = null;
     state.readerState = "idle";
     state.syncError = "";

@@ -452,23 +452,44 @@ class PageTests(unittest.TestCase):
         failed = SOURCE.index("if (changed) setRowsSeen(uids, !seen);")
         self.assertIn("toastError(error);", SOURCE[failed:failed + 200])
 
-    def test_the_open_letter_keeps_its_row_while_it_is_read(self) -> None:
-        # Marking a letter read takes it out of 待读. Its row stays while it is
-        # the open one, so the list does not shift under the click; the shelf
-        # counts still drop at once. Another shelf, Escape or another letter
-        # lets it go.
+    def test_a_shelf_keeps_its_rows_while_letters_are_read(self) -> None:
+        # Marking a letter read takes it out of 待读's count at once, but the
+        # row keeps its place for the rest of the shelf visit: dropping it
+        # would shift every row below — including the clicked one — under the
+        # pointer and read as "jumped to the first row".
+        held = re.search(r"function holdShelf\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(held)
+        self.assertIn("state.shelfHeld = {};", held.group(1))
+        self.assertIn("extendShelf();", held.group(1))
+        extended = re.search(r"function extendShelf\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(extended)
+        self.assertIn("matchesShelf(message, state.shelf)", extended.group(1))
+        self.assertIn("state.shelfHeld[message.uid] = true;", extended.group(1))
         filtered = re.search(r"function items\(\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(filtered)
         body = filtered.group(1)
-        self.assertIn("if (matchesShelf(message, state.shelf)) return true;", body)
-        self.assertIn("return message.uid === state.selectedUid;", body)
-        # The exception cannot leak into the next shelf: picking a shelf
-        # forgets the open letter before it chooses the first row.
+        self.assertIn("state.shelfHeld[message.uid] === true", body)
+        self.assertIn("|| matchesShelf(message, state.shelf)", body)
+        # Entering a shelf takes its snapshot before choosing the first row.
         shelf_click = re.search(
             r"state\.shelf = shelf\.id;(.*?)var first = items\(\)\[0\];",
             SOURCE, re.S)
         self.assertIsNotNone(shelf_click)
-        self.assertIn("state.selectedUid = 0;", shelf_click.group(1))
+        self.assertIn("holdShelf();", shelf_click.group(1))
+        # A fetch only adds rows; it never withdraws one already on screen.
+        self.assertEqual(SOURCE.count("extendShelf();"), 3)
+        # Closing the letter ends the visit's protection in one redraw.
+        cleared = re.search(r"function clearReader\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(cleared)
+        self.assertIn("holdShelf();", cleared.group(1))
+        # Switching accounts starts from an empty shelf.
+        switched = re.search(
+            r"function selectAccount\(nextId\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(switched)
+        self.assertIn("state.shelfHeld = {};", switched.group(1))
+        # Nothing advances the reader on its own: a flag change is not a
+        # reason to jump to another letter.
+        self.assertNotIn("advanceIfHidden", SOURCE)
         # The row's unread dot is drawn from the flag itself, so the redraw
         # that flips the flag is the one that drops the dot.
         row = re.search(r"function rowNode\(message\) \{(.*?)\n  \}", SOURCE, re.S)
