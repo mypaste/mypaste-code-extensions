@@ -452,6 +452,31 @@ class PageTests(unittest.TestCase):
         failed = SOURCE.index("if (changed) setRowsSeen(uids, !seen);")
         self.assertIn("toastError(error);", SOURCE[failed:failed + 200])
 
+    def test_the_open_letter_keeps_its_row_while_it_is_read(self) -> None:
+        # Marking a letter read takes it out of 待读. Its row stays while it is
+        # the open one, so the list does not shift under the click; the shelf
+        # counts still drop at once. Another shelf, Escape or another letter
+        # lets it go.
+        filtered = re.search(r"function items\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(filtered)
+        body = filtered.group(1)
+        self.assertIn("if (matchesShelf(message, state.shelf)) return true;", body)
+        self.assertIn("return message.uid === state.selectedUid;", body)
+        # The exception cannot leak into the next shelf: picking a shelf
+        # forgets the open letter before it chooses the first row.
+        shelf_click = re.search(
+            r"state\.shelf = shelf\.id;(.*?)var first = items\(\)\[0\];",
+            SOURCE, re.S)
+        self.assertIsNotNone(shelf_click)
+        self.assertIn("state.selectedUid = 0;", shelf_click.group(1))
+        # The row's unread dot is drawn from the flag itself, so the redraw
+        # that flips the flag is the one that drops the dot.
+        row = re.search(r"function rowNode\(message\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(row)
+        self.assertIn("else if (!message.seen)", row.group(1))
+        self.assertIn('node("span", "dot")', row.group(1))
+        self.assertIn('item.classList.add("unread")', row.group(1))
+
     def test_a_letter_fetched_after_a_quick_switch_still_updates_its_row(self) -> None:
         # Switching to the next row before the first fetch answers used to
         # drop the first letter's flags with the stale reader token. The answer

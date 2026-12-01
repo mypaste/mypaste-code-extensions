@@ -1201,7 +1201,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.3</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.4</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1273,7 +1273,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.3",
+    version: "1.2.4",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1539,14 +1539,21 @@
   function items() {
     var query = state.query.trim().toLowerCase();
     return state.messages.filter(function (message) {
-      if (!matchesShelf(message, state.shelf)) return false;
-      if (!query) return true;
-      var haystack = [
-        message.subject || "", message.preview || "",
-        message.from && message.from.name ? message.from.name : "",
-        message.from && message.from.address ? message.from.address : ""
-      ].join(" ").toLowerCase();
-      return haystack.indexOf(query) >= 0;
+      if (query) {
+        var haystack = [
+          message.subject || "", message.preview || "",
+          message.from && message.from.name ? message.from.name : "",
+          message.from && message.from.address ? message.from.address : ""
+        ].join(" ").toLowerCase();
+        if (haystack.indexOf(query) < 0) return false;
+      }
+      if (matchesShelf(message, state.shelf)) return true;
+      // The open letter keeps its row while it is being read: marking it read
+      // takes it out of 待读, and a row vanishing under the click would shift
+      // the list under the pointer and read as "jumped to the next one". The
+      // counts above still drop at once; moving to another letter, Escape or
+      // another shelf lets the row go.
+      return message.uid === state.selectedUid;
     });
   }
 
@@ -1592,6 +1599,8 @@
         state.shelf = shelf.id;
         state.query = "";
         els.search.value = "";
+        // The open letter's row only stays for the shelf it was opened in.
+        state.selectedUid = 0;
         var first = items()[0];
         renderShelves();
         renderList();

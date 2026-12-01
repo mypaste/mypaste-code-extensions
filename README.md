@@ -906,7 +906,10 @@ speaks IMAP: TLS on 993 to Gmail, QQ, 163, Outlook, iCloud or a custom server,
 moves when someone acts: opening an unread letter flips its row, its badge and
 the 来信 / 待读 / 通知 counts on the click (the default preference "mark read on
 open"), a letter that is already cached gets its own batched
-`UID STORE +FLAGS.SILENT`, and a refusal puts the flag back; U toggles it back. The password — an app password or the provider's authorization code — is
+`UID STORE +FLAGS.SILENT`, and a refusal puts the flag back; U toggles it back.
+The open letter keeps its row until another letter, Escape or another shelf
+takes over — the list never shifts under the click — while the counts above
+drop at once. The password — an app password or the provider's authorization code — is
 written once into the package's private `storage.plugin` document and never
 leaves it: the page sends the value it has just typed and receives an account
 view that says no more than `hasPassword`, and `account.test` re-uses the
