@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.2.1"
+const Version = "1.2.2"
 
 const (
 	commandRequest = "mail.call"
@@ -159,6 +159,10 @@ type answer struct {
 	Fetched  int    `json:"fetched,omitempty"`
 	Skipped  int    `json:"skipped,omitempty"`
 	SyncedAt string `json:"syncedAt,omitempty"`
+	// AtEnd belongs to the older action: it reports that the window below the
+	// cached list is empty, so the page can say the list has reached the end
+	// instead of asking again.
+	AtEnd bool `json:"atEnd,omitempty"`
 	// Translation is the translate action's answer for one block.
 	Translation string    `json:"translation,omitempty"`
 	Source      string    `json:"source,omitempty"`
@@ -230,6 +234,8 @@ func dispatch(ctx context.Context, repo *repository, asked request) (answer, err
 		return repo.saveLocal(ctx, asked.Local)
 	case "sync":
 		return repo.sync(ctx, asked.ID)
+	case "older":
+		return repo.older(ctx, asked.ID)
 	case "message":
 		return repo.message(ctx, asked.ID, asked.UID)
 	case "translate":
@@ -881,6 +887,59 @@ func (r *repository) sync(ctx context.Context, id string) (answer, error) {
 	}, nil
 }
 
+// older extends one account's cached window downward for the list's
+// scroll-to-load: it downloads the newest page of messages below the window's
+// lowest UID and answers with the whole window, so the page can append the new
+// rows. Flags are not refreshed here — sync owns that — and atEnd says the
+// window below is empty, either because the mailbox has no older letter or
+// because the cache has reached its ceiling.
+func (r *repository) older(ctx context.Context, id string) (answer, error) {
+	account, err := r.find(ctx, id)
+	if err != nil {
+		return answer{}, err
+	}
+	prefs, err := r.prefs(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	client, exists, uidValidity, err := r.connect(ctx, account)
+	if err != nil {
+		return answer{}, err
+	}
+	defer client.Logout()
+	caches, err := r.caches(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	cache := caches[account.ID]
+	if len(cache.Messages) == 0 || cache.UIDValidity != uidValidity {
+		// UIDs below a window from another UIDVALIDITY mean other messages;
+		// the page's refresh starts a fresh window instead.
+		return answer{}, errors.New("收件箱已经变化，请先刷新再读更早的信件")
+	}
+	preview := 0
+	if prefs.Preview {
+		preview = previewBytes
+	}
+	cache, fetched, atEnd, err := olderWindow(ctx, client, cache, prefs.Limit, preview)
+	if err != nil {
+		return answer{}, err
+	}
+	if fetched > 0 {
+		caches[account.ID] = cache
+		// As in sync, a cache that cannot be written only costs a refetch.
+		_ = r.saveCaches(ctx, caches)
+	}
+	messages := make([]messageView, 0, len(cache.Messages))
+	for _, entry := range cache.Messages {
+		messages = append(messages, viewOf(entry))
+	}
+	return answer{
+		OK: true, Messages: messages, Total: exists,
+		Fetched: fetched, AtEnd: atEnd,
+	}, nil
+}
+
 // folder is the part of the IMAP client a fetch reads: what the server lists,
 // the flags of the entries it keeps, and the headers of the ones that arrived.
 // *imap.Client is the only implementation; the interface is what lets the
@@ -944,11 +1003,14 @@ func reconcile(ctx context.Context, client folder, cache store.Cache, limit, pre
 	for _, record := range records {
 		entries = append(entries, cacheEntry(record, preview))
 	}
-	window := store.Cache{UIDValidity: cache.UIDValidity, High: cache.High, Messages: entries}
+	window := store.Cache{UIDValidity: cache.UIDValidity, High: cache.High,
+		Extra: cache.Extra, Messages: entries}
 	if len(fresh) > 0 {
 		window.High = fresh[len(fresh)-1]
 	}
-	trimmed, err := trimWindow(window, limit)
+	// The floor keeps the window as deep as the person already scrolled it:
+	// a sync after paging further down must not throw those pages away.
+	trimmed, err := trimWindow(window, limit, limit+cache.Extra)
 	if err != nil {
 		return cache, 0, 0, err
 	}
@@ -974,11 +1036,72 @@ func fillWindow(ctx context.Context, client folder, cache store.Cache, limit, pr
 	for _, record := range records {
 		entries = append(entries, cacheEntry(record, preview))
 	}
-	trimmed, err := trimWindow(store.Cache{UIDValidity: cache.UIDValidity, Messages: entries}, limit)
+	trimmed, err := trimWindow(store.Cache{UIDValidity: cache.UIDValidity, Messages: entries}, limit, 0)
 	if err != nil {
 		return cache, 0, err
 	}
 	return trimmed, len(records), nil
+}
+
+// olderWindow appends the newest page of messages below a cached window. The
+// search is by UID, not by date: the server lists arrival order, and the
+// window's deepest edge is its lowest UID. atEnd says this answer left nothing
+// more to load — the mailbox has no lower UID, or the window already holds
+// MaxCacheMessages.
+func olderWindow(ctx context.Context, client folder, cache store.Cache, limit, preview int) (store.Cache, int, bool, error) {
+	if len(cache.Messages) == 0 {
+		return cache, 0, true, nil
+	}
+	low := cache.Messages[0].UID
+	for _, entry := range cache.Messages[1:] {
+		if entry.UID < low {
+			low = entry.UID
+		}
+	}
+	uids, err := client.SearchAll(ctx)
+	if err != nil {
+		return cache, 0, false, err
+	}
+	below := make([]uint32, 0, len(uids))
+	for _, uid := range uids {
+		if uid < low {
+			below = append(below, uid)
+		}
+	}
+	room := store.MaxCacheMessages - len(cache.Messages)
+	if len(below) == 0 || room <= 0 {
+		return cache, 0, true, nil
+	}
+	page := below
+	if len(page) > limit {
+		page = page[len(page)-limit:]
+	}
+	if len(page) > room {
+		page = page[len(page)-room:]
+	}
+	records, err := client.FetchSummaries(ctx, page, preview)
+	if err != nil {
+		return cache, 0, false, err
+	}
+	entries := make([]store.Message, 0, len(cache.Messages)+len(records))
+	entries = append(entries, cache.Messages...)
+	for _, record := range records {
+		entries = append(entries, cacheEntry(record, preview))
+	}
+	extra := cache.Extra + len(records)
+	if extra > store.MaxCacheMessages {
+		extra = store.MaxCacheMessages
+	}
+	window := store.Cache{UIDValidity: cache.UIDValidity, High: cache.High,
+		Extra: extra, Messages: entries}
+	// The page just loaded these rows; the trim only enforces the hard
+	// ceiling, never the configured limit.
+	trimmed, err := trimWindow(window, limit, len(entries))
+	if err != nil {
+		return cache, 0, false, err
+	}
+	more := len(below) > len(page)
+	return trimmed, len(records), !more || len(trimmed.Messages) >= store.MaxCacheMessages, nil
 }
 
 // trimWindow bounds a window the way the page draws it: newest first, at most
@@ -986,8 +1109,10 @@ func fillWindow(ctx context.Context, client folder, cache store.Cache, limit, pr
 // burst of mail therefore stays in the list in full (up to MaxLimit) while it
 // is unread, and the window settles back to the configured limit once it has
 // been read. That is what keeps a hundred new letters from silently losing
-// sixty of themselves the moment they are fetched.
-func trimWindow(window store.Cache, limit int) (store.Cache, error) {
+// sixty of themselves the moment they are fetched. floor is how deep the
+// cached window already went — the pages the person loaded by scrolling — and
+// no trim may cut below it; MaxCacheMessages stays the hard ceiling.
+func trimWindow(window store.Cache, limit, floor int) (store.Cache, error) {
 	normalized, err := store.NormalizeCache(window)
 	if err != nil {
 		return store.Cache{}, err
@@ -1001,6 +1126,12 @@ func trimWindow(window store.Cache, limit int) (store.Cache, error) {
 	}
 	if keep > store.MaxLimit {
 		keep = store.MaxLimit
+	}
+	if floor > keep {
+		keep = floor
+	}
+	if keep > store.MaxCacheMessages {
+		keep = store.MaxCacheMessages
 	}
 	if len(normalized.Messages) > keep {
 		normalized.Messages = normalized.Messages[:keep]

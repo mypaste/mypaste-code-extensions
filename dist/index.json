@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-11-30",
+  "generated": "2026-12-01",
   "packages": [
     {
       "id": "mypaste.format-go",
@@ -269,11 +269,11 @@
     {
       "id": "com.mypaste.mail",
       "name": "来信",
-      "version": "1.2.1",
+      "version": "1.2.2",
       "kind": "ui",
-      "description": "在设置窗口的「来信」里读收件箱，账户也在同一个窗口里管理。直接连接 IMAP（Gmail、QQ、163、Outlook、iCloud 或自定义）。按来信、待读、通知、稍后、标星分类阅读，J K 翻阅、U 标已读、F 标星、S 稍后。信件里的图片画在正文里，随信携带的与远端地址的都直接显示。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务，首选出错自动改用备用。授权码与令牌只由宿主保存；这一版只读，不删除、移动或发送邮件。",
-      "fileName": "com.mypaste.mail-1.2.1.mypaste-plugin",
-      "sha256": "39c1e9c87fee0d8e2ecd88bd352fe0a133836e6c77f39c86ec4ecd8f49fac264",
+      "description": "在设置窗口的「来信」里读收件箱，账户也在同一个窗口里管理。直接连接 IMAP（Gmail、QQ、163、Outlook、iCloud 或自定义）。按来信、待读、通知、稍后、标星分类阅读，列表滚到底接着载入更早的信件并给出提示，J K 翻阅、U 标已读、F 标星、S 稍后。信件图片画在正文里，内嵌与远端地址的都显示。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务，首选出错自动改用备用。授权码与令牌只由宿主保存；这一版只读，不删除、移动或发送邮件。",
+      "fileName": "com.mypaste.mail-1.2.2.mypaste-plugin",
+      "sha256": "3c498363fdda0d129951899e35e93fd1ba39f426f088c8eb654f57dd5abc541d",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.mail"
     },

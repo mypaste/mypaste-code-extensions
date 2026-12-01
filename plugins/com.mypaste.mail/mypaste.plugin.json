@@ -3,8 +3,8 @@
   "kind": "ui",
   "id": "com.mypaste.mail",
   "name": "来信",
-  "version": "1.2.1",
-  "description": "在设置窗口的「来信」里读收件箱，账户也在同一个窗口里管理。直接连接 IMAP（Gmail、QQ、163、Outlook、iCloud 或自定义）。按来信、待读、通知、稍后、标星分类阅读，J K 翻阅、U 标已读、F 标星、S 稍后。信件里的图片画在正文里，随信携带的与远端地址的都直接显示。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务，首选出错自动改用备用。授权码与令牌只由宿主保存；这一版只读，不删除、移动或发送邮件。",
+  "version": "1.2.2",
+  "description": "在设置窗口的「来信」里读收件箱，账户也在同一个窗口里管理。直接连接 IMAP（Gmail、QQ、163、Outlook、iCloud 或自定义）。按来信、待读、通知、稍后、标星分类阅读，列表滚到底接着载入更早的信件并给出提示，J K 翻阅、U 标已读、F 标星、S 稍后。信件图片画在正文里，内嵌与远端地址的都显示。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务，首选出错自动改用备用。授权码与令牌只由宿主保存；这一版只读，不删除、移动或发送邮件。",
   "capabilities": [
     "entity.read",
     "storage.plugin",
@@ -103,7 +103,7 @@
     {
       "id": "mail.call",
       "title": "来信 操作",
-      "description": "读取保存的邮箱与偏好、收取收件箱最近的信件、打开一封信的正文、标记已读或未读，并保存本地的标星与稍后。Gmail 与 Outlook 的账户可以发起一次浏览器登录，在本地回环端口等待授权码并换取访问令牌。在信件工具栏打开翻译时，把一段原文发往选定的翻译服务（Google、MyMemory、B 站 Index-Translate，或你填写的 OpenAI / Claude 兼容服务）并返回译文。账户、授权码、令牌与密钥只写进扩展的私有存储或由宿主保存，页面只收到不含凭据的账户视图。",
+      "description": "读取保存的邮箱与偏好、收取收件箱最近的信件、在列表滚动到底时再取一页更早的信件、打开一封信的正文、标记已读或未读，并保存本地的标星与稍后。Gmail 与 Outlook 的账户可以发起一次浏览器登录，在本地回环端口等待授权码并换取访问令牌。在信件工具栏打开翻译时，把一段原文发往选定的翻译服务（Google、MyMemory、B 站 Index-Translate，或你填写的 OpenAI / Claude 兼容服务）并返回译文。账户、授权码、令牌与密钥只写进扩展的私有存储或由宿主保存，页面只收到不含凭据的账户视图。",
       "capabilities": [
         "entity.read",
         "storage.plugin",

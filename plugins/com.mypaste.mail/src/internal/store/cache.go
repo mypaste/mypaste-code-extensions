@@ -49,10 +49,14 @@ type Message struct {
 // High is the largest UID the runtime has looked at, so a later fetch can ask
 // for the range above it.
 type Cache struct {
-	UIDValidity uint32    `json:"uidValidity"`
-	High        uint32    `json:"high"`
-	SyncedAt    string    `json:"syncedAt,omitempty"`
-	Messages    []Message `json:"messages"`
+	UIDValidity uint32 `json:"uidValidity"`
+	High        uint32 `json:"high"`
+	SyncedAt    string `json:"syncedAt,omitempty"`
+	// Extra counts the older rows the person loaded by scrolling past the
+	// configured window. A sync keeps the configured limit plus these rows, so
+	// paging is not thrown away by the next refresh; a fresh window resets it.
+	Extra    int       `json:"extra,omitempty"`
+	Messages []Message `json:"messages"`
 }
 
 // EmptyCache is a window that has never been filled.
@@ -87,7 +91,14 @@ func DecodeCaches(raw []byte) (map[string]Cache, error) {
 // form: newest first, at most MaxCacheMessages entries.
 func NormalizeCache(cache Cache) (Cache, error) {
 	clean := Cache{UIDValidity: cache.UIDValidity, High: cache.High,
-		SyncedAt: strings.TrimSpace(cache.SyncedAt), Messages: []Message{}}
+		SyncedAt: strings.TrimSpace(cache.SyncedAt), Extra: cache.Extra,
+		Messages: []Message{}}
+	if clean.Extra < 0 {
+		clean.Extra = 0
+	}
+	if clean.Extra > MaxCacheMessages {
+		clean.Extra = MaxCacheMessages
+	}
 	seen := map[uint32]bool{}
 	for _, message := range cache.Messages {
 		entry, err := normalizeMessage(message)

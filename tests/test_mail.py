@@ -47,8 +47,8 @@ GO_MOD = (PACKAGE / "src" / "go.mod").read_text(encoding="utf-8")
 
 ACTIONS = {
     "load", "account.save", "account.remove", "account.test", "auth.begin",
-    "auth.finish", "prefs.save", "local.save", "sync", "message", "seen",
-    "translate",
+    "auth.finish", "prefs.save", "local.save", "sync", "older", "message",
+    "seen", "translate",
 }
 
 
@@ -269,6 +269,19 @@ class PageTests(unittest.TestCase):
             set(re.findall(
                 r'(\w+): \{\s*label: "[^"]+", host: "[^"]+", web: true', SOURCE)),
             {"gmail", "outlook"})
+
+    def test_scrolling_loads_older_letters_and_the_foot_says_so(self) -> None:
+        # The list pulls the next page of older letters when its foot comes
+        # into view, and the foot is where the outcome is written: loading,
+        # the end of the mailbox, or a failure that can be retried.
+        panel = SOURCES["panel.html"]
+        for marker in ('ask("older"', "maybeLoadOlder", "loadOlder",
+                       'item.id = "list-foot"', "正在载入更早的信件…", "到底了",
+                       "继续往下滚动，读更早的信件",
+                       'els.list.addEventListener("scroll", maybeLoadOlder)'):
+            self.assertIn(marker, panel)
+        self.assertIn('case "older":', MAIN)
+        self.assertIn('AtEnd bool `json:"atEnd,omitempty"`', MAIN)
 
     def test_accounts_are_a_page_of_the_reading_window(self) -> None:
         # The account list and the add/edit form are a view of the reading

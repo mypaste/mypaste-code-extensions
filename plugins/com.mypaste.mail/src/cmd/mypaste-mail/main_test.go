@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -359,7 +360,7 @@ func TestTrimWindowKeepsTheNewestAndBumpsHigh(t *testing.T) {
 		{UID: 3, Subject: "three", Seen: true}, {UID: 9, Subject: "nine", Seen: true},
 		{UID: 1, Subject: "one", Seen: true},
 	}}
-	trimmed, err := trimWindow(window, 2)
+	trimmed, err := trimWindow(window, 2, 0)
 	if err != nil {
 		t.Fatalf("trimWindow: %v", err)
 	}
@@ -377,7 +378,7 @@ func TestTrimWindowKeepsUnreadRows(t *testing.T) {
 	window := store.Cache{UIDValidity: 7, Messages: []store.Message{
 		{UID: 30, Seen: true}, {UID: 20, Seen: true}, {UID: 10, Seen: false},
 	}}
-	trimmed, err := trimWindow(window, 2)
+	trimmed, err := trimWindow(window, 2, 0)
 	if err != nil {
 		t.Fatalf("trimWindow: %v", err)
 	}
@@ -385,7 +386,7 @@ func TestTrimWindowKeepsUnreadRows(t *testing.T) {
 		t.Fatalf("an unread row was trimmed: %+v", trimmed.Messages)
 	}
 	window.Messages[2].Seen = true
-	again, err := trimWindow(window, 2)
+	again, err := trimWindow(window, 2, 0)
 	if err != nil || len(again.Messages) != 2 {
 		t.Fatalf("read rows did not settle: %+v, %v", again.Messages, err)
 	}
@@ -394,9 +395,78 @@ func TestTrimWindowKeepsUnreadRows(t *testing.T) {
 	for uid := uint32(1); uid <= 200; uid++ {
 		wide.Messages = append(wide.Messages, store.Message{UID: uid})
 	}
-	capped, err := trimWindow(wide, store.MaxLimit)
+	capped, err := trimWindow(wide, store.MaxLimit, 0)
 	if err != nil || len(capped.Messages) != store.MaxLimit {
 		t.Fatalf("capped = %d rows, %v", len(capped.Messages), err)
+	}
+}
+
+// A sync after the person scrolled further down keeps every loaded page: the
+// floor is the cached window's own depth, up to MaxCacheMessages.
+func TestTrimWindowKeepsLoadedPages(t *testing.T) {
+	window := store.Cache{UIDValidity: 7}
+	for uid := uint32(1); uid <= 150; uid++ {
+		window.Messages = append(window.Messages, store.Message{UID: uid, Seen: true})
+	}
+	trimmed, err := trimWindow(window, 40, len(window.Messages))
+	if err != nil || len(trimmed.Messages) != 150 {
+		t.Fatalf("loaded pages = %d rows, %v", len(trimmed.Messages), err)
+	}
+	trimmed, err = trimWindow(window, 40, 0)
+	if err != nil || len(trimmed.Messages) != 40 {
+		t.Fatalf("floor 0 = %d rows, %v", len(trimmed.Messages), err)
+	}
+}
+
+// Scrolling loads pages below the cached window, one configured page at a
+// time, and stops saying so when the mailbox has nothing older.
+func TestOlderWindowPagesBelowTheCache(t *testing.T) {
+	cache := store.Cache{UIDValidity: 3, High: 7, Messages: []store.Message{
+		{UID: 7, Seen: true}, {UID: 6, Seen: true},
+	}}
+	folder := &fakeFolder{uids: []uint32{1, 2, 3, 4, 5, 6, 7}}
+	page, fetched, atEnd, err := olderWindow(context.Background(), folder, cache, 3, 0)
+	if err != nil {
+		t.Fatalf("olderWindow: %v", err)
+	}
+	if fetched != 3 || atEnd {
+		t.Fatalf("fetched = %d, atEnd = %v", fetched, atEnd)
+	}
+	if got := entryUIDs(page.Messages); !reflect.DeepEqual(got, []uint32{3, 4, 5, 6, 7}) {
+		t.Fatalf("window = %v", got)
+	}
+	if len(folder.fetched) != 1 || !reflect.DeepEqual(folder.fetched[0], []uint32{3, 4, 5}) {
+		t.Fatalf("fetched uids = %v", folder.fetched)
+	}
+	// The second page reaches the oldest letter and says the list ends.
+	page, fetched, atEnd, err = olderWindow(context.Background(), folder, page, 3, 0)
+	if err != nil || fetched != 2 || !atEnd {
+		t.Fatalf("second page: fetched = %d, atEnd = %v, %v", fetched, atEnd, err)
+	}
+	if got := entryUIDs(page.Messages); !reflect.DeepEqual(got, []uint32{1, 2, 3, 4, 5, 6, 7}) {
+		t.Fatalf("window = %v", got)
+	}
+}
+
+// The cache ceiling bounds the paging: the page before the last one still
+// fills the window, and a full window asks the server for nothing.
+func TestOlderWindowStopsAtTheCacheCeiling(t *testing.T) {
+	cache := store.Cache{UIDValidity: 3}
+	for uid := uint32(3); uid <= uint32(store.MaxCacheMessages)+1; uid++ {
+		cache.Messages = append(cache.Messages, store.Message{UID: uid, Seen: true})
+	}
+	folder := &fakeFolder{uids: []uint32{1, 2, 3}}
+	page, fetched, atEnd, err := olderWindow(context.Background(), folder, cache, 40, 0)
+	if err != nil || fetched != 1 || !atEnd {
+		t.Fatalf("fetched = %d, atEnd = %v, %v", fetched, atEnd, err)
+	}
+	if len(page.Messages) != store.MaxCacheMessages {
+		t.Fatalf("window = %d rows", len(page.Messages))
+	}
+	folder.fetched = nil
+	_, fetched, atEnd, err = olderWindow(context.Background(), folder, page, 40, 0)
+	if err != nil || fetched != 0 || !atEnd || len(folder.fetched) != 0 {
+		t.Fatalf("full window: fetched = %d, atEnd = %v, %v", fetched, atEnd, err)
 	}
 }
 
@@ -542,6 +612,33 @@ func TestReconcileDownloadsOnlyWhatArrived(t *testing.T) {
 	}
 	if !window.Messages[1].Seen {
 		t.Fatal("the read flag from the server was not applied")
+	}
+}
+
+// A sync keeps the paging depth instead of collapsing the window back to the
+// configured limit: the fresh letter arrives and the list stays as deep as it
+// was.
+func TestReconcileKeepsPagesThePersonLoaded(t *testing.T) {
+	// The cache is newest first, as NormalizeCache keeps it, and Extra records
+	// the pages the person loaded below the configured limit of 40.
+	cache := store.Cache{UIDValidity: 4, High: 150, Extra: 110}
+	folder := &fakeFolder{flags: map[uint32][]string{}}
+	for uid := uint32(1); uid <= 151; uid++ {
+		folder.uids = append(folder.uids, uid)
+	}
+	for uid := 150; uid >= 1; uid-- {
+		cache.Messages = append(cache.Messages, store.Message{UID: uint32(uid), Seen: true})
+	}
+	window, fetched, _, err := reconcile(context.Background(), folder, cache, 40, 0)
+	if err != nil {
+		t.Fatalf("reconcile: %v", err)
+	}
+	if fetched != 1 || len(window.Messages) != 150 || window.Messages[0].UID != 151 {
+		t.Fatalf("fetched = %d, window = %d rows, first = %d",
+			fetched, len(window.Messages), window.Messages[0].UID)
+	}
+	if window.Extra != 110 {
+		t.Fatalf("paging depth lost: extra = %d", window.Extra)
 	}
 }
 

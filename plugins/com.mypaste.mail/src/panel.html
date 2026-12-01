@@ -250,6 +250,18 @@
     list-style: none; margin: 0; padding: 0 0 28px;
     flex: 1; min-height: 0; overflow-y: auto;
   }
+  .list-foot {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 13px 16px 16px; border-top: 1px solid var(--line);
+    font-size: 11.5px; color: var(--ink-soft); text-align: center;
+  }
+  .list-foot.bad { color: var(--ink); }
+  .list-foot .ghost { height: 24px; padding: 0 8px; }
+  .list-foot-dot {
+    flex: none; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    animation: breathe 1.4s var(--ease) infinite;
+  }
   .row { border-top: 1px solid var(--line); }
   .row:first-child { border-top: 0; }
   .row-btn {
@@ -1151,7 +1163,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.1</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.2</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1222,7 +1234,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.1",
+    version: "1.2.2",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -1235,6 +1247,11 @@
     skipped: 0,
     syncing: false,
     syncError: "",
+    // Scrolling the list to its foot pulls the next page of older letters;
+    // atEnd means the window below is empty and the foot says so.
+    olderBusy: false,
+    olderError: "",
+    atEnd: false,
     shelf: "all",
     query: "",
     selectedUid: 0,
@@ -1585,7 +1602,98 @@
     visible.forEach(function (message) {
       list.appendChild(rowNode(message));
     });
+    if (visible.length) list.appendChild(listFoot());
     list.scrollTop = scroll;
+  }
+
+  /* ---- rendering: the list's foot ------------------------------------ */
+
+  // The foot is the list's status line: the next page is on its way, the
+  // mailbox has nothing older, the last page failed, or more is one scroll
+  // away. It lives inside the list so it sits under the last row and scrolls
+  // with it.
+  function listFoot() {
+    var item = node("li", "list-foot");
+    item.id = "list-foot";
+    if (state.olderBusy) {
+      item.classList.add("busy");
+      item.appendChild(node("span", "list-foot-dot"));
+      item.appendChild(node("span", "", "正在载入更早的信件…"));
+    } else if (state.olderError) {
+      item.classList.add("bad");
+      item.appendChild(node("span", "list-foot-text", "更早的信件没有载入：" + state.olderError));
+      var retry = node("button", "ghost", "重试");
+      retry.type = "button";
+      retry.addEventListener("click", function () {
+        state.olderError = "";
+        loadOlder();
+      });
+      item.appendChild(retry);
+    } else if (state.atEnd) {
+      item.appendChild(node("span", "", state.total > 0
+        ? "到底了 · 收件箱共 " + state.total + " 封"
+        : "到底了"));
+    } else {
+      item.appendChild(node("span", "", "继续往下滚动，读更早的信件"));
+    }
+    return item;
+  }
+
+  // Redraw only the foot: busy and failure change no row.
+  function renderListFoot() {
+    var list = els.list;
+    var existing = document.getElementById("list-foot");
+    if (!items().length) {
+      if (existing) existing.parentNode.removeChild(existing);
+      return;
+    }
+    var foot = listFoot();
+    if (existing) list.replaceChild(foot, existing);
+    else list.appendChild(foot);
+  }
+
+  function listNearBottom() {
+    var list = els.list;
+    return list.scrollHeight - list.scrollTop - list.clientHeight < 160;
+  }
+
+  /* ---- scrolling further back ---------------------------------------- */
+
+  // One page of older letters, appended to the window. The answer carries the
+  // whole window and the runtime persists it, so a refresh after paging keeps
+  // what was loaded.
+  function loadOlder() {
+    if (!state.accountId || state.syncing || state.olderBusy || state.atEnd) return;
+    var before = state.messages.length;
+    state.olderBusy = true;
+    state.olderError = "";
+    renderListFoot();
+    ask("older", { id: state.accountId }).then(function (data) {
+      state.olderBusy = false;
+      state.messages = data.messages || state.messages;
+      state.total = data.total || state.total;
+      state.atEnd = data.atEnd === true ||
+        (state.total > 0 && state.messages.length >= state.total);
+      // A page that added nothing would otherwise be asked for forever.
+      if (state.messages.length === before) state.atEnd = true;
+      renderBand();
+      renderShelves();
+      renderList();
+      maybeLoadOlder();
+    }).catch(function (error) {
+      state.olderBusy = false;
+      state.olderError = error && error.message ? error.message : "请稍后再试";
+      renderListFoot();
+    });
+  }
+
+  // Ask for the next page when the list's foot comes into view. Chaining after
+  // a page keeps a short window filled instead of leaving the foot mid-screen.
+  function maybeLoadOlder() {
+    if (state.view !== "mail" || !state.accountId) return;
+    if (state.syncing || state.olderBusy || state.atEnd || state.olderError) return;
+    if (!state.messages.length || !listNearBottom()) return;
+    loadOlder();
   }
 
   function rowNode(message) {
@@ -2752,7 +2860,9 @@
   /* ---- sync ---------------------------------------------------------- */
 
   function sync() {
-    if (!state.accountId || state.syncing) return Promise.resolve();
+    // A fetch already fetching older pages owns the window; the timer's next
+    // turn will do.
+    if (!state.accountId || state.syncing || state.olderBusy) return Promise.resolve();
     state.syncing = true;
     state.syncError = "";
     renderBand();
@@ -2765,6 +2875,10 @@
       state.total = data.total || 0;
       state.syncedAt = data.syncedAt || "";
       state.skipped = data.skipped || 0;
+      state.olderError = "";
+      // A fresh window that already covers the mailbox has nothing older;
+      // otherwise the foot invites the first scroll.
+      state.atEnd = state.total > 0 && state.messages.length >= state.total;
       if (state.message) {
         var fresh = findMessage(state.message.uid);
         if (!fresh) { state.message = null; state.readerState = "idle"; state.selectedUid = 0; }
@@ -2783,6 +2897,9 @@
         var first = items()[0];
         if (first) openMessage(first.uid);
       }
+      // A window shorter than the list area asks for its next page at once;
+      // otherwise this is a no-op until the person scrolls.
+      maybeLoadOlder();
       scheduleAutoSync();
     }).catch(function (error) {
       state.syncing = false;
@@ -2951,6 +3068,9 @@
     state.accountId = nextId;
     state.messages = [];
     state.total = 0;
+    state.olderBusy = false;
+    state.olderError = "";
+    state.atEnd = false;
     state.syncedAt = "";
     state.selectedUid = 0;
     state.message = null;
@@ -3044,6 +3164,7 @@
     els.manageAccounts.addEventListener("click", accountsView.show);
     els.pickerManage.addEventListener("click", accountsView.show);
     els.listRetry.addEventListener("click", function () { sync(); });
+    els.list.addEventListener("scroll", maybeLoadOlder);
     els.readerRetry.addEventListener("click", function () {
       var uid = state.selectedUid || (state.message ? state.message.uid : 0);
       if (uid) { state.cache = state.cache.filter(function (entry) { return entry.key !== keyOf(uid); }); openMessage(uid); }

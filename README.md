@@ -946,7 +946,13 @@ when more mail lands between two fetches than the window holds, every fresh
 message up to 100 is downloaded so none is jumped over, and the window keeps
 every unread one even past the configured count until it is read. Only a burst
 wider than 100 leaves older messages on the server, and the page says how many
-(`skipped`) instead of hiding them. ⌘P (changeable in the
+(`skipped`) instead of hiding them. Reaching the bottom of the list asks for
+one more page of older letters (`older`): the runtime pages below the window's
+lowest UID, appends it to the same window up to 200 messages, and the list's
+foot says whether the next page is loading, the mailbox has nothing older, or
+the fetch failed and can be retried. The depth the person scrolled to is kept
+in `cache.json` as `extra`, so the next fetch keeps at least that much instead
+of shrinking the list back. ⌘P (changeable in the
 preferences, Backspace turns it off) lists every mailbox in the panel; ↑↓ or
 J K choose, Enter, Tab or a digit switches, Escape cancels. The letter's toolbar
 carries a 翻译 button (T) and translation is asked for one letter at a time:
