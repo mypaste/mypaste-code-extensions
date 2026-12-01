@@ -758,6 +758,17 @@
   .acc-row .acc-warn { margin: 4px 0 0; font-size: 11px; color: var(--danger); }
   .acc-row .acc-actions { display: flex; align-items: center; gap: 2px; flex: none; }
   .acc-empty { margin: 22px 0 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.8; }
+  /* The outcome of a browser login outlives the toast and the form: the
+     person has just come back from another window and needs a line that
+     still says whether the grant landed. */
+  .acc-note {
+    margin: 18px 0 0; padding: 10px 14px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: var(--surface-raised);
+    font-size: 12.5px; line-height: 1.7; color: var(--ink);
+  }
+  .acc-note[data-tone="ok"] { border-color: color-mix(in srgb, var(--success) 45%, var(--line)); }
+  .acc-note[data-tone="bad"] { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
   .acc-card {
     margin-top: 22px; padding: 20px 22px 22px;
     background: var(--surface-raised);
@@ -1044,6 +1055,8 @@
           <button class="primary" id="acc-add" type="button">添加邮箱</button>
         </header>
 
+        <p class="acc-note" id="acc-note" hidden></p>
+
         <section class="acc-list" id="acc-list" aria-label="已保存的邮箱"></section>
         <p class="acc-empty" id="acc-empty" hidden>还没有邮箱。点「添加邮箱」接一个，回到「来信」就能读信。</p>
 
@@ -1201,7 +1214,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.5</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.7</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1273,7 +1286,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.5",
+    version: "1.2.7",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
@@ -2570,8 +2583,10 @@
       row.appendChild(node("span", "mono-badge", monogram(entry.name || entry.address)));
       var who = node("div", "acc-who");
       who.appendChild(node("p", "acc-address", entry.address + (entry.name ? " · " + entry.name : "")));
+      // A browser account says on its own row whether the grant is in, so the
+      // state survives a page that was rebuilt while the person was away.
       who.appendChild(node("p", "acc-meta", entry.host + " · " + entry.port +
-        (entry.auth === "oauth" ? " · 浏览器登录" : " · 授权码")));
+        (entry.auth === "oauth" ? " · 浏览器登录" + (entry.authorized ? " · 已授权" : "") : " · 授权码")));
       if (entry.auth === "oauth" && !entry.authorized) {
         who.appendChild(node("p", "acc-warn", "授权已失效，需要重新登录"));
       }
@@ -2607,6 +2622,7 @@
           ask("auth.begin", { id: entry.id }).then(function (data) {
             state.accounts = data.accounts || state.accounts;
             renderList();
+            note("已用浏览器登录 " + entry.address + "。回到「来信」即可读信。", "ok");
             toast("已用浏览器登录");
           }).catch(function (error) {
             reauth.disabled = false;
@@ -2684,6 +2700,8 @@
       els.copyLink.dataset.url = "";
       els.callback.value = "";
       els.finish.disabled = false;
+      els.finish.textContent = "完成登录";
+      note("");
       showCallbackRow(false);
       // A login started for the previous form must not land on this one.
       state.loginGeneration += 1;
@@ -2859,6 +2877,7 @@
         setBusy(false, "");
         showCallbackRow(false);
         closeForm();
+        note("已用浏览器登录 " + addressOf(state.id) + "。回到「来信」即可读信。", "ok");
         toast("已用浏览器登录");
       }).catch(function (error) {
         if (generation !== state.loginGeneration) return;
@@ -2884,22 +2903,27 @@
       }
       showError("");
       els.finish.disabled = true;
+      els.finish.textContent = "正在完成登录…";
       setBusy(true, "正在完成登录…");
       var generation = ++state.loginGeneration;
       ask("auth.finish", { id: state.id, callback: callback }).then(function (data) {
         if (generation !== state.loginGeneration) return;
         els.callback.value = "";
         els.finish.disabled = false;
+        els.finish.textContent = "完成登录";
         state.accounts = data.accounts || state.accounts;
         setBusy(false, "");
         showCallbackRow(false);
         closeForm();
+        note("已用浏览器登录 " + addressOf(state.id) + "。回到「来信」即可读信。", "ok");
         toast("已用浏览器登录");
       }).catch(function (error) {
         if (generation !== state.loginGeneration) return;
         els.finish.disabled = false;
+        els.finish.textContent = "完成登录";
         setBusy(false, "");
         showError(error.message);
+        toastError(error);
       });
     }
 
@@ -2952,6 +2976,23 @@
       els.error.hidden = !text;
     }
 
+    // note is the accounts page's outcome line: it stays after the toast has
+    // gone and after the form has closed, so a login that came back from
+    // another window has a verdict the person can still read.
+    function note(text, tone) {
+      els.note.textContent = text || "";
+      els.note.hidden = !text;
+      if (text) els.note.dataset.tone = tone || "ok";
+      else delete els.note.dataset.tone;
+    }
+
+    function addressOf(accountId) {
+      for (var index = 0; index < state.accounts.length; index += 1) {
+        if (state.accounts[index].id === accountId) return state.accounts[index].address;
+      }
+      return "";
+    }
+
     /* ---- the page ---------------------------------------------------- */
 
     function show() {
@@ -2962,6 +3003,7 @@
       els.list.hidden = false;
       els.add.hidden = false;
       showError("");
+      note("");
       loadAccounts();
     }
 
@@ -3021,6 +3063,7 @@
       els.name = document.getElementById("acc-name");
       els.hint = document.getElementById("acc-form-hint");
       els.error = document.getElementById("acc-form-error");
+      els.note = document.getElementById("acc-note");
       els.callbackField = document.getElementById("acc-callback-field");
       els.callback = document.getElementById("acc-callback");
       els.save = document.getElementById("acc-save");

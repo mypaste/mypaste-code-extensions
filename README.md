@@ -922,7 +922,13 @@ runtime answers the single redirect on a loopback port (`127.0.0.1` for Google,
 with PKCE S256 and logs in with `AUTHENTICATE XOAUTH2`, so no password is
 typed or stored. The refresh token sits in the same private document as a
 password would, an access token is refreshed shortly before it expires, and
-the page learns only `auth` (`oauth` or `password`) and `authorized`. The two
+the page learns only `auth` (`oauth` or `password`) and `authorized`. A sign-in
+that succeeds, whether the redirect came back on the loopback port or from the
+address pasted into the form, closes the form and leaves a standing line above
+the accounts naming the address that is now signed in — the row itself reads
+浏览器登录 · 已授权 — so the answer does not depend on a toast that has already
+faded. A sign-in that fails keeps the form open with the runtime's message and
+the pasted address still in the field, ready for another try. The two
 client IDs are public configuration, not secrets: `oauth.config.json` carries
 the package's own registrations (the Gmail one ships in the archive, the
 Outlook one is added the same way) and one account may paste its own. Where a

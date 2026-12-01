@@ -84,6 +84,8 @@ class ManifestTests(unittest.TestCase):
             "entry": "panel.html",
             "order": 56,
             "shortcut": "Ctrl+Alt+M",
+            # The page also opens from the ⌘K launcher, so the menu opts in.
+            "launcher": True,
         }])
         command = MANIFEST["commands"][0]
         self.assertEqual(len(MANIFEST["commands"]), 1)
@@ -314,6 +316,30 @@ class PageTests(unittest.TestCase):
         # The placeholder shows the shape without posing as an absolute address,
         # so the page still names no URL but its own SVG namespace.
         self.assertNotIn("127.0.0.1:…/?", SOURCE)
+
+    def test_a_finished_login_says_what_happened(self) -> None:
+        # The person has just come back from another window: a two-second
+        # toast is not enough to answer "did it work?". The accounts page
+        # keeps an outcome line that outlives the toast and the form, the
+        # account row carries the grant as 已授权, and a failed finish stays in
+        # the form with the runtime's message and the button back.
+        for marker in ('id="acc-note"', "function note(", 'note("已用浏览器登录',
+                       'entry.authorized ? " · 已授权" : ""', "toastError(error)",
+                       'els.finish.textContent = "完成登录"'):
+            self.assertIn(marker, SOURCE)
+        finished = re.search(
+            r"function finishBrowserLogin\(\) \{(.*?)\n    \}", SOURCE, re.S)
+        self.assertIsNotNone(finished)
+        body = finished.group(1)
+        self.assertIn('els.finish.textContent = "正在完成登录…"', body)
+        self.assertIn("closeForm();", body)
+        self.assertIn('note("已用浏览器登录', body)
+        self.assertIn("showError(error.message);", body)
+        # Opening another form clears the previous verdict.
+        opened = re.search(
+            r"function openForm\(mode, entry\) \{(.*?)\n    \}", SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        self.assertIn('note("");', opened.group(1))
 
     def test_the_debug_report_carries_no_letter_or_login(self) -> None:
         for marker in ('id="debug-panel"', 'id="debug-open"', "renderDebug",
