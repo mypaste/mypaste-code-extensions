@@ -323,12 +323,15 @@ class PageTests(unittest.TestCase):
         self.assertIn("function renderMeta()", PAGE)
         self.assertIn("renderMeta();", PAGE)
         self.assertIn('parts.join(" · ")', PAGE)
-        # The list is the file in its own order: one sheet of hairline rows,
-        # no per-row cards and no group headings that could repeat a group
-        # whose entries sit apart in the file. A row names its group only
-        # while every group is on screen.
-        self.assertIn(".row + .row { border-top: 1px solid var(--line); }",
-                      PAGE)
+        # The list is the file in its own order: one sheet of rows, no
+        # per-row cards, no rule between rows and no group headings that could
+        # repeat a group whose entries sit apart in the file. The pointer's
+        # hover and the editing tint separate one row from the next. A row
+        # names its group only while every group is on screen.
+        self.assertNotIn(".row + .row { border-top:", PAGE)
+        self.assertIn(
+            ".row:hover { background: color-mix(in oklab, var(--ink) 4%, transparent); }",
+            PAGE)
         self.assertNotIn('className = "section"', PAGE)
         self.assertIn("var tagGroups = selected === null", PAGE)
         self.assertIn("row(entries.indexOf(entry), entry, tagGroups)", PAGE)
