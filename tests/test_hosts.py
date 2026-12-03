@@ -118,6 +118,18 @@ class PageTests(unittest.TestCase):
         self.assertIn("var(--mp-surface-solid,", PAGE)
         self.assertIn("var(--surface-solid)", PAGE)
 
+    def test_the_status_line_is_a_quiet_well(self) -> None:
+        # A theme may resolve --surface-raised to pure white (the magpie theme
+        # does), so a full-bleed band painted with the raw token reads as a
+        # white slab under a grey page. The host's own statusbar mixes 45% of
+        # it over the page; the page follows the same formula.
+        blocks = re.findall(r"\n  \.statusbar \{(.*?)\n  \}", PAGE, re.S)
+        status = next((block for block in blocks if "min-height: 26px" in block), None)
+        self.assertIsNotNone(status)
+        self.assertIn(
+            "background: color-mix(in srgb, var(--surface-raised) 45%, transparent);",
+            status)
+
     def test_the_toolbar_tools_stay_flat(self) -> None:
         # The band reads like the JSON editor's: a tool draws no box of its
         # own until the pointer or the focus arrives, the accent action is the
