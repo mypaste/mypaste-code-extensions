@@ -27,11 +27,11 @@
     {
       "id": "com.mypaste.hosts",
       "name": "Hosts",
-      "version": "1.3.6",
+      "version": "1.3.7",
       "kind": "ui",
       "description": "在设置窗口里管理 /etc/hosts：按文件里的注释分组查看条目，启用或停用、新增与删除地址和主机名，写入前自动保留上一份，每次写入的版本都能在页面里翻看并恢复。读取、解析与拼回都在扩展自己的进程里完成；写入先用你的权限，系统不允许时由 macOS 弹出一次管理员授权，文件始终是本机这一份，不经过网络。",
-      "fileName": "com.mypaste.hosts-1.3.6.mypaste-plugin",
-      "sha256": "6595df6d59a19e5dbce700a4f3d098a7851c703b5366e77d0be539f8172c5f8b",
+      "fileName": "com.mypaste.hosts-1.3.7.mypaste-plugin",
+      "sha256": "096e9b371ae4b65e0c50316f95b9efaed9654ee535b93428a7f705cce9911b43",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.hosts"
     },
