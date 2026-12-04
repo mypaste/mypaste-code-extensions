@@ -1,0 +1,42 @@
+{
+  "id": "mypaste.gdstudio",
+  "name": "GD 音乐台音源",
+  "version": "0.1.0",
+  "description": "GD Studio 的聚合接口：搜索、播放地址与歌词都从 music-api.gdstudio.xyz 取，平台可在网易云、QQ 音乐、JOOX 与哔哩哔哩之间切换。",
+  "author": "MyPaste",
+  "repository": "https://github.com/mypaste/ypm-plugin-gdstudio",
+  "minAppVersion": "3.0.0",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "music-api.gdstudio.xyz"
+    ]
+  },
+  "settings": [
+    {
+      "key": "source",
+      "label": "平台",
+      "type": "select",
+      "options": [
+        { "value": "netease", "label": "网易云" },
+        { "value": "tencent", "label": "QQ 音乐" },
+        { "value": "joox", "label": "JOOX" },
+        { "value": "bilibili", "label": "哔哩哔哩" }
+      ],
+      "help": "接口当前开放网易云、JOOX 与哔哩哔哩；其他平台由接口方随时开关，选不通时会直接报接口错误。"
+    },
+    {
+      "key": "quality",
+      "label": "音质",
+      "type": "select",
+      "options": [
+        { "value": "", "label": "跟随播放器（默认 320k）" },
+        { "value": "128k", "label": "标准 128k" },
+        { "value": "320k", "label": "高 320k" },
+        { "value": "flac", "label": "无损 FLAC" },
+        { "value": "flac24bit", "label": "Hi-Res" }
+      ]
+    }
+  ]
+}

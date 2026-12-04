@@ -22,7 +22,7 @@ import (
 )
 
 // Version is the extension version written into archive manifests.
-const Version = "1.9.5"
+const Version = "1.9.6"
 
 const commandRequest = "music.request"
 
@@ -201,17 +201,17 @@ func run(ctx context.Context, client *host.Client, call invocation) (string, err
 		if limit < 1 || limit > maxSearchLimit {
 			limit = 30
 		}
+		rescue := func() ([]music.Song, error) { return fallback.Search(ctx, keyword, limit) }
 		if id, ok := pluginSource(asked.Source); ok {
 			store, err := loadPlugins(ctx, client)
 			if err != nil {
 				return "", err
 			}
-			songs, err := pluginSearch(ctx, client, store, id, keyword, limit)
+			songs, err := searchWithRescue(func() ([]music.Song, error) {
+				return pluginSearch(ctx, client, store, id, keyword, limit)
+			}, rescue)
 			if err != nil {
 				return "", err
-			}
-			if songs == nil {
-				songs = []music.Song{}
 			}
 			return encode(answer{Songs: songs})
 		}
@@ -219,20 +219,11 @@ func run(ctx context.Context, client *host.Client, call invocation) (string, err
 		if !ok {
 			return "", errors.New("未知的音乐平台")
 		}
-		songs, searchErr := source.Search(ctx, keyword, limit)
-		// A platform that answers nothing (blocked, rate-limited, or simply
-		// without this song) does not end the search: the aggregator is asked
-		// once, and its rows carry the routing that plays them later.
-		if searchErr != nil || len(songs) == 0 {
-			if alt, altErr := fallback.Search(ctx, keyword, limit); altErr == nil {
-				songs = alt
-			}
-		}
-		if songs == nil {
-			if searchErr != nil {
-				return "", searchErr
-			}
-			songs = []music.Song{}
+		songs, err := searchWithRescue(func() ([]music.Song, error) {
+			return source.Search(ctx, keyword, limit)
+		}, rescue)
+		if err != nil {
+			return "", err
 		}
 		return encode(answer{Songs: songs})
 	case "chart":
@@ -343,6 +334,30 @@ func run(ctx context.Context, client *host.Client, call invocation) (string, err
 	default:
 		return "", errors.New("未知的操作：" + asked.Action)
 	}
+}
+
+// searchWithRescue asks one source first and lets the aggregator take over
+// when that answer failed or had nothing. It is the one rule for both a
+// platform and a plugin: a dead endpoint, a rate limit or a broken script does
+// not end the search, and the aggregator's rows carry the routing that plays
+// them later. When the rescue fails too, the source's own error (or its empty
+// answer) is what the page sees.
+func searchWithRescue(
+	primary func() ([]music.Song, error), rescue func() ([]music.Song, error),
+) ([]music.Song, error) {
+	songs, err := primary()
+	if err != nil || len(songs) == 0 {
+		if alt, altErr := rescue(); altErr == nil {
+			songs = alt
+		}
+	}
+	if songs == nil {
+		if err != nil {
+			return nil, err
+		}
+		songs = []music.Song{}
+	}
+	return songs, nil
 }
 
 // resolveBuiltin is the platform path: the platform's own API first, then the
