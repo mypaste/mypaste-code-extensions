@@ -89,8 +89,8 @@ def build_binary(spec: dict, staging: Path) -> None:
         # rebuild of an unchanged package produced a new archive under the
         # same version.
         done = subprocess.run(
-            ["go", "build", "-trimpath", "-buildvcs=false", "-o", str(output),
-             spec["package"]],
+            ["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w",
+             "-o", str(output), spec["package"]],
             cwd=module, env=environment, capture_output=True, text=True)
         if done.returncode != 0:
             fail(f"go build failed:\n{done.stderr.strip()}")

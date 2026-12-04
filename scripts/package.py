@@ -58,6 +58,12 @@ SERVICES = {
     # user-entered HTTPS address, keeps the destination policy, reads no body
     # and returns headers and the certificate summary only.
     "network.inspect",
+    # Functional service (host D-1297): a request may name its own
+    # destinations, checked per call (32 at most); the host stays the only
+    # proxy. It must be declared together with network.outbound. The music
+    # package uses it to reach the destinations a YesPlayMusic source plugin
+    # declares for one call.
+    "network.managed",
 }
 # Where the host shows a command. A command without one is a pure capability:
 # it is never shown, only reached through the registry by a surface.
