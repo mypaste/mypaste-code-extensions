@@ -25,7 +25,8 @@ import { foldJson, type FoldedDocument } from "./fold";
 import { describeJsonError, formatJson } from "./format";
 import { highlightInto, type Language } from "./highlight";
 import { lint, positionOf, type Diagnostic } from "./lint";
-import { parseJson } from "./json";
+import { parseJson, type JsonValue } from "./json";
+import { describeTree, renderTree } from "./tree";
 import { jsonToTypeScript } from "./typescript";
 import { jsonToXml } from "./xml";
 
@@ -61,6 +62,12 @@ const outputLint = one<HTMLElement>("#output-lint");
 const copyOutput = one<HTMLButtonElement>("#copy-output");
 const filter = one<HTMLInputElement>("#filter");
 const filterRun = one<HTMLButtonElement>("#filter-run");
+const workbench = one<HTMLElement>("#workbench");
+const treePane = one<HTMLElement>("#tree-pane");
+const treeHost = one<HTMLElement>("#tree");
+const treeMeta = one<HTMLParagraphElement>("#tree-meta");
+const viewToggle = one<HTMLButtonElement>("#view-toggle");
+const viewToggleLabel = one<HTMLElement>("#view-toggle-label");
 
 const bridge = connectSurface();
 
@@ -581,6 +588,44 @@ outputInput.addEventListener("input", () => {
   copyOutput.disabled = derived === "";
 });
 
+/**
+ * The page has two faces, and the reader picks which one by reading: the tree
+ * shows the entry's structure, the workbench edits its text. The view is the
+ * page's own state; the document is always the same one.
+ */
+type View = "preview" | "data";
+let view: View = "data";
+
+function setView(next: View): void {
+  view = next;
+  document.documentElement.dataset.view = next;
+  workbench.hidden = next === "preview";
+  treePane.hidden = next !== "preview";
+  // The switch names where the next click goes, so the tree and the text are
+  // never both on screen for the reader to compare.
+  viewToggleLabel.textContent = next === "preview" ? "原始数据" : "预览";
+  const hint = next === "preview" ? "查看可编辑的原始数据" : "查看可折叠的预览";
+  viewToggle.title = hint;
+  viewToggle.setAttribute("aria-label", hint);
+  viewToggle.setAttribute("aria-pressed", String(next === "preview"));
+}
+
+/**
+ * Paints the entry as a tree and returns the parse problem when there is no
+ * tree to paint, so the caller can keep the raw panes and say why.
+ */
+function paintTree(): string | null {
+  let value: JsonValue;
+  try {
+    value = parseJson(editor.value);
+  } catch (error) {
+    return describeJsonError(error, editor.value);
+  }
+  const painted = renderTree(value, treeHost);
+  treeMeta.textContent = `${describeTree(value)} · ${painted.nodes} 个节点`;
+  return null;
+}
+
 async function load(text: string, title: string): Promise<void> {
   summary.textContent = title || "当前条目";
   hideOutput();
@@ -592,9 +637,14 @@ async function load(text: string, title: string): Promise<void> {
     // An entry of only whitespace has nothing to show or copy.
     setEditor("");
     clearWhenEmpty();
+    setView("data");
     setStatus("条目为空；粘贴内容会转换后写在右侧。");
     return;
   }
+
+  // A JSON entry opens as its tree; one that does not parse stays in the
+  // editor, which is the pane that can say what is wrong with it.
+  setView(paintTree() === null ? "preview" : "data");
 
   await applyAction("format");
 }
@@ -668,8 +718,33 @@ editor.addEventListener("paste", (event) => {
 async function copy(text: string, what: string): Promise<void> {
   if (text === "") return;
   const answer = await bridge.copy(text);
-  setStatus(answer.ok ? `已复制${what}。` : `复制失败：${answer.message ?? "宿主没有响应"}`);
+  // A menu page's copy is also the record (D-1234); a surface's copy of an
+  // item that already exists is just the clipboard.
+  const done = bridge.menu ? `已复制${what}，并记成一条新记录。` : `已复制${what}。`;
+  setStatus(answer.ok ? done : `复制失败：${answer.message ?? "宿主没有响应"}`);
 }
+
+// The tree reads the entry; anything that is not JSON keeps the editor, which
+// is already pointing at the character that breaks it.
+viewToggle.addEventListener("click", () => {
+  if (view === "preview") {
+    setView("data");
+    setStatus("原始数据：两侧都能编辑，改动会重新排版右侧。");
+    return;
+  }
+  if (editor.value.trim() === "") {
+    // Nothing to read yet: the empty state already says what to do.
+    setStatus("条目为空；粘贴 JSON 后再看预览。");
+    return;
+  }
+  const problem = paintTree();
+  if (problem !== null) {
+    setStatus(`无法预览：${problem}`);
+    return;
+  }
+  setView("preview");
+  setStatus("预览：点结构可以展开或折叠；「原始数据」回到可编辑的正文。");
+});
 
 copyJson.addEventListener("click", () => {
   void copy(editor.value, " JSON");
@@ -736,4 +811,14 @@ clearWhenEmpty();
 
 bridge.onItem(({ item }) => {
   void load(item.text, item.title);
+});
+
+// A menu page has no entry (D-1234): the reader types or pastes JSON into the
+// left pane and the copy writes both the clipboard and a new record. The host
+// tab already names the page, so the header says how to start instead of
+// waiting for an item that will never come.
+bridge.onMenu(() => {
+  document.body.dataset.mode = "menu";
+  summary.textContent = "粘贴或输入 JSON；复制会记成一条新记录";
+  editor.focus();
 });

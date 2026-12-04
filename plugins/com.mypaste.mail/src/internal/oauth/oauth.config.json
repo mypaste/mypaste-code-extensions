@@ -1,0 +1,10 @@
+{
+  "gmail": {
+    "clientId": "517771322677-4gt25k0sli5vfskqeidh5la6oblroeat.apps.googleusercontent.com",
+    "clientSecret": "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"
+  },
+  "outlook": {
+    "clientId": "",
+    "clientSecret": ""
+  }
+}

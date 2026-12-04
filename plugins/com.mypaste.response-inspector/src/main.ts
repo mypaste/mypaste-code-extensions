@@ -41,7 +41,6 @@ function one<T extends Element>(selector: string): T {
   return element;
 }
 
-const form = one<HTMLFormElement>("#inspect-form");
 const addressInput = one<HTMLInputElement>("#address");
 const runButton = one<HTMLButtonElement>("#run");
 const statusElement = one<HTMLParagraphElement>("#status");
@@ -372,7 +371,15 @@ function renderHeaders(report: InspectionReport): void {
   }
 }
 
-form.addEventListener("submit", (event) => {
+// The surface runs in a frame sandboxed without `allow-forms` (PLUGINS.md
+// §5), where a form's submit event never fires. The check starts from the
+// button's click, and Enter in the field asks for the same thing.
+runButton.addEventListener("click", () => {
+  void runInspection(addressInput.value);
+});
+
+addressInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
   event.preventDefault();
   void runInspection(addressInput.value);
 });

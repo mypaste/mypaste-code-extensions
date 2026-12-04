@@ -111,8 +111,43 @@ class PageTests(unittest.TestCase):
     def test_the_page_follows_the_theme_the_host_sends(self) -> None:
         self.assertIn('data-scheme="light"', PAGE)
         self.assertIn('message.scheme === "dark"', PAGE)
-        self.assertIn('root.style.setProperty("--" + name', PAGE)
+        # The host's values land under their own names (D-1043): the page keeps
+        # every token as `--mp-<name>` and prefers it over its own palette, so
+        # the host's base stylesheet and the page read the same record.
+        self.assertIn('root.style.setProperty("--mp-" + name', PAGE)
+        self.assertIn("var(--mp-surface-solid,", PAGE)
         self.assertIn("var(--surface-solid)", PAGE)
+
+    def test_the_status_line_sits_on_the_page_ground(self) -> None:
+        # The working sheet is the page's one raised surface, so a full-bleed
+        # band under it would read as a second card. The statusbar is a quiet
+        # footer on the paper instead: no fill, no rule, just the counts.
+        blocks = re.findall(r"\n  \.statusbar \{(.*?)\n  \}", PAGE, re.S)
+        status = next((block for block in blocks if "min-height: 28px" in block), None)
+        self.assertIsNotNone(status)
+        self.assertIn("background: transparent;", status)
+        self.assertNotIn("border-top", status)
+
+    def test_the_toolbar_tools_stay_flat(self) -> None:
+        # The band reads like the JSON editor's: a tool draws no box of its
+        # own until the pointer or the focus arrives, the accent action is the
+        # row's only filled control, and the two controls need no divider.
+        tools = re.search(r"\n  \.doc-tool,\n  \.doc-primary \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(tools)
+        self.assertIn("border: 1px solid transparent;", tools.group(1))
+        self.assertIn("background: transparent;", tools.group(1))
+        self.assertNotIn("doc-sep", PAGE)
+        pane_tool = re.search(r"\n  \.pane-tool \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(pane_tool)
+        self.assertIn("border: 1px solid transparent;", pane_tool.group(1))
+        self.assertIn("background: transparent;", pane_tool.group(1))
+        # The filter is a quiet well, not a third boxed edge in the pane head.
+        search = re.search(r"\n  \.search \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(search)
+        self.assertIn("border: 1px solid transparent;", search.group(1))
+        self.assertIn(
+            "background: color-mix(in oklab, var(--ink) 5%, transparent);",
+            search.group(1))
 
     def test_corners_come_from_the_radius_scale(self) -> None:
         values = set(re.findall(r"border-radius:\s*([^;]+);", PAGE))
@@ -219,26 +254,51 @@ class PageTests(unittest.TestCase):
         page = re.search(r"\n  \.page \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(page)
         self.assertIn("height: 100%;", page.group(1))
-        self.assertIn("grid-template-rows: auto auto minmax(0, 1fr);",
+        self.assertIn("grid-template-rows: auto auto minmax(0, 1fr) auto;",
                       page.group(1))
         self.assertIn("overflow: hidden;", page.group(1))
-        content = re.search(r"\n  \.content \{(.*?)\n  \}", PAGE, re.S)
-        self.assertIsNotNone(content)
-        self.assertIn("grid-template-rows: auto auto auto minmax(0, 1fr) auto;",
-                      content.group(1))
-        self.assertIn("min-height: 0;", content.group(1))
+        # The document band, the notice, the two panes and the statusbar: the
+        # bar owns the last row so it never leaves the frame.
+        self.assertIn(".statusbar { grid-row: 4; }", PAGE)
+        shell = re.search(r"\n  \.shell \{\n(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(shell)
+        self.assertIn("grid-template-columns: 208px minmax(0, 1fr);",
+                      shell.group(1))
+        self.assertIn("min-height: 0;", shell.group(1))
+        # The content column owns the page's one raised sheet: the editor and
+        # the list share its frame, so the page reads as one working surface.
+        sheet = re.search(r"\n  \.content \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(sheet)
+        self.assertIn("border: 1px solid var(--line);", sheet.group(1))
+        self.assertIn("border-radius: var(--radius-md);", sheet.group(1))
+        self.assertIn("background: var(--surface-raised);", sheet.group(1))
+        pane = re.search(r"\n  \.list-pane \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(pane)
+        self.assertIn("grid-template-rows: auto auto minmax(0, 1fr) auto;",
+                      pane.group(1))
+        self.assertIn("min-height: 0;", pane.group(1))
+        self.assertIn("overflow: hidden;", pane.group(1))
+        # The pane is the sheet's body, not a second card on top of it.
+        self.assertNotIn("background:", pane.group(1))
+        self.assertNotIn("border-radius:", pane.group(1))
         listing = re.search(r"\n  \.list \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(listing)
-        self.assertIn("max-height: 100%;", listing.group(1))
         self.assertIn("min-height: 0;", listing.group(1))
         self.assertIn("overflow-y: auto;", listing.group(1))
         self.assertIn("overscroll-behavior: contain;", listing.group(1))
-        # The rail is a second card and only takes a bar when the file has
-        # more groups than its column can show.
+        self.assertNotIn("max-height", listing.group(1))
+        # The rail is navigation on the paper, not a second card: it scrolls
+        # its own group list and paints no surface of its own.
         rail = re.search(r"\n  \.rail \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(rail)
-        self.assertIn("max-height: 100%;", rail.group(1))
-        self.assertIn("overflow-y: auto;", rail.group(1))
+        self.assertIn("overflow: hidden;", rail.group(1))
+        self.assertIn("min-height: 0;", rail.group(1))
+        self.assertNotIn("background:", rail.group(1))
+        self.assertNotIn("border-radius:", rail.group(1))
+        groups = re.search(r"\n  \.groups \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(groups)
+        self.assertIn("overflow-y: auto;", groups.group(1))
+        self.assertIn("overscroll-behavior: contain;", groups.group(1))
         code = re.search(r"\n  \.code \{(.*?)\n  \}", PAGE, re.S)
         self.assertIsNotNone(code)
         self.assertIn("min-height: 0;", code.group(1))
@@ -254,31 +314,50 @@ class PageTests(unittest.TestCase):
                       PAGE)
         self.assertIn("grid-area: file;", PAGE)
         self.assertNotIn("max-height: 300px", PAGE)
-        # A window too narrow for two columns gives the card no height to own.
+        # A window too narrow for two columns stacks the page and lets the
+        # document scroll again, so the statusbar drops to the end of it.
         narrow = re.search(r"@media \(max-width: 720px\) \{(.*?)\n  \}",
                            PAGE, re.S)
         self.assertIsNotNone(narrow)
         self.assertIn("body { overflow: auto; }", narrow.group(1))
-        self.assertIn("max-height: none;", narrow.group(1))
+        self.assertIn("min-height: 100%;", narrow.group(1))
         self.assertIn("overflow: visible;", narrow.group(1))
         # The list page fits the default 1000 x 760 settings window: its own
-        # rhythm still keeps the rows compact.
-        self.assertIn("padding: 16px 26px 18px;", PAGE)
-        self.assertIn("padding: 7px 12px;", PAGE)
+        # rhythm still keeps the rows compact. The host owns the horizontal
+        # gutter, so the shell and the band add no side padding.
+        self.assertIn("padding: 8px 0 10px;", PAGE)
+        self.assertIn("padding: 8px 12px;", PAGE)
+        head = re.search(r"\n  \.doc-head \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(head)
+        self.assertIn("padding: 0 0 0 2px;", head.group(1))
 
     def test_the_header_and_the_list_describe_the_file(self) -> None:
         # The line under the title carries the tallies, so the footer can keep
         # the path, the write mode and the backup.
-        self.assertIn('id="meta" class="meta"', PAGE)
+        self.assertIn('id="meta" class="doc-meta"', PAGE)
         self.assertIn("function renderMeta()", PAGE)
         self.assertIn("renderMeta();", PAGE)
         self.assertIn('parts.join(" · ")', PAGE)
-        # The list is the file in its own order: one sheet of hairline rows,
-        # no per-row cards and no group headings that could repeat a group
-        # whose entries sit apart in the file. A row names its group only
-        # while every group is on screen.
-        self.assertIn(".row + .row { border-top: 1px solid var(--line); }",
-                      PAGE)
+        # The list is the file in its own order: one sheet of rows, one hairline
+        # between neighbours and no group headings that could repeat a group
+        # whose entries sit apart in the file. The address holds a fixed column
+        # so the file reads downwards, and a remark sits under the names. A row
+        # names its group only while every group is on screen.
+        self.assertNotIn(".row + .row { border-top:", PAGE)
+        separator = re.search(r"\n  \.row \+ \.row::before \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(separator)
+        self.assertIn("background: var(--line);", separator.group(1))
+        self.assertIn("left: 12px;", separator.group(1))
+        self.assertIn("right: 12px;", separator.group(1))
+        self.assertIn(
+            ".row:hover { background: color-mix(in oklab, var(--ink) 4%, transparent); }",
+            PAGE)
+        ip = re.search(r"\n  \.ip \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(ip)
+        self.assertIn("flex: 0 0 108px;", ip.group(1))
+        comment = re.search(r"\n  \.comment \{(.*?)\n  \}", PAGE, re.S)
+        self.assertIsNotNone(comment)
+        self.assertIn("margin: 1px 0 0 118px;", comment.group(1))
         self.assertNotIn('className = "section"', PAGE)
         self.assertIn("var tagGroups = selected === null", PAGE)
         self.assertIn("row(entries.indexOf(entry), entry, tagGroups)", PAGE)
@@ -332,14 +411,25 @@ class WireTests(unittest.TestCase):
     def test_the_page_reads_the_snapshot_fields_the_runtime_sends(self) -> None:
         tags = json_tags(MANAGER_GO, "Snapshot")
         for field in ("path", "digest", "entries", "groups", "otherLines",
-                      "needsAuthorization", "backups", "backupError",
-                      "written", "changed"):
+                      "needsRepair", "needsAuthorization", "backups",
+                      "backupError", "written", "changed"):
             self.assertIn(field, tags.values())
             self.assertIn(field, PAGE, "the page ignores snapshot." + field)
         backup = json_tags(MANAGER_GO, "Backup")
         self.assertEqual(sorted(backup.values()), ["at", "key", "size"])
         for field in ("key", "at"):
             self.assertIn(field, PAGE)
+
+    def test_a_trailing_comment_is_offered_for_repair(self) -> None:
+        # macOS reads the words after a "#" on an enabled line as names, so the
+        # runtime moves a note to its own line; the page has to know a save is
+        # worth making even when the person changed nothing.
+        self.assertIn("snapshot.needsRepair > 0", PAGE)
+        self.assertIn('parts.push(snapshot.needsRepair + " 条行尾注释待修复")', PAGE)
+        self.assertIn("NeedsRepair:", MANAGER_GO)
+        self.assertIn("document.Repairs()", MANAGER_GO)
+        self.assertIn("# note: ", ENTRY_GO)
+        self.assertNotIn('rendered += "  # " + entry.Comment', ENTRY_GO)
 
     def test_every_failure_code_the_page_names_is_real(self) -> None:
         # A typo'd code would fall through to the generic notice and hide the

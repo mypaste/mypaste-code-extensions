@@ -1,0 +1,119 @@
+{
+  "manifestVersion": 3,
+  "kind": "ui",
+  "id": "com.mypaste.mail",
+  "name": "来信",
+  "version": "1.2.8",
+  "description": "在设置窗口的「来信」里读收件箱，账户也在同一个窗口里管理。直接连接 IMAP（Gmail、QQ、163、Outlook 或自定义）。按来信、待读、通知、稍后、标星分类阅读，列表滚到底接着载入更早的信件并给出提示，打开即标为已读、计数同步更新。J K 翻阅、U 标已读、F 标星、S 稍后；⌘ 或 ⇧ 点选多封、右键批量标已读/未读或移动到其他文件夹。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务。授权码与令牌只由宿主保存；不删除、不发送邮件。",
+  "capabilities": [
+    "entity.read",
+    "storage.plugin",
+    "network.outbound",
+    "surface.network"
+  ],
+  "runtime": {
+    "protocolVersion": 2,
+    "mode": "command",
+    "entrypoint": "mail",
+    "networkHosts": [
+      "translate.googleapis.com",
+      "api.mymemory.translated.net",
+      "index-translate.bilibili.com"
+    ],
+    "configuredHosts": [
+      "openaiurl",
+      "claudeurl"
+    ]
+  },
+  "settings": [
+    {
+      "key": "openaiurl",
+      "type": "string",
+      "title": "OpenAI 兼容服务地址",
+      "description": "只填协议、主机与端口，例如 https://api.openai.com 或 http://192.168.1.10:11434（http 会明文发送）；请求路径见下一项。",
+      "default": "",
+      "maxLength": 256
+    },
+    {
+      "key": "openaipath",
+      "type": "string",
+      "title": "OpenAI 兼容请求路径",
+      "description": "留空用 /v1/chat/completions；网关把接口放在别的前缀下时填自己的路径，例如 /openai/v1/chat/completions。只填以 / 开头的路径，不要带协议、主机、查询或片段。",
+      "default": "",
+      "maxLength": 256
+    },
+    {
+      "key": "openaimodel",
+      "type": "string",
+      "title": "OpenAI 兼容模型",
+      "description": "请求里的 model 字段，例如 gpt-4o-mini。",
+      "default": "gpt-4o-mini",
+      "maxLength": 128
+    },
+    {
+      "key": "openaikey",
+      "type": "secret",
+      "title": "OpenAI 兼容 API 密钥",
+      "description": "由宿主保存，只随发往你填写的地址的请求以 Authorization: Bearer 发送；扩展与页面都读不到它。",
+      "host": "openaiurl"
+    },
+    {
+      "key": "claudeurl",
+      "type": "string",
+      "title": "Claude 兼容服务地址",
+      "description": "只填协议、主机与端口，例如 https://api.anthropic.com，或内网地址 http://192.168.1.10:11434（http 会明文发送）；请求路径见下一项。",
+      "default": "",
+      "maxLength": 256
+    },
+    {
+      "key": "claudepath",
+      "type": "string",
+      "title": "Claude 兼容请求路径",
+      "description": "留空用 /v1/messages；网关把接口放在别的前缀下时填自己的路径，例如 /anthropic/v1/messages。只填以 / 开头的路径，不要带协议、主机、查询或片段。",
+      "default": "",
+      "maxLength": 256
+    },
+    {
+      "key": "claudemodel",
+      "type": "string",
+      "title": "Claude 兼容模型",
+      "description": "请求里的 model 字段，例如 claude-sonnet-4-5。",
+      "default": "claude-sonnet-4-5",
+      "maxLength": 128
+    },
+    {
+      "key": "claudekey",
+      "type": "secret",
+      "title": "Claude 兼容 API 密钥",
+      "description": "由宿主保存，只随发往你填写的地址的请求以 x-api-key 发送；扩展与页面都读不到它。",
+      "host": "claudeurl",
+      "header": "x-api-key"
+    }
+  ],
+  "menus": [
+    {
+      "id": "mail.panel",
+      "title": "来信",
+      "entry": "panel.html",
+      "order": 56,
+      "shortcut": "Ctrl+Alt+M",
+      "launcher": true
+    }
+  ],
+  "commands": [
+    {
+      "id": "mail.call",
+      "title": "来信 操作",
+      "description": "读取保存的邮箱与偏好、收取收件箱最近的信件、在列表滚动到底时再取一页更早的信件、打开一封信的正文、批量标记已读或未读、列出邮箱文件夹并把信件移动到其中，并保存本地的标星与稍后。Gmail 与 Outlook 的账户可以发起一次浏览器登录，在本地回环端口等待授权码并换取访问令牌。在信件工具栏打开翻译时，把一段原文发往选定的翻译服务（Google、MyMemory、B 站 Index-Translate，或你填写的 OpenAI / Claude 兼容服务）并返回译文。账户、授权码、令牌与密钥只写进扩展的私有存储或由宿主保存，页面只收到不含凭据的账户视图。",
+      "capabilities": [
+        "entity.read",
+        "storage.plugin",
+        "network.outbound"
+      ],
+      "output": [
+        "text"
+      ],
+      "longRunning": true
+    }
+  ]
+}

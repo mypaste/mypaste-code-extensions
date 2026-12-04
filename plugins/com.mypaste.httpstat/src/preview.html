@@ -104,6 +104,10 @@
   .doc-close:hover { color: var(--ink); border-color: var(--line); background: var(--panel); }
   .doc-close:focus-visible { box-shadow: inset 0 0 0 1px var(--focus); }
   .doc-close svg { width: 14px; height: 14px; }
+  /* A menu page sits inside the host's tab and canvas (D-1234): closing the
+     window is the host's own control, and a second X would do the same thing
+     from inside the page. */
+  body[data-mode="menu"] .doc-close { display: none; }
 
   .probe {
     flex: none;
@@ -458,14 +462,14 @@
     </button>
   </header>
 
-  <form id="probe-form" class="probe" autocomplete="off">
+  <div class="probe">
     <label class="field" for="url">
       <span class="field-label">地址</span>
       <input id="url" name="url" type="text" maxlength="4096" spellcheck="false"
              inputmode="url" autocapitalize="off" placeholder="https://example.com/">
     </label>
-    <button id="run" type="submit">计时</button>
-  </form>
+    <button id="run" type="button">计时</button>
+  </div>
 
   <main>
     <div class="shell">

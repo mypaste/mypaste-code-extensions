@@ -2,7 +2,7 @@
   "manifestVersion": 3,
   "id": "com.mypaste.image-edit",
   "name": "图片编辑",
-  "version": "3.0.3",
+  "version": "3.1.1",
   "kind": "ui",
   "description": "在本地裁剪、旋转、翻转、标注与马赛克，另存为新的图片条目或复制到剪贴板；原图保持不变。编辑只作用于宿主交给本次命令的那一张图片。",
   "capabilities": [
@@ -28,6 +28,15 @@
       "placement": [
         "card-action"
       ]
+    }
+  ],
+  "menus": [
+    {
+      "id": "image-edit.panel",
+      "title": "图片编辑",
+      "entry": "preview.html",
+      "icon": "image",
+      "order": 66
     }
   ]
 }

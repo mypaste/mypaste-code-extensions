@@ -49,12 +49,16 @@ This repository holds:
   `scripts/build-official.py`.
 - **Settings-page packages** (`plugins/com.mypaste.sync`,
   `plugins/com.mypaste.hosts`, `plugins/com.mypaste.data-settings`,
-  `plugins/com.mypaste.data-stats`, `plugins/com.mypaste.music`,
-  `plugins/com.mypaste.colors`) — a hand-written `panel.html`, plus a
-  compiled Go runtime for sync, hosts, music and colors; built by
-  `scripts/build-official.py`. `plugins/com.mypaste.url-tool` is the same
-  shape without a runtime, and its page is bundled from `src/panel.html` and
-  `src/main.ts` by the package's own `scripts/build.mjs` and committed.
+  `plugins/com.mypaste.data-stats`, `plugins/com.mypaste.extract`,
+  `plugins/com.mypaste.hoppscotch`, `plugins/com.mypaste.mail`,
+  `plugins/com.mypaste.music`, `plugins/com.mypaste.colors`) — a
+  `panel.html` written as `src/panel.html` and shipped minified (the host
+  reads a menu page under 256 KiB), plus a compiled Go runtime for sync,
+  hosts, extract, hoppscotch, mail, music and colors; built by
+  `scripts/build-official.py` after `scripts/build-surfaces.mjs`.
+  `plugins/com.mypaste.url-tool` is the same shape without a runtime, and its
+  page is bundled from `src/panel.html` and `src/main.ts` by the package's own
+  `scripts/build.mjs` and committed.
 - **Run-script bridge packages** (`plugins/com.mypaste.boards`,
   `plugins/com.mypaste.saved-searches`, `plugins/com.mypaste.backup-scheduler`)
   — a manifest and a shell entrypoint that forwards one closed host call; the
@@ -231,8 +235,8 @@ which every built page fits. The others run no process:
 draws the whole card, so the host hides its own header and footer and the page
 closes through the bridge's `close` request. Omitting it keeps the host card
 (`"host"`). Code-card (6.3.0), code-edit (3.7.2), diff-view (3.2.2), httpstat
-(1.0.1), json (3.3.1), link-inspector (1.0.1), translate (1.0.0) and
-response-inspector (1.0.2) declare `"page"`; image-edit and timestamp keep the
+(1.0.1), json (3.3.1), link-inspector (1.0.1), timestamp (1.1.0), translate
+(1.0.0) and response-inspector (1.0.2) declare `"page"`; image-edit keeps the
 host card.
 
 ### Calculator
@@ -666,7 +670,8 @@ plugins/com.mypaste.response-inspector/
   preview.html         GENERATED: the page the archive ships
 
 plugins/com.mypaste.timestamp/   the timestamp page (its own parser and
-                                 formatters; copy-only, no runtime)
+                                 formatters; one document mounts as the surface
+                                 and as the settings menu page; copy-only)
 ```
 
 Build every page with `bun run build:surfaces` (esbuild bundles `src/main.ts`
@@ -726,7 +731,12 @@ passphrase live only in the package's private `storage.plugin` directory
 saved schedule every 15 minutes; failures back off from 15 minutes up to 24
 hours. Both darwin binaries ship under `bin/<goos>/<goarch>/` (host D-1057),
 and the archive is the host's `.mypaste-backup` format unchanged, so either
-side can restore the other. Go source lives in `plugins/com.mypaste.sync/src/`
+side can restore the other. The page takes the host's surface tokens and radius
+ladder — the system appearance for its first frame, the host's `theme` answer
+from then on — draws its fields and its action row in the host's form system
+(D-1098: 30px controls, 11px labels, no outlines), and reflows from two columns
+to one when the menu window narrows. Go source lives in
+`plugins/com.mypaste.sync/src/`
 (own `go.mod`).
 
 `com.mypaste.hosts` — the hosts tab of the settings window — is a menu package
@@ -763,6 +773,288 @@ those backups and `entity.read` because the page hands its request to the
 command as pipe text, which the host only accepts from a command declaring it;
 the runtime never calls an entity service — no network, no clipboard, no
 history. Go source lives in `plugins/com.mypaste.hosts/src/` (own `go.mod`).
+
+`com.mypaste.hoppscotch` — the Hoppscotch tab of the settings window — is a
+menu package with a runtime of its own: a local-only reading of Hoppscotch's
+request workbench. The menu frame is sandboxed and the host keeps every
+network exchange in Go, so the page builds the request — method, URL and query
+rows, header rows, body with a content type, Bearer or Basic auth, and
+`{{name}}` variables from the chosen environment — and hands it to the
+internal `hoppscotch.call` command. The compiled `hoppscotch` binary performs
+the exchange with Go's own HTTP client: only `http` and `https`, at most ten
+redirects, a 30-second limit per send, and status, headers, duration, size and
+at most 256 KiB of body back to the page; a binary body is reported, never
+rendered, except an image, which comes back as base64 under a 384 KiB budget so
+the page can show it — small enough that the whole answer still fits the host's
+1 MiB line. A `multipart/form-data` or `application/x-www-form-urlencoded` body
+is a field table like the query and header tables, and a row can be turned into
+a file row that carries a path (`/…` or `~/…`): the runtime opens the file and
+writes the part, so a file's bytes never cross the page bridge — 32 MiB per
+form and per file, 200 fields. The whole workspace — collections, the last 100 sends, environments
+and which one is active — is one JSON document in the package's private
+`storage.plugin` storage, validated by the runtime before it is written. The
+package also declares `entity.read` because the host refuses text pipe input
+from a menu page without it; the runtime calls only `storage.plugin` and never
+reads host entities. The history keeps the unexpanded request, so an environment's values are never
+copied into a second place, and no URL, header or body is logged. Nothing is
+proxied and no Hoppscotch Cloud, account, workspace or sync feature exists in
+the package. `hoppscotch.panel` (order 55) is the panel — written in
+`src/panel.html`, shipped minified as `panel.html`; it
+reads the host's surface tokens and radius ladder, so it takes the app's light
+or dark appearance and palette, and lays the workspace out as a
+Hoppscotch-style tree: collections and their folders fold in place,
+requests carry a coloured method, the open request is marked with the accent,
+and the rail's search narrows collections and history together; focus on that
+search is its hairline turning accent and nothing more, so no ring or tinted slab
+is laid over the tree. Collections,
+folders and requests drag by pointer: dropping on the upper or lower half of a
+row sorts before or after it, dropping on a folder or collection moves the node
+inside, a folder carries its requests with it, and Escape cancels the drag. A
+filtered tree does not drag, so nothing lands out of view. A 收起 / 展开 control
+in the section header folds or opens every collection and folder in one press;
+it reads the tree's own state — one folded node and it offers 展开, a fully open
+tree and it offers 收起 — and waits while the search has text, because a filtered
+tree is always drawn open. A workspace opens folded: the first frame lists its
+collections, and content the reader creates or drops into is opened for them.
+Rows can be picked before they move — ⌘-click adds a row, Shift-click takes the
+range on screen, and the check in a row's action strip does the same without a
+modifier. Picking is what makes a list move whole: drag any picked row and the
+batch follows, landing at the root of the collection under the pointer, or press
+移动… and name the destination in a dialog. Folders travel with their requests;
+a picked collection has no level to nest at, so it merges into the destination
+after a confirmation that says its own name will not come back. A response can be
+kept as an example on the request it came from — up to three per request, each
+body cut at 16 KiB — and the response head switches between the live answer and
+a saved example. A collection can be imported from Postman Collection v2/v2.1:
+the file is read in the page, nested folders flatten to `parent / child`,
+Bearer, Basic, urlencoded bodies and query rows land in this package's model,
+while form-data, collection variables and descriptions are left behind with a
+note in the result. The same dialog accepts a pasted `curl` command: the page
+tokenizes the shell words, reads the method, URL, headers, `-u`, `-d` /
+`--data-urlencode`, `-G` and `--json`, and loads the result into the editor —
+with a note for every flag it had to leave behind — so it can then be saved
+into a collection.
+
+The whole workspace leaves and comes back through the same dialog. An 导出
+action copies one JSON document — marked `mypaste.hoppscotch.workspace`, with
+every collection, its folders, requests and saved examples, every environment
+and the last 100 sends — to the clipboard, since a menu page cannot write a
+file; the toast names the counts and the size. 导入 reads that document back,
+wrapped or bare, and merges it by ID: nothing already in the workspace is
+replaced or removed, importing the same backup twice adds nothing, and a
+restored environment becomes active only when none is chosen. A backup stays
+under the page's own save budget, and if it ever grew past the host's 1 MiB
+copy line the oldest sends would be left out with a note rather than breaking
+the copy.
+
+`WS` is a method of its own: the runtime opens one WebSocket session (RFC 6455,
+`ws` or `wss`, a hand-rolled client over the standard library), sends the
+request's messages in order with a short gap between them, listens for a
+collection window the page offers (1, 3 or 10 seconds), then closes and returns
+the whole transcript — status and handshake headers, each frame with direction,
+kind, time and size, the close code, byte counts and an honest truncation note.
+It is deliberately one-shot: the command runtime carries one answer line per
+call, so there is no live stream. One session is bounded at 50 messages of
+64 KiB each, 256 KiB sent in total, 200 frames and 128 KiB of transcript text,
+with a 60-second ceiling. A code action opens the same request as cURL,
+Python, Go, Node.js or PHP; a session's snippets use websocket-client,
+gorilla/websocket, `ws` and Ratchet, and cURL gets the handshake it can actually
+perform. Snippets are generated in the page from the same shape the send button
+uses. A 文档 action writes that shape as Markdown instead of code: the scope
+picker offers the open request, one collection or the whole workspace, with the
+open request including unsaved edits and the other two reading saved requests.
+A collection becomes a heading with its request, folder and environment counts;
+its folders nest one level down and its requests one below that. Each request
+gets a section with method and URL, query rows and request headers as tables, a
+line naming the auth type with its value left out (`Authorization` reads
+`••••`), the WebSocket messages with the collection window, the body in a fence
+tagged by content type, and up to three saved responses. `{{name}}` variables are
+substituted from the active environment, and a document longer than 128 KiB is
+cut with a note at the end. Neither lands in a dialog: code and document take
+over the workspace as an inline sheet — tabs switch between 代码 and 文档, the
+language or scope picker stays in the sheet's head, one 复制 button copies the
+text, and 返回 or Escape gives the editor back with the request still open. The
+response does the same: a 响应体 / 响应头 / 预览 row of tabs, and an expand
+control that lets the answer take the whole workspace and folds back to the
+editor with 收起. The response body is also copied as plain text, and a
+document pastes into any Markdown editor or wiki. Code is drawn coloured in
+all three places — the response body (from its content type or its opening
+character), the generated snippets (from their tab) and a document's fenced
+blocks (from the fence's label) — from one token table covering comments, keys,
+strings, numbers, keywords, literals, variables, tags and attributes, with a
+palette for each appearance; a body over 120 KiB stays plain. The drawn
+document reads like a rendered README: the first two heading levels carry a
+rule, quotes stand on a left rule, tables have bordered cells and a tinted
+header, and code sits on the code paper with its own hairline. `预览` renders the answer
+rather than its bytes: an HTML page in a sandboxed frame with a policy that
+allows no scripts and no network, an image from the runtime's base64, and JSON
+as a tree that unfolds a level at a time under a row cap. A binary answer that
+is not an image, or a body over the preview budget, says so instead of showing
+an empty frame. A send that fails is a report, not a sentence: the response
+pane names the runtime's error code, keeps the message as text, and lists the
+time, method, address, environment and elapsed time it was about with a hint on
+what to check — network, timeout, request building, storage or the runtime — and
+one button copies the whole thing for an issue. The rail shows one total for the section instead of a count per
+collection, every control and button shares one 30px height, framed buttons
+commit and quiet text buttons only move around the panel. The layout is
+responsive: under 760px the rail becomes a drawer over the editor, opened by a
+toggle in the work head and closed by its scrim, Escape or picking a request;
+the request bar wraps, the headers and tabs scroll sideways instead of pushing
+the page wide, and at 560px the work actions and response actions take a full
+row. Go source lives in
+`plugins/com.mypaste.hoppscotch/src/` (own `go.mod`).
+
+`com.mypaste.mail` — the settings window's one mail page, `来信` (order 56,
+`Ctrl+Alt+M`) — is a menu package with a runtime of its own: a read-first
+three-pane surface (shelves, the list, the letter) over an inbox the person
+connects once, with account management as a second view of the same window.
+Every `menus` entry takes one slot in the settings title band, so accounts get
+no tab of their own: the band keeps `来信` alone, and the settings sheet's
+「管理」, the empty-inbox 「添加邮箱」 and the switcher's 「管理邮箱账户…」 all
+open the same view; back or Escape returns to the inbox and reads the list
+again. That view owns the account list (test, reauthorize, edit, remove) and
+the form, so the reading view's settings sheet does not grow with the add/edit
+form. The page opens no socket; it asks the internal `mail.call` command for
+the saved accounts and preferences (`load`), the newest page of the inbox
+(`sync`), one body (`message`), read flags in batches (`mark`), the mailbox
+folders (`folders`), a move between folders (`move`) and the local marks
+(`local.save`); the accounts view saves, removes and tests an account
+(`account.save`, `account.remove`, `account.test`) and runs the browser sign-in
+(`auth.begin`, `auth.finish`). The compiled `mail` binary is the only thing that
+speaks IMAP: TLS on 993 to Gmail, QQ, 163, Outlook, iCloud or a custom server,
+`BODY.PEEK` for both the header fields and the text, so the read flag only
+moves when someone acts: opening an unread letter flips its row, its badge and
+the 来信 / 待读 / 通知 counts on the click (the default preference "mark read on
+open"), a letter that is already cached gets its own batched
+`UID STORE +FLAGS.SILENT`, and a refusal puts the flag back; U toggles it back.
+A shelf keeps the rows it showed for the whole visit: reading, starring or
+snoozing a letter changes the counts above at once, but no row leaves the list
+— and the row clicked keeps its place, highlighted — until Escape closes the
+letter or another shelf takes over. The password — an app password or the provider's authorization code — is
+written once into the package's private `storage.plugin` document and never
+leaves it: the page sends the value it has just typed and receives an account
+view that says no more than `hasPassword`, and `account.test` re-uses the
+stored secret while editing, so that field can stay empty. QQ, 163, iCloud and
+a custom server log in that way only; Gmail and Outlook may instead sign in
+through the browser. `auth.begin` opens the provider's consent page, the
+runtime answers the single redirect on a loopback port (`127.0.0.1` for Google,
+`localhost` for Microsoft), checks the `state` it issued, exchanges the code
+with PKCE S256 and logs in with `AUTHENTICATE XOAUTH2`, so no password is
+typed or stored. The refresh token sits in the same private document as a
+password would, an access token is refreshed shortly before it expires, and
+the page learns only `auth` (`oauth` or `password`) and `authorized`. A sign-in
+that succeeds, whether the redirect came back on the loopback port or from the
+address pasted into the form, closes the form and leaves a standing line above
+the accounts naming the address that is now signed in — the row itself reads
+浏览器登录 · 已授权 — so the answer does not depend on a toast that has already
+faded. A sign-in that fails keeps the form open with the runtime's message and
+the pasted address still in the field, ready for another try. The two
+client IDs are public configuration, not secrets: `oauth.config.json` carries
+the package's own registrations (the Gmail one ships in the archive, the
+Outlook one is added the same way) and one account may paste its own. Where a
+provider's token endpoint still asks for a client secret at exchange time —
+Google's does for desktop clients registered after March 2025 — the shipped
+registration carries that too; it rides in the archive like gcloud's does, and
+PKCE with the loopback redirect stays what actually protects the exchange. Google's `https://mail.google.com/` scope needs
+a verified app — while an app sits in Testing its refresh tokens last seven
+days, so the account has to sign in again weekly until verification. The shelves are
+来信 / 待读 / 通知 / 稍后 / 标星; the last two are local marks in `local.json`
+keyed by account and UID, not server folders, so a shelf never moves mail on
+the server. ⌘- or Ctrl-clicking a row picks it, ⇧-click takes the range from
+the last picked row, ⌘A picks the whole list and X picks the open row; a bar
+above the list reports the count and offers read, unread, star, snooze and
+move, and a right-click on any row opens the same choices. A move is one
+`MOVE` when the server has it, otherwise `COPY` followed by a `UID EXPUNGE` of
+exactly the moved UIDs so nothing else flagged `\Deleted` is swept; a server
+with neither is refused. Folder names come from `LIST` and are decoded from
+modified UTF-7, and the special folders sort first.
+J K move, Enter opens, U toggles read, F stars, S snoozes an hour, until
+09:00 the next morning or a week, `/` filters the loaded page by sender,
+subject and preview, R fetches again, and Escape closes the sheet. The
+automatic-fetch preference (自动收取) is off or every 5, 15, 30 or 60 minutes —
+15 by default — and it ticks only while the panel is visible and idle: a
+hidden page, an open settings sheet, a field being typed into or a fetch still
+running all skip that tick, and a refresh never redraws the letter being read,
+so its scroll and selection stay put. A fetch is incremental: the list window
+(sender, subject, date, size, read flag and snippet) is kept per account in
+`cache.json` inside the private directory, and the next fetch asks the server
+which UIDs still exist, downloads only what is above the window's top, refreshes
+the read flag of the entries it keeps and drops the ones that vanished; a full
+page is fetched again when the server's UIDVALIDITY changes, when the window is
+short of a page or when the per-page limit is raised. A burst is fetched whole:
+when more mail lands between two fetches than the window holds, every fresh
+message up to 100 is downloaded so none is jumped over, and the window keeps
+every unread one even past the configured count until it is read. Only a burst
+wider than 100 leaves older messages on the server, and the page says how many
+(`skipped`) instead of hiding them. Reaching the bottom of the list asks for
+one more page of older letters (`older`): the runtime pages below the window's
+lowest UID, appends it to the same window up to 200 messages, and the list's
+foot says whether the next page is loading, the mailbox has nothing older, or
+the fetch failed and can be retried. The depth the person scrolled to is kept
+in `cache.json` as `extra`, so the next fetch keeps at least that much instead
+of shrinking the list back. ⌘P (changeable in the
+preferences, Backspace turns it off) lists every mailbox in the panel; ↑↓ or
+J K choose, Enter, Tab or a digit switches, Escape cancels. The letter's toolbar
+carries a 翻译 button (T) and translation is asked for one letter at a time:
+opened, every block of the letter keeps its own line and gains a quieter
+translation underneath, and the original travels through the host's
+`network.outbound` proxy block by block — a letter nobody asked about is never
+sent anywhere. Five services are built in: three keyless ones — Google Translate
+(`translate.googleapis.com`), MyMemory (`api.mymemory.translated.net`) and
+Bilibili's Index-Translate (`index-translate.bilibili.com`, Chinese, English and
+Japanese only, streamed as server-sent events) — and two the reader names, any
+OpenAI-compatible service (`{address}/v1/chat/completions`) and any
+Anthropic-compatible one (`{address}/v1/messages`). The path is the reader's
+too: a gateway that serves the family under its own prefix (or a deployment
+named in the path) takes it from the 请求路径 setting, and an empty value means
+the family's own path. The address stays an origin because the host compares
+the request's origin with the declared destination and never its path (D-1185,
+D-1189). The settings sheet picks the
+preferred one (翻译服务); when it fails — rate limited, unreachable or answering
+garbage — Google or MyMemory is tried in the same request, so a bad day at one
+service does not take translation away, and a service that cannot take the
+target direction (Index-Translate outside zh/en/ja) is skipped rather than asked.
+A compatible service's address is a `configuredHosts` setting and its key is a
+`secret` setting tied to that address: the host saves the key and adds it to the
+one destination, so neither the runtime nor the page ever holds it (D-1031,
+D-1185). The translation is drawn only and never stored, closing the
+button removes the lines at once, and redrawing the same letter never asks
+twice. The letter
+keeps its own layout: the runtime reads the HTML part into paragraphs,
+headings, list items, quotes, code blocks and pictures, and each stretch of
+text carries only look flags such as bold, italic and a link address — styles
+and scripts never cross the bridge. A letter's pictures do. A carried picture
+is encoded from the type its part declares — the browser is the decoder, and
+it draws nothing it cannot — and arrives as a `data:` URI that shares the
+letter's answer budget, so a picture the answer has no room for is named by its
+alt text instead. A remote picture is drawn from its `http(s)` address by the
+page itself: the package declares `surface.network`, the host widens this one
+menu page's policy to `img-src data: http: https:`, and the reader keeps only
+an `http(s)` address — any other scheme, `javascript:` or `file:` among them,
+falls back to the alt text. The page draws those blocks with its own type,
+and clicking a link in the body copies its address. A letter that carries its
+own layout instead is drawn as its own document in a sandboxed frame; in the
+light appearance that document borrows the reader's paper, so a letter with no
+background of its own reads as part of the page rather than a white slab laid
+over it, while the dark appearance keeps it on light paper as a mail client
+does and redraws it when the appearance changes. Links also become a list
+under the body, and an attachment is a chip with its name and size whose bytes
+are never fetched; the one thing a letter can make the page fetch is a remote
+picture, loaded as an `<img>` when its letter is opened. A picture that arrives
+no larger than a mark in both directions — a bullet, a rule, a tracking pixel,
+often shipped with a lazy-load placeholder as its alt — is drawn as the mark it
+is, with no card and no caption; and a picture the page cannot fetch says so in
+place of the sender's alt, since the page, not the runtime, does the loading.
+The version cannot send, delete or draft — moving a letter between folders and
+turning its read flag over are the only writes — and keeps no body on disk: a
+letter is fetched each time it is opened, the list cache holds only the fields
+a row draws, and the account documents, preferences and star and snooze marks
+are otherwise what stays. The second
+capability, `entity.read`, is what the host requires before a menu page may
+hand text to a command; the runtime calls only `storage.plugin`.
+`tests/test_mail.py` pins the manifest, the page and the runtime to one
+command id, one set of action names and one version, and pins the credential
+promise to the structs: no password or token field crosses the page bridge.
 
 `com.mypaste.music` — the music tab (order 60, also in the ⌘K launcher) — is a
 menu package with a runtime of its own. `music.panel` is a hand-written
@@ -809,13 +1101,58 @@ a menu page with no runtime: `stats.panel` (order 52) names a hand-written
 the weekday/hour heatmap and the source bars. It declares only `stats.read`,
 so the host computes every aggregate from its own SQLite connection and sends
 counts plus its form labels; item bodies, titles, asset bytes and paths never
-enter the page (host D-1121).
+enter the page (host D-1121). The page takes the host's surface tokens and its
+first frame follows the system appearance until the host's `theme` answer
+arrives, and its refresh control is the host's quiet 30px button rather than an
+outlined one of its own.
 
-`com.mypaste.sql` — the SQL toolkit extension (5.0.0) — is surface-only: the
+`com.mypaste.extract` — the recognition tab of the settings window (2.0.2) —
+is a UI package whose rules live in its own Go runtime. `extract.panel`
+(order 54) names a hand-written `panel.html`; the page asks `extract.scan`
+for every highlight and `extract.templates` to read or save the reader's own
+templates, and it holds no matcher of its own. The same document is the
+package's preview surface (`surface.role: "preview"`, forms `text` and
+`link`), so the extension also appears in the dock's preview picker: the page
+hides its paste half and reads the host's `item` text instead. Since host
+2026.1124.02 the panel shortcut 「扩展预览条目」 (⌘⇧E by default, rebindable and
+unbindable in 快捷键) hands the selected card to this preview in one step: when
+this package is the only preview surface claiming the entry, the sheet opens
+on it directly, and a picker appears only when several claim it. The third
+command, `extract.keyinfo`, is the card action 「提取关键信息」: it scans the
+entry with the stored templates and asks the host to copy a `名称：值`
+summary through the runtime's `copy` effect. Ten built-in rules in six groups
+— phone, email, shipping address, identity number, bank card, URL, IPv4,
+date, amount and verification code — and the reader's templates (up to 20,
+each with up to 12 regular-expression fields) highlight the text and list
+each unique value with its count; a code must sit beside its keyword and be
+4–8 digits, so a phone number after 验证码 is not a code. The runtime
+validates what a shape alone cannot: the identity checksum and birth date,
+the Luhn check on cards, real calendar days and IPv4 octets, so a long number
+or an impossible date is not presented as a hit. Address recognition asks for
+the shape shipping addresses share (an optional province / city / district
+chain, a street word and a house number) and is deliberately a hint, not a
+geocoder. No network is opened; a value reaches the clipboard only through
+the host's `copy` path, and templates stay in the package's private storage,
+removed with the package. The page follows the host rather than carrying a
+look of its own: it sends `{v: 1, type: "ready"}`, takes the menu channel's
+`theme` answer (scheme plus the host's colour and font tokens) as its palette,
+and keeps no derived token of its own where the host sends one. Its controls
+are the host's form metrics (D-1098: 30px fields, buttons and actions, 11px
+labels), so a row of actions reads as one family. It also fills whatever frame
+the host gives it — the settings menu canvas and the dock stage are both the
+host's to size — so its panes scroll inside themselves and the page only
+scrolls when the window is shorter than the workspace needs or too narrow for
+its two columns, where the panes stack and the page scrolls rather than clipping
+the last one.
+
+`com.mypaste.sql` — the SQL toolkit extension (5.3.0) — is surface-only: the
 archive is its manifest and one `preview.html`, and no process runs. The
 manifest's `match` is also an eligibility gate (`minScore: 3`): the package is
 offered only when the body starts with a SQL statement word and scores one
 clause or statement phrase, so ordinary prose never sees it in the picker.
+The surface also declares the package's default chord (`Ctrl+Alt+S`): pressed
+anywhere, it opens the dock and hands the card under the eye to this page, and
+设置 › 快捷键 lists the row so the reader can rebind or clear it.
 The page opens for a `text` entry and owns the whole workspace. Its scanner
 paints seven dialects (ANSI, PostgreSQL, MySQL, SQLite, SQL Server, Oracle
 PL/SQL and BigQuery); parsing and layout come from sqlriver, a zero-dependency
@@ -823,8 +1160,9 @@ parser and formatter that implements Simon Holywell's SQL Style Guide, bundled
 into the page (MIT, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
 Three of the picker's dialects have no grammar profile of their own and are
 laid out with the ANSI or PostgreSQL profile, while each keeps its own
-highlighting vocabulary. The toolbar chooses the dialect and the target line
-width (80, 100 or 120 columns); beautifying upper-cases keywords, right-aligns
+highlighting vocabulary. The one band above the code paper chooses the dialect
+and the target line width (80, 100 or 120 columns), and carries the actions;
+beautifying upper-cases keywords, right-aligns
 clauses into the guide's river and breaks a line at its commas when it no
 longer fits. A findings rail beside the editor lists what the grammar
 rejected, each row jumping to its token; an unparseable statement keeps its
@@ -832,7 +1170,7 @@ exact text while its neighbours are still formatted, and a statement family the
 grammar does not model is counted as "kept as written" rather than reported as
 an error. Compression removes comments and folds whitespace onto one line
 while preserving string literals, quoted identifiers and `/*+ */` optimizer
-hints. Long lines wrap inside the pane by default; the toolbar's wrap toggle
+hints. Long lines wrap inside the pane by default; the band's wrap toggle
 turns that off for horizontal scrolling. The page never executes SQL, never
 opens a network connection and never writes the entry; copying is a host
 request through `clipboard.write`, and the engine (`src/dialect.ts`,
@@ -958,7 +1296,8 @@ It builds the official packages, runs `bun run test` against the feed, folds
 `public` remote, `mypaste/mypaste-code-extensions`. Add `--no-push` to stop
 before publishing either. The marketplace feed MyPaste reads is still
 `https://raw.githubusercontent.com/mypaste/mypaste-extensions-catalog/main/index.json`,
-published from `dist/` with `sh scripts/publish-catalog.sh`.
+published from `dist/` with `sh scripts/publish-catalog.sh`, which merges only
+the named packages into the feed index and never downgrades an entry.
 
 The script refuses to start unless the work tree is clean on a branch that
 descends from `main`. It stops at the first failure, so a failing test leaves

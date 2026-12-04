@@ -1,0 +1,75 @@
+{
+  "manifestVersion": 3,
+  "kind": "ui",
+  "id": "com.mypaste.extract",
+  "name": "内容解析",
+  "version": "2.0.2",
+  "description": "按内置规则与自定义模板识别手机号、邮箱、收货地址、身份证号、银行卡号、链接、IPv4、日期、金额与验证码，按分组高亮原文并列出可复制的值。设置窗口里粘贴一段文字即可解析，剪切坞的预览里也能对选中条目选用本扩展；卡片上的「提取关键信息」用同一套规则把识别到的值复制到剪贴板。模板可以自己增删，只保存在扩展私有目录；识别全部在扩展自己的进程里完成，不联网。",
+  "capabilities": [
+    "entity.read",
+    "storage.plugin",
+    "clipboard.write"
+  ],
+  "runtime": {
+    "protocolVersion": 2,
+    "mode": "command",
+    "entrypoint": "extract"
+  },
+  "surface": {
+    "entry": "panel.html",
+    "forms": [
+      "text",
+      "link"
+    ],
+    "role": "preview"
+  },
+  "menus": [
+    {
+      "id": "extract.panel",
+      "title": "解析",
+      "entry": "panel.html",
+      "order": 54
+    }
+  ],
+  "commands": [
+    {
+      "id": "extract.scan",
+      "title": "解析文字",
+      "description": "用内置规则与页面上送来的模板扫描一段文字，返回规则、分组与每一处识别结果。只供本扩展自己的页面调用。",
+      "forms": [
+        "text"
+      ],
+      "capabilities": [
+        "entity.read"
+      ]
+    },
+    {
+      "id": "extract.templates",
+      "title": "自定义模板",
+      "description": "读取或替换本扩展的自定义模板，保存在扩展私有目录。只供本扩展自己的页面调用。",
+      "forms": [
+        "text"
+      ],
+      "capabilities": [
+        "entity.read",
+        "storage.plugin"
+      ]
+    },
+    {
+      "id": "extract.keyinfo",
+      "title": "提取关键信息",
+      "description": "扫描这条条目，把识别到的手机号、验证码、订单号等值按「名称：值」复制到剪贴板。",
+      "forms": [
+        "text"
+      ],
+      "placement": [
+        "card-action"
+      ],
+      "capabilities": [
+        "entity.read",
+        "storage.plugin",
+        "clipboard.write"
+      ]
+    }
+  ]
+}

@@ -18,7 +18,10 @@ A surface-only package's spec is `{"surface": True}`: the archive holds the
 manifest and the one page `surface.entry` names, and no process runs at all.
 A settings-window menu package with no runtime of its own is
 `{"menus": True}`: the archive holds the manifest and the pages that
-`menus[].entry` names, copied verbatim. Either shape's `assets` may be a list
+`menus[].entry` names, copied verbatim. A menu package may also name a
+`surface` and share the same hand-written page with it; when the package has
+no `src/preview.html`, `build-official.py` stages `surface.entry` verbatim
+instead of calling the surface bundler. Either shape's `assets` may be a list
 (copied at the same relative path) or a mapping from source path to archive
 path (private files that should not ship under `src/`).
 """
@@ -91,6 +94,38 @@ OFFICIAL = {
         # Moved home from mypaste/com.mypaste.url-tool in 1.0.1.
         "menus": True,
     },
+    "com.mypaste.hoppscotch": {
+        # A settings-window menu package with a runtime of its own: the page is
+        # the request builder and the workspace, and the binary is the only
+        # thing that dials a URL and the only thing that touches the saved
+        # document. It declares longRunning because one send may wait on a slow
+        # endpoint; the page caps a send at the API's own timeout.
+        "module": "plugins/com.mypaste.hoppscotch/src",
+        "entrypoint": "hoppscotch",
+        "package": "./cmd/mypaste-hoppscotch",
+        "targets": [
+            {"goos": "darwin", "goarch": "arm64"},
+            {"goos": "darwin", "goarch": "amd64"},
+        ],
+        "assets": {"panel.html": "panel.html"},
+    },
+    "com.mypaste.mail": {
+        # A settings-window menu package with a runtime of its own: the page is
+        # the reading surface and the binary is the only thing that speaks IMAP
+        # over TLS to the provider. Passwords never cross the page bridge — they
+        # live in storage.plugin and only the runtime reads them, one process
+        # per call. Read-only in this version: no send, delete or move.
+        "module": "plugins/com.mypaste.mail/src",
+        "entrypoint": "mail",
+        "package": "./cmd/mypaste-mail",
+        "targets": [
+            {"goos": "darwin", "goarch": "arm64"},
+            {"goos": "darwin", "goarch": "amd64"},
+        ],
+        # One settings-window menu page: the entry the manifest names ships
+        # verbatim, and the window draws both reading and the accounts view.
+        "menus": True,
+    },
     "com.mypaste.code-edit": {
         # A UI package with a runtime of its own: the page plus the Go
         # formatter that runs in process. Only this package's surface can
@@ -136,6 +171,23 @@ OFFICIAL = {
     },
     "com.mypaste.diff-view": {
         "surface": True,
+    },
+    "com.mypaste.extract": {
+        # A settings-window menu page and a preview surface sharing one
+        # hand-written document, and a Go runtime that owns every rule: the
+        # page, the dock preview and the card action all scan through
+        # extract.scan, and the reader's templates live in the package's
+        # private storage. Nothing here opens the network.
+        # `build-official.py` copies the page verbatim because the package has
+        # no src/preview.html.
+        "menus": True,
+        "surface": True,
+        "module": "plugins/com.mypaste.extract/src",
+        "entrypoint": "extract",
+        "package": "./cmd/mypaste-extract",
+        "assets": [],
+        "goos": "darwin",
+        "goarch": "arm64",
     },
     "com.mypaste.logs": {
         # A settings-window menu page with no runtime: the page reaches the

@@ -1,0 +1,1231 @@
+<!doctype html>
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>内容解析</title>
+<script>
+  // The host answers `ready` with its resolved theme, which is the only
+  // authority here; until that answer arrives the system appearance is the
+  // best guess, so a dark host does not flash a white page first.
+  (function () {
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.scheme = "dark";
+      }
+    } catch (error) {}
+  })();
+</script>
+<style>
+  :root {
+    --surface-solid: #ffffff;
+    --surface-raised: #f6f6f3;
+    --ink: #1d1d1f;
+    --ink-soft: #6b6b70;
+    --line: #deded9;
+    /* The host sends `line` but no stronger line, so the page derives one from
+       the values it is given instead of keeping a second palette. */
+    --line-strong: color-mix(in srgb, var(--line) 70%, var(--ink-soft));
+    --accent: #2f6fed;
+    --accent-ink: #ffffff;
+    --danger: #c0392b;
+    --success: #218739;
+    --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    --font-display: var(--font-body);
+    --c-mobile: #b87324;
+    --c-email: #2f8f7e;
+    --c-address: #7460bf;
+    --c-idcard: #bd5268;
+    --c-bankcard: #3574c8;
+    --c-url: #2f8a50;
+    --c-ipv4: #85752f;
+    --c-date: #4f7291;
+    --c-amount: #a85f2a;
+    --c-code: #a2478f;
+    --c-custom: #6b6b70;
+    --shadow: 0 1px 2px rgba(20, 20, 24, 0.05);
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-pill: 999px;
+    color-scheme: light;
+  }
+  :root[data-scheme="dark"] {
+    --surface-solid: #1c1c1e;
+    --surface-raised: #262628;
+    --ink: #f2f2f4;
+    --ink-soft: #a1a1a6;
+    --line: #3a3a3d;
+    --accent: #6f9dff;
+    --accent-ink: #101014;
+    --danger: #ff7b6f;
+    --success: #5fd07e;
+    --c-mobile: #e0ac5f;
+    --c-email: #63c9b8;
+    --c-address: #bd97ea;
+    --c-idcard: #ee91a4;
+    --c-bankcard: #82a8ff;
+    --c-url: #7fc98f;
+    --c-ipv4: #d3c06a;
+    --c-date: #8fb4d4;
+    --c-amount: #e8a06d;
+    --c-code: #e79acb;
+    --c-custom: #b9b9c0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--surface-solid);
+    color: var(--ink);
+    font: 13px/1.5 var(--font-body);
+    /* The settings canvas owns the side gutter (host D-1085, D-1115); this
+       page only keeps its own vertical rhythm. The page fills whatever frame
+       the host gives it — the menu canvas and the dock stage are both the
+       host's to size — and every pane scrolls inside itself, so the page
+       itself never grows past that frame. */
+    overflow: hidden;
+  }
+  .page {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+    min-height: 0;
+    padding: 10px 0 12px;
+  }
+  .head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  h1 {
+    margin: 0;
+    font: 600 17px/1.3 var(--font-display);
+    letter-spacing: 0.01em;
+  }
+  .lede {
+    margin: 3px 0 0;
+    color: var(--ink-soft);
+    font-size: 12.5px;
+  }
+  .actions { display: flex; gap: 8px; flex: none; }
+  /* Host form system (D-1098): a quiet action is a 30px control with no
+     outline, ink-soft at rest, and a filled hover — the header's three
+     actions read as one family, not three boxes. */
+  .quiet {
+    height: 30px;
+    padding: 0 13px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-soft);
+    font: 600 11px/1 var(--font-body);
+    cursor: pointer;
+  }
+  .quiet:hover {
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-raised));
+    color: var(--ink);
+  }
+  .quiet:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .templates {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 26px;
+  }
+  .section-label {
+    flex: none;
+    color: var(--ink-soft);
+    font: 600 11px/1 var(--font-body);
+    letter-spacing: 0.08em;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-soft);
+    font: 600 11.5px/1 var(--font-body);
+    cursor: pointer;
+  }
+  .chip[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--dot) 12%, var(--surface-raised));
+    border-color: color-mix(in srgb, var(--dot) 45%, var(--line));
+    color: var(--ink);
+  }
+  .chip[aria-pressed="false"] .dot { opacity: 0.4; }
+  .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dot {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--dot);
+  }
+
+  .workspace {
+    display: grid;
+    flex: 1 1 auto;
+    gap: 10px;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-areas:
+      "source preview"
+      "source groups";
+  }
+  .pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--surface-raised);
+    overflow: hidden;
+  }
+  .source-pane { grid-area: source; }
+  .preview-pane { grid-area: preview; }
+  .groups-pane { grid-area: groups; }
+  .source-pane:focus-within { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+
+  /* The same document is the dock's preview surface (manifest `surface`). The
+     host card draws the entry's name and the actions, and the entry supplies
+     the text, so the paste box and the page's own header step aside; the
+     template row, the marks and the groups stay. The iframe fills the stage
+     edge to edge, so this mode owns its own padding. */
+  body[data-mode="preview"] .page { padding: 14px 18px 16px; }
+  body[data-mode="preview"] .head,
+  body[data-mode="preview"] .source-pane { display: none; }
+  body[data-mode="preview"] .workspace {
+    min-height: 0;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: "preview groups";
+  }
+  @media (max-width: 560px) {
+    body[data-mode="preview"] .workspace {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1.2fr) minmax(0, 0.8fr);
+      grid-template-areas: "preview" "groups";
+    }
+  }
+  /* A frame shorter than the workspace needs (a deeply narrowed settings
+     window) drops the lede and scrolls the page, instead of squeezing both
+     panes to an unusable height. The preview surface keeps its own layout. */
+  @media (max-height: 480px) {
+    body:not([data-mode="preview"]) { overflow: auto; }
+    body:not([data-mode="preview"]) .page { min-height: 420px; }
+    body:not([data-mode="preview"]) .lede { display: none; }
+    body:not([data-mode="preview"]) .workspace { min-height: 280px; }
+  }
+  .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 34px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-solid);
+  }
+  .pane-head h2 {
+    margin: 0;
+    font: 600 11.5px/1 var(--font-body);
+    letter-spacing: 0.07em;
+  }
+  .count {
+    color: var(--ink-soft);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hint { color: var(--ink-soft); font-size: 11.5px; }
+  textarea {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    padding: 12px;
+    border: 0;
+    outline: 0;
+    resize: none;
+    background: transparent;
+    color: var(--ink);
+    caret-color: var(--accent);
+    font: 13px/1.7 var(--font-body);
+  }
+  textarea::placeholder { color: var(--ink-soft); }
+  .preview-body {
+    flex: 1;
+    min-height: 0;
+    padding: 12px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    font: 13px/1.7 var(--font-body);
+  }
+  .preview-body .placeholder { color: var(--ink-soft); }
+  mark {
+    padding: 0 1px;
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--mark-color) 24%, transparent);
+    color: inherit;
+    /* A second, non-colour cue for the boundaries of a hit. */
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, var(--mark-color) 65%, transparent);
+    text-underline-offset: 2px;
+  }
+  .groups-body {
+    flex: 1;
+    min-height: 0;
+    padding: 10px 12px 14px;
+    overflow: auto;
+  }
+  .empty-note {
+    margin: 2px 0 0;
+    color: var(--ink-soft);
+    font-size: 12px;
+  }
+  .group + .group { margin-top: 12px; }
+  .group-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    color: var(--ink-soft);
+    font: 600 11px/1.4 var(--font-body);
+    letter-spacing: 0.07em;
+  }
+  .group-head .count { letter-spacing: 0; }
+  .rule + .rule { margin-top: 8px; }
+  .rule-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 4px 0 5px;
+    font: 600 12px/1.4 var(--font-body);
+  }
+  .rule-head .count { margin-left: auto; font-weight: 400; }
+  .values {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .value-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-solid);
+    color: var(--ink);
+    font: 12px/1.45 var(--font-body);
+    text-align: left;
+    cursor: pointer;
+  }
+  .value-row:hover {
+    border-color: color-mix(in srgb, var(--dot) 50%, var(--line));
+  }
+  .value-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .value-row .text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .value-row .times {
+    flex: none;
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .value-row svg {
+    flex: none;
+    width: 13px;
+    height: 13px;
+    color: var(--ink-soft);
+  }
+  .value-row:hover svg { color: var(--accent); }
+  .more {
+    margin: 4px 0 0;
+    color: var(--ink-soft);
+    font-size: 11.5px;
+  }
+  .notice {
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    max-width: min(360px, calc(100vw - 28px));
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+    color: var(--ink);
+    font-size: 12px;
+    box-shadow: var(--shadow);
+  }
+  .notice[data-tone="success"] {
+    border-color: color-mix(in srgb, var(--success) 45%, var(--line));
+  }
+  .notice[data-tone="danger"] {
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
+    color: var(--danger);
+  }
+
+  /* The custom-template editor. A native dialog, so Escape and the focus trap
+     are the platform's; the page owns everything inside. */
+  .editor {
+    width: min(640px, calc(100vw - 32px));
+    max-width: none;
+    max-height: min(82vh, 640px);
+    padding: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-lg);
+    background: var(--surface-solid);
+    color: var(--ink);
+    box-shadow: 0 18px 48px rgba(20, 20, 24, 0.24);
+  }
+  .editor::backdrop { background: rgba(18, 18, 22, 0.34); }
+  .editor-box {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-height: min(82vh, 640px);
+    padding: 16px 18px 14px;
+  }
+  .editor-head h2 { margin: 0; font: 600 15px/1.35 var(--font-display); }
+  .editor-head p {
+    margin: 5px 0 0;
+    max-width: 60ch;
+    color: var(--ink-soft);
+    font-size: 12px;
+  }
+  .editor-list {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 120px;
+    overflow: auto;
+    padding-right: 2px;
+  }
+  .editor-empty { margin: 4px 0; color: var(--ink-soft); font-size: 12px; }
+  .tpl {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    background: var(--surface-raised);
+  }
+  .tpl-head { display: flex; align-items: center; gap: 8px; }
+  .tpl-fields { display: flex; flex-direction: column; gap: 6px; }
+  .field {
+    display: grid;
+    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.6fr) auto;
+    gap: 6px;
+    align-items: center;
+  }
+  .editor input {
+    height: 30px;
+    min-width: 0;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-raised));
+    color: var(--ink);
+    font: 500 11.5px/1.2 var(--font-body);
+  }
+  .editor input::placeholder { color: var(--ink-soft); }
+  .editor input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tpl-name { flex: 1; font-weight: 600; }
+  .field-pattern {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+  }
+  .fine {
+    flex: none;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-soft);
+    font: 600 11px/1 var(--font-body);
+    cursor: pointer;
+  }
+  .fine:hover {
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-raised));
+    color: var(--ink);
+  }
+  .fine:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .fine:disabled { opacity: 0.45; cursor: default; }
+  .tpl-add-field { align-self: flex-start; margin-left: -6px; }
+  .tpl-add-field:hover { color: var(--accent); }
+  .editor-error { margin: 0; color: var(--danger); font-size: 12px; }
+  .editor-foot { display: flex; align-items: center; gap: 8px; }
+  .editor-foot .spacer { flex: 1; }
+  .editor-foot .primary {
+    height: 30px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: 600 11px/1 var(--font-body);
+    cursor: pointer;
+  }
+  .editor-foot .primary:hover:not(:disabled) { filter: brightness(1.06); }
+  .editor-foot .primary:disabled { opacity: 0.55; cursor: default; }
+  .editor-foot .primary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 760px) {
+    /* Stacked panes are taller than a narrow frame (the pinned standalone
+       menu window, D-1220), so the page itself scrolls instead of clipping
+       the last pane. The preview surface keeps its frame; the host card
+       owns the scroll there. */
+    body:not([data-mode="preview"]) { overflow: auto; }
+    .page { height: auto; }
+    .workspace {
+      display: flex;
+      flex-direction: column;
+      flex: none;
+    }
+    .source-pane, .preview-pane, .groups-pane { min-height: 200px; }
+    .source-pane { min-height: 240px; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+  <header class="head">
+    <div>
+      <h1>内容解析</h1>
+      <p class="lede">粘贴一段文字，按规则识别手机号、邮箱、收货地址、验证码等可复用信息。识别在扩展自己的进程里完成，不联网。</p>
+    </div>
+    <div class="actions">
+      <button class="quiet" id="edit-templates" type="button">自定义模板</button>
+      <button class="quiet" id="sample" type="button">载入示例</button>
+      <button class="quiet" id="clear" type="button">清空</button>
+    </div>
+  </header>
+
+  <section class="templates" aria-label="解析模板">
+    <span class="section-label">模板</span>
+    <div class="chips" id="chips"></div>
+  </section>
+
+  <div class="workspace">
+    <section class="pane source-pane" aria-labelledby="source-title">
+      <div class="pane-head">
+        <h2 id="source-title">原文</h2>
+        <span class="count" id="source-count">0 字</span>
+      </div>
+      <textarea id="source" spellcheck="false" autocomplete="off"
+        placeholder="把订单、聊天记录或收货信息粘贴到这里…"></textarea>
+    </section>
+
+    <section class="pane preview-pane" aria-labelledby="preview-title">
+      <div class="pane-head">
+        <h2 id="preview-title">高亮</h2>
+        <span class="count" id="match-count">0 处</span>
+      </div>
+      <div class="preview-body" id="preview" aria-live="polite"></div>
+    </section>
+
+    <section class="pane groups-pane" aria-labelledby="groups-title">
+      <div class="pane-head">
+        <h2 id="groups-title">分组</h2>
+        <span class="hint">点值复制</span>
+      </div>
+      <div class="groups-body" id="groups"></div>
+    </section>
+  </div>
+
+  <p class="notice" id="notice" role="status" hidden></p>
+
+  <dialog class="editor" id="editor" aria-labelledby="editor-title">
+    <div class="editor-box">
+      <header class="editor-head">
+        <h2 id="editor-title">自定义模板</h2>
+        <p>字段正则里用括号圈出要提取的部分；不写括号时取整段匹配。模板会出现在上方的筛选里，也用于卡片上的「提取关键信息」。</p>
+      </header>
+      <div class="editor-list" id="editor-list"></div>
+      <p class="editor-error" id="editor-error" role="alert" hidden></p>
+      <footer class="editor-foot">
+        <button class="quiet" id="editor-add" type="button">新建模板</button>
+        <span class="spacer"></span>
+        <button class="quiet" id="editor-cancel" type="button">取消</button>
+        <button class="primary" id="editor-save" type="button">保存</button>
+      </footer>
+    </div>
+  </dialog>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  // Every rule lives in this package's own runtime (PLUGINS.md §4). The page
+  // is a presenter: it hands text and templates to extract.scan, draws the
+  // answer, and keeps the reader's templates through extract.templates. It
+  // holds no matcher of its own, so the settings tab, the dock preview and the
+  // card action can never disagree about what a value is.
+  var PLUGIN_ID = "com.mypaste.extract";
+  var SCAN_COMMAND = "extract.scan";
+  var TEMPLATES_COMMAND = "extract.templates";
+  // The runtime accepts a bounded request; anything past this prefix is not
+  // scanned, and the page says so.
+  var MAX_SCAN = 200000;
+  var MAX_TEMPLATES = 20;
+  var MAX_FIELDS = 12;
+
+  var root = document.documentElement;
+  var source = document.getElementById("source");
+  var sourceCount = document.getElementById("source-count");
+  var matchCount = document.getElementById("match-count");
+  var preview = document.getElementById("preview");
+  var groups = document.getElementById("groups");
+  var chips = document.getElementById("chips");
+  var notice = document.getElementById("notice");
+  var sampleButton = document.getElementById("sample");
+  var clearButton = document.getElementById("clear");
+  var editButton = document.getElementById("edit-templates");
+  var editor = document.getElementById("editor");
+  var editorList = document.getElementById("editor-list");
+  var editorError = document.getElementById("editor-error");
+  var editorAdd = document.getElementById("editor-add");
+  var editorCancel = document.getElementById("editor-cancel");
+  var editorSave = document.getElementById("editor-save");
+
+  // The sample is assembled from fragments and passes the same checks as any
+  // pasted text, so it carries no real person's phone, address, identity
+  // number, card number or verification code.
+  var SAMPLE_PHONE = ["1", "3", "8", "0013", "8000"].join("");
+  var SAMPLE_ALT = ["1", "5", "6", "1234", "5678"].join("");
+  // A fictional address; the escapes keep no real address in the package.
+  var SAMPLE_ADDRESS = "\u6d59\u6c5f\u7701\u676d\u5dde\u5e02\u897f\u6e56\u533a\u6587\u4e09\u8def90\u53f73\u5355\u5143501\u5ba4";
+  var SAMPLE_ID = ["310101", "20000101", "0421"].join("");
+  var SAMPLE_CARD = ["4111", "1111", "1111", "1111"].join("");
+  var SAMPLE_CODE = ["482", "913"].join("");
+  var SAMPLE = [
+    "联系人：" + SAMPLE_PHONE + "  chen.yu+shop@example.com",
+    "收货地址：" + SAMPLE_ADDRESS,
+    "备用电话：+86 " + SAMPLE_ALT,
+    "身份证 " + SAMPLE_ID,
+    "订单 " + SAMPLE_CARD,
+    "验证码 " + SAMPLE_CODE + "，5 分钟内有效",
+    "金额 ¥1,280.50，运费 12元，日期 2026-11-24 14:30",
+    "文档 https://mypaste.dev/docs?page=2 服务器 192.168.1.20"
+  ].join("\n");
+
+  var sequence = 0;
+  var pending = new Map();
+  var noticeTimer = 0;
+  var themed = false;
+  // The menu page takes its text from the paste box. The same document also
+  // serves the dock's preview surface, where the host hands over one entry's
+  // text with an `item` message instead; the first such message switches mode.
+  var mode = "menu";
+  var entryText = "";
+
+  // The reader's templates, as stored, and the last scan the runtime answered.
+  var templates = [];
+  var templatesAsked = false;
+  var result = null;
+  // The prefix of the current text that `result` describes.
+  var scannedText = "";
+  var scanKey = null;
+  var scanToken = 0;
+  var renderTimer = 0;
+  // Chips the reader turned off, by `rule:<id>` or `group:<id>`.
+  var off = {};
+  var chipKey = "";
+
+  // The editor's working copy while the dialog is open.
+  var draft = null;
+  var saving = false;
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function parseJSON(text) {
+    if (typeof text !== "string" || text === "") return null;
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function post(message) {
+    parent.postMessage(message, "*");
+  }
+
+  // One request to the host, answered through the shared `result` channel.
+  // Menu results name a failure `error`, surface results name it `message`;
+  // the page accepts either.
+  function ask(message) {
+    return new Promise(function (resolve) {
+      var requestId = ++sequence;
+      pending.set(requestId, resolve);
+      message.v = 1;
+      message.requestId = requestId;
+      post(message);
+    });
+  }
+
+  function invoke(commandId, payload) {
+    return ask({
+      type: "invoke",
+      pluginId: PLUGIN_ID,
+      commandId: commandId,
+      text: JSON.stringify(payload)
+    }).then(function (answer) {
+      if (!answer || answer.ok !== true) {
+        throw new Error(failureMessage(answer, "操作失败"));
+      }
+      return answer;
+    });
+  }
+
+  function copyText(text) {
+    return ask({ type: "copy", text: text }).then(function (answer) {
+      if (!answer || answer.ok !== true) {
+        throw new Error(failureMessage(answer, "复制失败"));
+      }
+    });
+  }
+
+  function failureMessage(answer, fallback) {
+    if (!answer) return fallback;
+    return answer.message || answer.error || fallback;
+  }
+
+  function showNotice(text, tone) {
+    notice.textContent = text;
+    if (tone) notice.dataset.tone = tone;
+    else delete notice.dataset.tone;
+    notice.hidden = !text;
+    if (noticeTimer) clearTimeout(noticeTimer);
+    if (text) {
+      noticeTimer = setTimeout(function () { notice.hidden = true; }, 2400);
+    }
+  }
+
+  function applyTheme(message) {
+    themed = true;
+    root.dataset.scheme = message.scheme === "dark" ? "dark" : "light";
+    var tokens = message.tokens || {};
+    Object.keys(tokens).forEach(function (name) {
+      root.style.setProperty("--" + name, tokens[name]);
+    });
+    // The frame answers invokes only once it is talking to this document, and
+    // the theme is its first answer; asking before that could be dropped.
+    loadTemplates();
+  }
+
+  function loadTemplates() {
+    if (templatesAsked) return;
+    templatesAsked = true;
+    invoke(TEMPLATES_COMMAND, { op: "read" }).then(function (answer) {
+      var payload = parseJSON(answer.output);
+      templates = payload && Array.isArray(payload.templates) ? payload.templates : [];
+      render(true);
+    }, function (error) {
+      showNotice(error.message, "danger");
+      render(true);
+    });
+  }
+
+  function enterPreview(item) {
+    mode = "preview";
+    document.body.dataset.mode = "preview";
+    entryText = item && typeof item.text === "string" ? item.text : "";
+    preview.scrollTop = 0;
+    render();
+  }
+
+  window.addEventListener("message", function (event) {
+    var message = event.data;
+    if (!message || message.v !== 1) return;
+    if (message.type === "item") { enterPreview(message.item); return; }
+    if (message.type === "theme") { applyTheme(message); return; }
+    if (message.type !== "result") return;
+    var resolve = pending.get(message.requestId);
+    if (!resolve) return;
+    pending.delete(message.requestId);
+    resolve(message);
+  });
+
+  // --- scanning ----------------------------------------------------------
+
+  function render(force) {
+    var text = mode === "preview" ? entryText : source.value;
+    if (mode !== "preview") {
+      sourceCount.textContent = text.length.toLocaleString("zh-CN") + " 字";
+    }
+    var slice = text.slice(0, MAX_SCAN);
+    var key = slice + "\u0000" + JSON.stringify(templates);
+    if (!force && key === scanKey && result) {
+      paint();
+      return;
+    }
+    scanKey = key;
+    var token = ++scanToken;
+    invoke(SCAN_COMMAND, { text: slice, templates: templates }).then(function (answer) {
+      if (token !== scanToken) return;
+      var payload = parseJSON(answer.output) || {};
+      result = {
+        rules: Array.isArray(payload.rules) ? payload.rules : [],
+        groups: Array.isArray(payload.groups) ? payload.groups : [],
+        matches: Array.isArray(payload.matches) ? payload.matches : []
+      };
+      scannedText = slice;
+      if (text.length > MAX_SCAN) {
+        showNotice("内容较长，只解析了前 " + MAX_SCAN.toLocaleString("zh-CN") + " 字。");
+      }
+      paint();
+    }, function (error) {
+      if (token !== scanToken) return;
+      scanKey = null;
+      showNotice(error.message, "danger");
+    });
+  }
+
+  function paint() {
+    if (!result) return;
+    var visible = result.matches.filter(function (match) {
+      return !off["rule:" + match.ruleId] && !off["group:" + match.group];
+    });
+    matchCount.textContent = visible.length + " 处";
+    renderPreview(scannedText, visible);
+    renderGroups(result, visible);
+    renderChips(result);
+  }
+
+  function renderPreview(text, matches) {
+    if (!text) {
+      preview.replaceChildren(el("span", "placeholder", mode === "preview"
+        ? "这条条目没有可解析的文字。"
+        : "粘贴内容后，这里会按模板高亮识别到的值。"));
+      return;
+    }
+    var fragment = document.createDocumentFragment();
+    var cursor = 0;
+    matches.forEach(function (match) {
+      if (match.start > cursor) {
+        fragment.appendChild(document.createTextNode(text.slice(cursor, match.start)));
+      }
+      var mark = document.createElement("mark");
+      mark.style.setProperty("--mark-color", "var(" + match.color + ")");
+      mark.title = match.name;
+      mark.textContent = text.slice(match.start, match.end);
+      fragment.appendChild(mark);
+      cursor = match.end;
+    });
+    if (cursor < text.length) {
+      fragment.appendChild(document.createTextNode(text.slice(cursor)));
+    }
+    preview.replaceChildren(fragment);
+  }
+
+  function copyRow(rule, value) {
+    return copyText(value).then(function () {
+      showNotice("已复制" + rule.name + "：" + value, "success");
+    }).catch(function (error) {
+      showNotice(error instanceof Error ? error.message : String(error), "danger");
+    });
+  }
+
+  function valueRow(rule, value, count) {
+    var row = el("button", "value-row");
+    row.type = "button";
+    row.title = "复制";
+    row.setAttribute("aria-label", "复制" + rule.name + "：" + value);
+    row.style.setProperty("--dot", "var(" + rule.color + ")");
+    row.appendChild(el("span", "text", value));
+    if (count > 1) row.appendChild(el("span", "times", "×" + count));
+    var icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    icon.setAttribute("viewBox", "0 0 16 16");
+    icon.setAttribute("aria-hidden", "true");
+    icon.setAttribute("fill", "none");
+    icon.setAttribute("stroke", "currentColor");
+    icon.setAttribute("stroke-width", "1.4");
+    icon.setAttribute("stroke-linejoin", "round");
+    var sheet = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    sheet.setAttribute("d", "M10.5 5.5V4A1.5 1.5 0 0 0 9 2.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5");
+    var front = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    front.setAttribute("x", "5.5");
+    front.setAttribute("y", "5.5");
+    front.setAttribute("width", "8");
+    front.setAttribute("height", "8");
+    front.setAttribute("rx", "1.5");
+    icon.append(sheet, front);
+    row.appendChild(icon);
+    row.addEventListener("click", function () { copyRow(rule, value); });
+    return row;
+  }
+
+  // One section per group, in the runtime's order; inside a section, one block
+  // per rule and one copyable row per distinct value.
+  function renderGroups(scan, visible) {
+    var rulesById = {};
+    scan.rules.forEach(function (rule) { rulesById[rule.id] = rule; });
+    var byRule = {};
+    visible.forEach(function (match) {
+      var bucket = byRule[match.ruleId];
+      if (!bucket) {
+        bucket = byRule[match.ruleId] = { values: [], seen: {}, count: 0 };
+      }
+      bucket.count += 1;
+      if (bucket.seen[match.value]) {
+        bucket.seen[match.value].count += 1;
+        return;
+      }
+      var entry = { value: match.value, count: 1 };
+      bucket.seen[match.value] = entry;
+      bucket.values.push(entry);
+    });
+    groups.replaceChildren();
+    scan.groups.forEach(function (group) {
+      var ruleIDs = scan.rules.filter(function (rule) {
+        return rule.group === group.id && byRule[rule.id];
+      }).map(function (rule) { return rule.id; });
+      if (!ruleIDs.length) return;
+      var total = ruleIDs.reduce(function (sum, ruleID) {
+        return sum + byRule[ruleID].count;
+      }, 0);
+
+      var section = el("section", "group");
+      var head = el("div", "group-head");
+      head.appendChild(el("span", null, group.name));
+      head.appendChild(el("span", "count", total + " 项"));
+      section.appendChild(head);
+
+      ruleIDs.forEach(function (ruleID) {
+        var bucket = byRule[ruleID];
+        var rule = rulesById[ruleID] || { id: ruleID, name: ruleID, color: "--c-custom" };
+        var block = el("div", "rule");
+        var ruleHead = el("div", "rule-head");
+        var dot = el("i", "dot");
+        dot.style.setProperty("--dot", "var(" + rule.color + ")");
+        ruleHead.appendChild(dot);
+        ruleHead.appendChild(el("span", null, rule.name));
+        ruleHead.appendChild(el("span", "count", bucket.values.length + " 项"));
+        block.appendChild(ruleHead);
+
+        var list = el("ul", "values");
+        var shown = bucket.values.slice(0, 40);
+        shown.forEach(function (entry) {
+          var item = document.createElement("li");
+          item.appendChild(valueRow(rule, entry.value, entry.count));
+          list.appendChild(item);
+        });
+        block.appendChild(list);
+        if (bucket.values.length > shown.length) {
+          block.appendChild(el("p", "more",
+            "另有 " + (bucket.values.length - shown.length) + " 项未列出，已全部高亮。"));
+        }
+        section.appendChild(block);
+      });
+      groups.appendChild(section);
+    });
+  }
+
+  // A built-in rule gets its own chip; a template gets one chip that toggles
+  // all of its fields, so twenty templates cannot flood the row.
+  function renderChips(scan) {
+    var nameByGroup = {};
+    scan.groups.forEach(function (group) { nameByGroup[group.id] = group.name; });
+    var descriptors = [];
+    var seen = {};
+    scan.rules.forEach(function (rule) {
+      var custom = rule.id.indexOf("t:") === 0;
+      var key = custom ? "group:" + rule.group : "rule:" + rule.id;
+      if (seen[key]) return;
+      seen[key] = true;
+      descriptors.push({
+        key: key,
+        name: custom ? (nameByGroup[rule.group] || rule.group) : rule.name,
+        color: rule.color
+      });
+    });
+    var key = descriptors.map(function (descriptor) { return descriptor.key; }).join("|");
+    if (key === chipKey) return;
+    chipKey = key;
+    chips.replaceChildren();
+    descriptors.forEach(function (descriptor) {
+      var chip = el("button", "chip");
+      chip.type = "button";
+      chip.dataset.key = descriptor.key;
+      chip.setAttribute("aria-pressed", off[descriptor.key] ? "false" : "true");
+      chip.style.setProperty("--dot", "var(" + descriptor.color + ")");
+      chip.appendChild(el("i", "dot"));
+      chip.appendChild(el("span", null, descriptor.name));
+      chip.addEventListener("click", function () {
+        if (off[descriptor.key]) delete off[descriptor.key];
+        else off[descriptor.key] = true;
+        chip.setAttribute("aria-pressed", off[descriptor.key] ? "false" : "true");
+        paint();
+      });
+      chips.appendChild(chip);
+    });
+  }
+
+  // --- the template editor ----------------------------------------------
+
+  function openEditor() {
+    draft = templates.map(function (template) {
+      return {
+        id: template.id,
+        name: template.name,
+        fields: template.fields.map(function (field) {
+          return { name: field.name, pattern: field.pattern };
+        })
+      };
+    });
+    setEditorError("");
+    renderEditor();
+    if (!editor.open) editor.showModal();
+  }
+
+  function setEditorError(message) {
+    editorError.textContent = message;
+    editorError.hidden = !message;
+  }
+
+  function renderEditor() {
+    editorList.replaceChildren();
+    if (!draft.length) {
+      editorList.appendChild(el("p", "editor-empty",
+        "还没有自定义模板。点「新建模板」，用正则圈出想提取的值，例如 订单号[：:]\\s*([A-Z]{2}\\d{6})。"));
+    }
+    draft.forEach(function (template, index) {
+      editorList.appendChild(templateCard(template, index));
+    });
+    editorAdd.disabled = draft.length >= MAX_TEMPLATES;
+  }
+
+  function templateCard(template, index) {
+    var card = el("section", "tpl");
+    var head = el("div", "tpl-head");
+    var name = el("input", "tpl-name");
+    name.type = "text";
+    name.value = template.name;
+    name.maxLength = 24;
+    name.placeholder = "模板名称，如 订单";
+    name.setAttribute("aria-label", "模板名称");
+    name.addEventListener("input", function () { template.name = name.value; });
+    var remove = el("button", "fine", "删除");
+    remove.type = "button";
+    remove.addEventListener("click", function () {
+      draft.splice(index, 1);
+      setEditorError("");
+      renderEditor();
+    });
+    head.appendChild(name);
+    head.appendChild(remove);
+    card.appendChild(head);
+
+    var fields = el("div", "tpl-fields");
+    template.fields.forEach(function (field, fieldIndex) {
+      fields.appendChild(fieldRow(template, field, fieldIndex));
+    });
+    card.appendChild(fields);
+
+    var add = el("button", "fine tpl-add-field", "添加字段");
+    add.type = "button";
+    add.disabled = template.fields.length >= MAX_FIELDS;
+    add.addEventListener("click", function () {
+      if (template.fields.length >= MAX_FIELDS) return;
+      template.fields.push({ name: "", pattern: "" });
+      renderEditor();
+    });
+    card.appendChild(add);
+    return card;
+  }
+
+  function fieldRow(template, field, index) {
+    var row = el("div", "field");
+    var name = el("input", "field-name");
+    name.type = "text";
+    name.value = field.name;
+    name.maxLength = 24;
+    name.placeholder = "字段名，如 订单号";
+    name.setAttribute("aria-label", "字段名称");
+    name.addEventListener("input", function () { field.name = name.value; });
+    var pattern = el("input", "field-pattern");
+    pattern.type = "text";
+    pattern.value = field.pattern;
+    pattern.maxLength = 512;
+    pattern.spellcheck = false;
+    pattern.placeholder = "正则，如 订单号[：:]\\s*([A-Z]{2}\\d{6})";
+    pattern.setAttribute("aria-label", "字段正则");
+    pattern.addEventListener("input", function () { field.pattern = pattern.value; });
+    var remove = el("button", "fine", "移除");
+    remove.type = "button";
+    remove.addEventListener("click", function () {
+      template.fields.splice(index, 1);
+      setEditorError("");
+      renderEditor();
+    });
+    row.appendChild(name);
+    row.appendChild(pattern);
+    row.appendChild(remove);
+    return row;
+  }
+
+  function nextTemplateID(taken) {
+    var used = {};
+    templates.forEach(function (template) { used[template.id] = true; });
+    taken.forEach(function (template) { used[template.id] = true; });
+    var index = 1;
+    while (used["tpl-" + index]) index += 1;
+    return "tpl-" + index;
+  }
+
+  function saveEditor() {
+    setEditorError("");
+    var payload = [];
+    for (var index = 0; index < draft.length; index++) {
+      var template = draft[index];
+      var templateName = template.name.trim();
+      if (!templateName) {
+        setEditorError("第 " + (index + 1) + " 个模板还没有名称。");
+        return;
+      }
+      if (!template.fields.length) {
+        setEditorError("模板「" + templateName + "」还没有字段。");
+        return;
+      }
+      var fields = [];
+      for (var fieldIndex = 0; fieldIndex < template.fields.length; fieldIndex++) {
+        var field = template.fields[fieldIndex];
+        var fieldName = field.name.trim();
+        var pattern = field.pattern.trim();
+        if (!fieldName) {
+          setEditorError("模板「" + templateName + "」的第 " + (fieldIndex + 1) + " 个字段还没有名称。");
+          return;
+        }
+        if (!pattern) {
+          setEditorError("字段「" + fieldName + "」还缺少正则表达式。");
+          return;
+        }
+        try {
+          new RegExp(pattern);
+        } catch (error) {
+          setEditorError("字段「" + fieldName + "」的正则表达式无效。");
+          return;
+        }
+        fields.push({ name: fieldName, pattern: pattern });
+      }
+      payload.push({
+        id: template.id || nextTemplateID(payload),
+        name: templateName,
+        fields: fields
+      });
+    }
+    saving = true;
+    editorSave.disabled = true;
+    invoke(TEMPLATES_COMMAND, { op: "save", templates: payload }).then(function (answer) {
+      saving = false;
+      editorSave.disabled = false;
+      var stored = parseJSON(answer.output) || {};
+      templates = Array.isArray(stored.templates) ? stored.templates : payload;
+      editor.close();
+      showNotice("模板已保存", "success");
+      render(true);
+    }, function (error) {
+      saving = false;
+      editorSave.disabled = false;
+      setEditorError(error.message);
+    });
+  }
+
+  // --- wiring ------------------------------------------------------------
+
+  source.addEventListener("input", function () {
+    if (renderTimer) clearTimeout(renderTimer);
+    renderTimer = setTimeout(function () { render(); }, 90);
+  });
+
+  sampleButton.addEventListener("click", function () {
+    source.value = SAMPLE;
+    source.focus();
+    render();
+  });
+
+  clearButton.addEventListener("click", function () {
+    source.value = "";
+    source.focus();
+    render();
+  });
+
+  editButton.addEventListener("click", openEditor);
+  editorAdd.addEventListener("click", function () {
+    if (draft.length >= MAX_TEMPLATES) return;
+    draft.push({ id: "", name: "", fields: [{ name: "", pattern: "" }] });
+    setEditorError("");
+    renderEditor();
+  });
+  editorCancel.addEventListener("click", function () {
+    if (!saving) editor.close();
+  });
+  editorSave.addEventListener("click", function () {
+    if (!saving) saveEditor();
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape" || editor.open) return;
+    post({ v: 1, type: "close" });
+  });
+
+  // The host answers `ready` with the theme. A page mounted while the host is
+  // still setting the frame up can miss that one answer, so retry briefly
+  // until the first theme arrives.
+  function announce(attempts) {
+    if (themed) return;
+    // The host accepts `ready` only with its protocol version and no other
+    // key; without it the frame ignores the message and the theme never comes.
+    post({ v: 1, type: "ready" });
+    if (!themed && attempts < 10) {
+      setTimeout(function () { announce(attempts + 1); }, 200);
+    }
+  }
+
+  render();
+  announce(0);
+})();
+</script>
+</body>
+</html>

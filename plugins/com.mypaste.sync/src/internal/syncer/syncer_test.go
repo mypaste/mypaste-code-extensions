@@ -1,6 +1,7 @@
 package syncer
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -501,6 +502,50 @@ func TestUploadExistingObjectIsReadable(t *testing.T) {
 	}
 }
 
+// A 403 can be an expired key, a read-only token or a clock the endpoint
+// refuses. The S3 error code is what tells them apart, so it has to reach the
+// page instead of being flattened into the status mapping.
+func TestUploadForbiddenKeepsTheErrorCode(t *testing.T) {
+	host := newFakeHost(t)
+	now := time.Date(2026, time.November, 19, 9, 0, 0, 0, time.UTC)
+	syncer := newSyncer(host, &now)
+	host.saveConnection(t, syncer)
+	body := base64.StdEncoding.EncodeToString([]byte(
+		`<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code>` +
+			`<Message>Access Denied</Message></Error>`))
+	host.request = func(hook.BackupRequest) (hook.BackupResponse, error) {
+		return hook.BackupResponse{Status: 403, Body: &body}, nil
+	}
+	_, _, err := syncer.upload(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "认证或存储桶权限失败（AccessDenied）") {
+		t.Fatalf("403 with a code mapped to %v", err)
+	}
+}
+
+// Cloudflare R2 answers a signature made from a local wall clock with
+// RequestTimeTooSkewed. Naming the clock tells the person what to fix; the
+// generic "credentials or bucket permission" wording would send them to the
+// wrong place.
+func TestUploadSkewedClockIsNamed(t *testing.T) {
+	host := newFakeHost(t)
+	now := time.Date(2026, time.November, 19, 9, 0, 0, 0, time.UTC)
+	syncer := newSyncer(host, &now)
+	host.saveConnection(t, syncer)
+	body := base64.StdEncoding.EncodeToString([]byte(
+		`<?xml version="1.0" encoding="UTF-8"?><Error><Code>RequestTimeTooSkewed</Code>` +
+			`<Message>The difference between the request time and the server's time is too large.</Message></Error>`))
+	host.request = func(hook.BackupRequest) (hook.BackupResponse, error) {
+		return hook.BackupResponse{Status: 403, Body: &body}, nil
+	}
+	_, _, err := syncer.upload(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "本机时间与 S3 服务器相差过大") {
+		t.Fatalf("skewed clock mapped to %v", err)
+	}
+	if strings.Contains(err.Error(), "认证或存储桶权限失败") {
+		t.Fatalf("skewed clock still blamed the credentials: %v", err)
+	}
+}
+
 func TestRestoreDownloadsDecryptsAndConfirms(t *testing.T) {
 	host := newFakeHost(t)
 	now := time.Date(2026, time.November, 10, 9, 0, 0, 0, time.UTC)
@@ -536,6 +581,36 @@ func TestRestoreDownloadsDecryptsAndConfirms(t *testing.T) {
 	}
 	if envelope.State.Settings.Bucket != "bucket-name" {
 		t.Fatalf("state after restore: %+v", envelope.State)
+	}
+}
+
+// A real snapshot is far larger than one write chunk. The host answers every
+// append with the handle's total length after it, so the extension must expect
+// the running total rather than the size of the chunk it just handed over.
+func TestRestoreWritesAcrossSeveralChunks(t *testing.T) {
+	host := newFakeHost(t)
+	now := time.Date(2026, time.November, 19, 15, 0, 0, 0, time.UTC)
+	syncer := newSyncer(host, &now)
+	host.saveConnection(t, syncer)
+	plain := make([]byte, 2*chunkBytes+1234)
+	for index := range plain {
+		plain[index] = byte(index % 251)
+	}
+	sealed, err := crypt.EncryptArchive(plain, testPassphrase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host.request = restoreHandler(t, sealed)
+	var restored []byte
+	host.restore = func(handle string) (hook.BackupRestoreResult, error) {
+		restored = append([]byte(nil), host.handles[handle]...)
+		return hook.BackupRestoreResult{Items: 1}, nil
+	}
+	if _, err := syncer.Handle(context.Background(), `{"action":"restore"}`); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(restored, plain) {
+		t.Fatalf("restored %d bytes, want %d", len(restored), len(plain))
 	}
 }
 

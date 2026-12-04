@@ -4,6 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>S3 同步</title>
+<script>
+  // The host's theme answer is the authority; until it arrives, the system
+  // appearance is the best guess, so a dark host does not flash a light page.
+  (function () {
+    try {
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.scheme = "dark";
+      }
+    } catch (error) {}
+  })();
+</script>
 <style>
   /* First-frame values follow the host's default appearance; the host then
      sends every name below inline on <html>, which outranks these blocks. */
@@ -16,8 +27,10 @@
     --accent: #a65d2e;
     --accent-ink: #fff8ef;
     --danger: #b65b36;
+    --danger-ink: #8f4326;
     --success: #607d4c;
     --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    --font-display: var(--font-body);
     --radius-xs: 4px;
     --radius-sm: 6px;
     --radius-md: 10px;
@@ -34,6 +47,7 @@
     --accent: #dfa46f;
     --accent-ink: #24180e;
     --danger: #d58a68;
+    --danger-ink: #f0b79c;
     --success: #93b277;
     color-scheme: dark;
   }
@@ -92,7 +106,7 @@
   }
   h1 {
     margin: 0;
-    font: 600 22px/1.15 var(--font-body);
+    font: 600 22px/1.15 var(--font-display);
     letter-spacing: 0.005em;
   }
   .intro {
@@ -156,6 +170,7 @@
     transform: translateY(-1px);
   }
   .notice[hidden] { display: none; }
+  .notice-text { min-width: 0; }
   .notice[data-tone="success"] { color: var(--success); }
   .notice[data-tone="danger"] { color: var(--danger); }
   .notice[data-tone="busy"] { color: var(--accent); }
@@ -196,7 +211,7 @@
     gap: 5px;
     min-width: 0;
     color: var(--ink-soft);
-    font-size: 11.5px;
+    font-size: 10.5px;
     font-weight: 600;
   }
   input[type="url"],
@@ -205,14 +220,13 @@
   select {
     appearance: none;
     width: 100%;
-    height: 34px;
+    height: 30px;
     padding: 0 10px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
-    background: var(--surface-solid);
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-raised));
     color: var(--ink);
-    font: 13px/1.2 var(--font-body);
-    font-weight: 400;
+    font: 500 11.5px/1.2 var(--font-body);
     min-width: 0;
   }
   input::placeholder { color: var(--ink-soft); opacity: 0.62; }
@@ -226,12 +240,6 @@
   select:disabled { opacity: 0.55; }
   select {
     padding-right: 26px;
-    background-image:
-      linear-gradient(45deg, transparent 50%, var(--ink-soft) 50%),
-      linear-gradient(135deg, var(--ink-soft) 50%, transparent 50%);
-    background-position: calc(100% - 14px) 15px, calc(100% - 9px) 15px;
-    background-size: 5px 5px, 5px 5px;
-    background-repeat: no-repeat;
     cursor: pointer;
   }
 
@@ -249,6 +257,9 @@
     font-size: 11px;
     line-height: 1.5;
   }
+  /* Host form system (D-1098): one 30px control, a quiet filled rest state,
+     no outline. Primary and destructive actions are the same quiet fill with
+     their own materials, so a row of actions reads as one family. */
   button {
     appearance: none;
     display: inline-flex;
@@ -257,34 +268,39 @@
     gap: 6px;
     height: 30px;
     padding: 0 13px;
-    border: 1px solid var(--line);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
-    background: var(--surface-solid);
-    color: var(--ink);
-    font: 600 12px/1 var(--font-body);
+    background: color-mix(in srgb, var(--ink) 6%, var(--surface-raised));
+    color: var(--ink-soft);
+    font: 600 11px/1 var(--font-body);
     cursor: pointer;
     white-space: nowrap;
   }
-  button:hover:not(:disabled) { border-color: var(--ink-soft); }
+  button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 10%, var(--surface-raised));
+    color: var(--ink);
+  }
   button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
   button:disabled { opacity: 0.5; cursor: default; }
   button.primary {
-    border-color: var(--accent);
     background: var(--accent);
     color: var(--accent-ink);
   }
-  button.primary:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary:hover:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-ink);
+    filter: brightness(1.06);
+  }
   button.danger {
-    border-color: color-mix(in srgb, var(--danger) 45%, var(--line));
-    background: transparent;
-    color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 9%, color-mix(in srgb, var(--ink) 6%, var(--surface-raised)));
+    color: var(--danger-ink);
   }
   button.danger:hover:not(:disabled) {
-    border-color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 7%, transparent);
+    background: color-mix(in srgb, var(--danger) 16%, color-mix(in srgb, var(--ink) 6%, var(--surface-raised)));
+    color: var(--danger-ink);
   }
 
   /* The switch is the whole row: a track, a knob, and the plan's interval on
@@ -338,6 +354,7 @@
   .switch-row input:disabled + .track { opacity: 0.5; }
   .switch-title { font-weight: 600; white-space: nowrap; }
   .interval-wrap {
+    position: relative;
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -347,6 +364,22 @@
     font-weight: 600;
   }
   .interval-wrap select { width: auto; min-width: 96px; height: 30px; }
+  /* One chevron, drawn by a single SVG (D-1055); the select keeps its own
+     native arrow out of the way because the control draws no bevel. */
+  .interval-wrap::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    right: 11px;
+    width: 8px;
+    height: 5px;
+    margin-top: -2.5px;
+    background-color: var(--ink-soft);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    pointer-events: none;
+  }
+  .interval-wrap:has(select:disabled)::after { opacity: 0.5; }
 
   /* One status readout for the whole backup card: what the extension knows
      about the last run and the next one. */
@@ -424,14 +457,36 @@
   .backup .switch-row { flex: none; }
   .backup button { flex: none; }
 
-  /* The sidebar arrangement leaves the menu canvas about 700px wide: the
-     credentials pair up there and the passphrase takes the row below, so the
-     sheet keeps its two columns and its one-screen fit (D-1114, D-1122). */
+  /* The sidebar arrangement narrows the menu canvas to about 670px, where the
+     sheet's own rhythm would push it past the 562px the frame gives it. The
+     block below is not a second design: it trims the same rhythm (padding,
+     gaps, card insets), pairs the three credentials so the passphrase takes
+     the row below, and keeps the sheet inside the frame — including the row a
+     notice adds while one is showing (D-1114, D-1122). */
   @media (max-width: 900px) {
-    .page { gap: 14px 16px; padding: 20px 0; }
-    .card { padding: 14px 16px 16px; }
+    .page { gap: 10px 16px; padding: 12px 0; }
+    .card { gap: 12px; padding: 12px 14px 14px; }
+    .grid { gap: 8px 12px; }
     .grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .grid.three > label:last-child { grid-column: 1 / -1; }
+    .row { gap: 10px; }
+    /* The note's basis decides whether the row wraps: at 200px the button
+       plus basis no longer fits the narrow card and the row becomes two
+       lines. It may shrink freely; it keeps at least two words per line. */
+    .note { flex: 1 1 120px; }
+    .head { padding-bottom: 10px; }
+    .restore { padding-top: 12px; }
+    /* A failure can name an endpoint, a bucket and the reason; two lines is
+       what this frame can give it without the sheet itself scrolling. The
+       text clamps to two lines, the full message stays in the tooltip and in
+       the live region. */
+    .notice { padding: 7px 10px; font-size: 11.5px; line-height: 1.45; }
+    .notice-text {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
   }
 
   /* Below the sheet's width the columns stack and the page scrolls: a window
@@ -463,7 +518,7 @@
     <span class="save-state" id="save-state" data-tone="idle">改动自动保存</span>
   </header>
 
-  <p class="notice" id="notice" role="status" aria-live="polite" hidden></p>
+  <p class="notice" id="notice" role="status" aria-live="polite" hidden><span class="notice-text" id="notice-text"></span></p>
 
   <section class="card">
     <div class="card-head">
@@ -567,6 +622,7 @@
   var restore = document.getElementById("restore");
   var saveState = document.getElementById("save-state");
   var noticeBar = document.getElementById("notice");
+  var noticeText = document.getElementById("notice-text");
   var status = document.getElementById("status");
   var statusLabel = document.getElementById("status-label");
   var statusDetail = document.getElementById("status-detail");
@@ -656,11 +712,16 @@
 
   function notice(text, tone) {
     window.clearTimeout(noticeTimer);
-    noticeBar.textContent = text || "";
+    var message = text || "";
+    noticeText.textContent = message;
+    // The narrow sheet clamps the bar to two lines; the tooltip carries the
+    // whole message without making the page taller.
+    if (message) noticeBar.title = message;
+    else noticeBar.removeAttribute("title");
     if (tone) noticeBar.dataset.tone = tone;
     else delete noticeBar.dataset.tone;
-    noticeBar.hidden = !text;
-    if (text && tone === "success") {
+    noticeBar.hidden = !message;
+    if (message && tone === "success") {
       noticeTimer = window.setTimeout(function () { noticeBar.hidden = true; }, 6000);
     }
   }

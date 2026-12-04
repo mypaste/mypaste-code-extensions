@@ -21,27 +21,35 @@ PAGES = {
     "com.mypaste.sync": ".page",
     "com.mypaste.data-settings": "body",
     "com.mypaste.data-stats": ".page",
+    "com.mypaste.extract": ".page",
     "com.mypaste.logs": "body",
 }
 
 
+def rule_blocks(css: str, selector: str) -> list[str]:
+    """Every rule whose selector is exactly this one, media overrides included.
+
+    A mode-scoped rule such as ``body[data-mode="preview"] .page`` is a
+    different rule: it draws on the surface canvas, which the host gives no
+    padding of its own.
+    """
+    pattern = r"(?:^|[{};])\s*" + re.escape(selector) + r"\s*\{([^}]*)\}"
+    return re.findall(pattern, css, re.S)
+
+
 def declarations(css: str, selector: str) -> list[str]:
     """Every padding declaration a selector carries, media overrides included."""
-    blocks = re.findall(
-        re.escape(selector) + r"\s*\{([^}]*)\}", css, re.S)
     found = []
-    for block in blocks:
+    for block in rule_blocks(css, selector):
         for value in re.findall(r"(?:^|;)\s*padding\s*:\s*([^;]+);", block):
             found.append(value.strip())
     return found
 
 
 def side_declarations(css: str, selector: str) -> list[str]:
-    blocks = re.findall(
-        re.escape(selector) + r"\s*\{([^}]*)\}", css, re.S)
     return [
         value.strip()
-        for block in blocks
+        for block in rule_blocks(css, selector)
         for value in re.findall(
             r"(?:^|;)\s*padding-(?:left|right)\s*:\s*([^;]+);", block)
     ]
@@ -70,9 +78,10 @@ class MenuCanvasTests(unittest.TestCase):
 
     def test_pages_keep_their_vertical_rhythm(self) -> None:
         expected = {
-            "com.mypaste.sync": ["24px 0", "20px 0", "18px 0 20px"],
+            "com.mypaste.sync": ["24px 0", "12px 0", "18px 0 20px"],
             "com.mypaste.data-settings": ["22px 0 28px"],
             "com.mypaste.data-stats": ["10px 0 6px", "16px 0 20px"],
+            "com.mypaste.extract": ["10px 0 12px"],
             "com.mypaste.logs": ["22px 0 26px"],
         }
         for package, values in expected.items():

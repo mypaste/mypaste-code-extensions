@@ -260,6 +260,27 @@
   }
   .status[data-tone="error"] { color: var(--mp-danger, #b4553f); }
 
+  /* A menu page has no item and no way to reach one (D-1234): it says where
+     the editor lives instead of drawing an empty canvas. */
+  #image-idle[hidden] { display: none; }
+  #image-idle {
+    max-width: 460px;
+    padding-top: 40px;
+  }
+  .idle-title {
+    margin: 0;
+    color: var(--im-ink);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+  .idle-hint {
+    margin: 6px 0 0;
+    color: var(--im-muted);
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
   #image-text-entry {
     position: fixed;
     left: 50%;
@@ -319,7 +340,7 @@
   }
 </style>
 
-<div class="image-surface">
+<div class="image-surface" id="image-surface">
   <nav class="tool-rail" role="toolbar" aria-orientation="vertical" aria-label="标注工具">
     <button type="button" data-image-tool="crop" aria-pressed="false" title="裁剪">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3v10.5a.5.5 0 0 0 .5.5H17"/><path d="M3 6h10.5a.5.5 0 0 1 .5.5V17"/></svg>
@@ -407,6 +428,10 @@
     <button id="image-text-confirm" class="primary" type="button">确定</button>
     <button id="image-text-cancel" type="button">取消</button>
   </div>
+</div>
+<div id="image-idle" hidden>
+  <p class="idle-title">在剪贴板里打开一张图片，就会回到这里编辑</p>
+  <p class="idle-hint">图片编辑从一条图片条目开始；这个页面拿不到图片，也就没有可编辑的画布。保存会新建一条记录，原图保持不变。</p>
 </div>
 <script>
 <!--bundle-->

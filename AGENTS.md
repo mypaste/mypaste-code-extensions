@@ -19,10 +19,19 @@ plugin protocol v3 (`docs/PLUGINS.md` in the app repository).
     into the dock's card preview). A page may also ship a runtime and internal
     commands (code-edit); protocol v3 lets only that package's own surface
     reach them. Json and SQL are surface-only and bundle their engine into the
-    page.
+    page. An optional `shortcut` on the surface gives the package a default
+    chord that opens this page for the current entry: system-wide when the
+    package also ships menus, dock-local otherwise, and the reader may rebind
+    it in 设置 › 快捷键 (host D-1215).
   - **settings-window menu page** — a manifest `menus` entry (or several) plus
     the page each `entry` names, copied verbatim: no surface, no runtime
     (com.mypaste.data-settings, com.mypaste.data-stats).
+  - **settings-window menu page with a page source** — the same shape, with
+    the page written in `src/panel.html` (one `<style>`, one `<script>`).
+    `scripts/build-surfaces.mjs` minifies those two blocks into the shipped
+    `panel.html`, because the host reads a menu document under 256 KiB; the
+    file is generated, never edited by hand, and its header carries the
+    source's sha256 so a stale build is caught (com.mypaste.hoppscotch).
 - Formatting packages are capabilities: only `entity.read`, one `format`
   command with `output: ["text"]` and no `placement`. They must return the
   original input on failure and must never execute user code; the host never
@@ -122,7 +131,10 @@ plugin protocol v3 (`docs/PLUGINS.md` in the app repository).
   `dist/` for the marketplace feed.
 - The feed MyPaste reads is still
   `https://raw.githubusercontent.com/mypaste/mypaste-extensions-catalog/main/index.json`.
-  `dist/` is its source and `sh scripts/publish-catalog.sh` publishes it. The
+  `dist/` is its source and `sh scripts/publish-catalog.sh [plugin-id...]`
+  publishes it: only the named packages (all of `dist/` when none is named)
+  get their archives and index entries replaced, so an entry this checkout
+  did not build is never downgraded and a newer feed entry is left alone. The
   per-package `mypaste/<plugin-id>` repositories, `mypaste-relay` and the
   public feed repository are published copies from the 2026-12-04 split, not
   sources; do not edit them by hand.

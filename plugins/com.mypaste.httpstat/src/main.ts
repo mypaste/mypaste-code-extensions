@@ -37,7 +37,6 @@ function one<T extends Element>(selector: string): T {
   return element;
 }
 
-const form = one<HTMLFormElement>("#probe-form");
 const urlInput = one<HTMLInputElement>("#url");
 const runButton = one<HTMLButtonElement>("#run");
 const statusElement = one<HTMLParagraphElement>("#status");
@@ -362,7 +361,15 @@ function drawHeaders(report: Report): void {
   }
 }
 
-form.addEventListener("submit", (event) => {
+// The surface runs in a frame sandboxed without `allow-forms` (PLUGINS.md
+// §5), where a form's submit event never fires. The probe starts from the
+// button's click, and Enter in the field asks for the same thing.
+runButton.addEventListener("click", () => {
+  void runProbe(urlInput.value);
+});
+
+urlInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
   event.preventDefault();
   void runProbe(urlInput.value);
 });
@@ -375,7 +382,10 @@ copyButton.addEventListener("click", async () => {
   if (lastReport === null) return;
   try {
     const result = await bridge.copy(formatReport(lastReport));
-    setStatus(result.ok ? "已复制计时报告。" : result.message ?? "复制失败。", result.ok ? "info" : "error");
+    // A menu page's copy is also the record (D-1234); a surface's copy of an
+    // item that already exists is just the clipboard.
+    const done = bridge.menu ? "已复制计时报告，并记成一条新记录。" : "已复制计时报告。";
+    setStatus(result.ok ? done : result.message ?? "复制失败。", result.ok ? "info" : "error");
   } catch {
     setStatus("复制失败。", "error");
   }
@@ -392,6 +402,15 @@ bridge.onItem(({ item }) => {
   const text = item.text.trim();
   urlInput.value = text.length > MAX_INPUT ? text.slice(0, MAX_INPUT) : text;
   void runProbe(urlInput.value);
+});
+
+// A menu page has no entry (D-1234): the reader types or pastes an address
+// and the probe, which the host already mediates, runs as usual. The host tab
+// names the page, so the line under the input says how to start.
+bridge.onMenu(() => {
+  document.body.dataset.mode = "menu";
+  setStatus("输入或粘贴地址，按回车开始计时；复制会记成一条新记录");
+  urlInput.focus();
 });
 
 // The ladder and the strip are measured in pixels, so a narrower card needs

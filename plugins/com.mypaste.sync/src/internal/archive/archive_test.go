@@ -8,10 +8,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,6 +33,9 @@ type fakeClient struct {
 	db     *sql.DB
 	assets map[int64]fakeAsset
 	begun  bool
+	// lineLimit mirrors the host's DataReadMaxLine: a result whose marshalled
+	// JSON line exceeds it is refused with the host's own message.
+	lineLimit int64
 }
 
 func (f *fakeClient) Begin(context.Context) error { f.begun = true; return nil }
@@ -75,6 +80,18 @@ func (f *fakeClient) Query(ctx context.Context, statement string, params []any, 
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, false, err
+	}
+	if f.lineLimit > 0 {
+		encoded, err := json.Marshal(struct {
+			Columns []string `json:"columns"`
+			Rows    [][]any  `json:"rows"`
+		}{columns, out})
+		if err != nil {
+			return nil, nil, false, err
+		}
+		if int64(len(encoded)) > f.lineLimit {
+			return nil, nil, false, errors.New("查询结果超过单行上限，请缩小 limit 或分页读取")
+		}
 	}
 	return out, columns, false, nil
 }
@@ -268,6 +285,123 @@ func TestBuildRejectsUnmanagedImageReference(t *testing.T) {
 	builder := &Builder{Client: client, AppVersion: "0.30.0"}
 	if _, err := builder.Build(context.Background(), t.TempDir()); err == nil {
 		t.Fatal("unmanaged image reference was archived")
+	}
+}
+
+// History imported from the native app keeps its <sha256>.webp assets, so the
+// archive must carry that name — the host serves bytes by entry id, and the
+// suffix only names the file.
+func TestBuildKeepsImportedWebpAsset(t *testing.T) {
+	client := newFakeClient(t)
+	defer client.db.Close()
+	name := strings.Repeat("a", 64) + ".webp"
+	source := "/Users/someone/Library/Application Support/MyPaste-Go/v2/assets/" + name
+	if _, err := client.db.Exec(`UPDATE clipboard_items SET image_path = ? WHERE id = 1`, source); err != nil {
+		t.Fatal(err)
+	}
+	builder := &Builder{Client: client, AppVersion: "2026.1119.14"}
+	info, err := builder.Build(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := zip.OpenReader(info.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	names := map[string]*zip.File{}
+	for _, file := range reader.File {
+		names[file.Name] = file
+	}
+	if names["assets/"+name] == nil {
+		t.Fatalf("archive lacks the webp asset: %v", names)
+	}
+	var manifest Manifest
+	decodeZipJSON(t, names["manifest.json"], &manifest)
+	if len(manifest.Referenced) != 1 || manifest.Referenced[0] != name ||
+		len(manifest.Assets) != 1 || manifest.Assets[0].Name != name {
+		t.Fatalf("manifest: %+v", manifest)
+	}
+	databaseBytes := readZip(t, names["mypaste.db"])
+	databasePath := filepath.Join(t.TempDir(), "mypaste.db")
+	if err := os.WriteFile(databasePath, databaseBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db := openReadOnly(t, databasePath)
+	defer db.Close()
+	var imagePath string
+	if err := db.QueryRow("SELECT image_path FROM clipboard_items WHERE id = 1").Scan(&imagePath); err != nil {
+		t.Fatal(err)
+	}
+	if imagePath != name {
+		t.Fatalf("image path not rewritten: %q", imagePath)
+	}
+}
+
+// One clipboard row can hold megabytes of text and HTML, which exceeds the
+// host's 2 MiB data.read line even at limit 1. The builder must fall back to
+// reading that row cell by cell — chunking oversized text with substr — and
+// then resume paging, instead of failing the whole backup.
+func TestBuildReadsRowLargerThanResultLine(t *testing.T) {
+	client := newFakeClient(t)
+	defer client.db.Close()
+	client.lineLimit = 2 << 20
+	text := strings.Repeat("a", 2_800_000)
+	html := strings.Repeat("<p>x</p>", 400_000)
+	if _, err := client.db.Exec(
+		`INSERT INTO clipboard_items (id, form, text, html) VALUES (100, 'rich_text', ?, ?)`,
+		text, html,
+	); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.db.Exec(
+		`INSERT INTO clipboard_items (id, form, text) VALUES (101, 'text', 'after')`,
+	); err != nil {
+		t.Fatal(err)
+	}
+	builder := &Builder{Client: client, AppVersion: "2026.1125.01"}
+	info, err := builder.Build(context.Background(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Items != 4 {
+		t.Fatalf("items: %d", info.Items)
+	}
+	reader, err := zip.OpenReader(info.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	names := map[string]*zip.File{}
+	for _, file := range reader.File {
+		names[file.Name] = file
+	}
+	databasePath := filepath.Join(t.TempDir(), "mypaste.db")
+	if err := os.WriteFile(databasePath, readZip(t, names["mypaste.db"]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db := openReadOnly(t, databasePath)
+	defer db.Close()
+	var gotText, gotHTML string
+	if err := db.QueryRow(
+		"SELECT text, html FROM clipboard_items WHERE id = 100",
+	).Scan(&gotText, &gotHTML); err != nil {
+		t.Fatal(err)
+	}
+	if len(gotText) != len(text) || gotText != text {
+		t.Fatalf("text truncated: %d of %d characters", len(gotText), len(text))
+	}
+	if gotHTML != html {
+		t.Fatalf("html truncated: %d of %d characters", len(gotHTML), len(html))
+	}
+	var after string
+	if err := db.QueryRow(
+		"SELECT text FROM clipboard_items WHERE id = 101",
+	).Scan(&after); err != nil {
+		t.Fatalf("row after the oversized one was skipped: %v", err)
+	}
+	if after != "after" {
+		t.Fatalf("paging did not resume: %q", after)
 	}
 }
 

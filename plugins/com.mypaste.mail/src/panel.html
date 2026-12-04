@@ -1,0 +1,4015 @@
+<!doctype html>
+<html lang="zh-CN" data-scheme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>来信</title>
+<style>
+  /* --------------------------------------------------------------------
+     Tokens. The host writes the resolved theme as --<name> on <html>; the
+     values here paint the first frame and stand in for a host that does not
+     send one. The page's own color is paper and ink; the accent is used for
+     one thing at a time.
+     -------------------------------------------------------------------- */
+  :root {
+    color-scheme: light;
+    --surface-solid: #faf8f3;
+    --surface-raised: #fffdf9;
+    --ink: #211e1a;
+    --ink-soft: #7c756a;
+    --line: #e4ded3;
+    --line-strong: #cfc6b6;
+    --accent: #a9502f;
+    --accent-ink: #fff8f3;
+    --danger: #a63a2b;
+    --success: #4b6b4f;
+    --code-surface: #f2eee6;
+    --code-ink: #2a261f;
+    --font-body: "Avenir Next", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+    --font-display: "New York", "Songti SC", "STSong", "Noto Serif CJK SC", Georgia, serif;
+    --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-pill: 999px;
+    --wash: color-mix(in srgb, var(--ink) 4%, transparent);
+    --accent-wash: color-mix(in srgb, var(--accent) 8%, transparent);
+    --ease: cubic-bezier(.2, .7, .2, 1);
+  }
+  [data-scheme="dark"] {
+    color-scheme: dark;
+    --surface-solid: #16140f;
+    --surface-raised: #1d1b15;
+    --ink: #ece6d9;
+    --ink-soft: #9a9284;
+    --line: #302c24;
+    --line-strong: #453f33;
+    --accent: #d9926a;
+    --accent-ink: #1b110a;
+    --danger: #e09384;
+    --success: #93b18d;
+    --code-surface: #201d16;
+    --code-ink: #e8e1d3;
+    --wash: color-mix(in srgb, var(--ink) 6%, transparent);
+    --accent-wash: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  /* ---- base --------------------------------------------------------- */
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--surface-solid);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+  }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; }
+  button, input, select { font-family: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .mono { font-family: var(--font-mono); }
+  .icon {
+    width: 14px; height: 14px; flex: none;
+    fill: none; stroke: currentColor; stroke-width: 1.5;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+  .eyebrow {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: .16em;
+    color: var(--ink-soft);
+    text-transform: uppercase;
+  }
+  .ghost {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 30px; padding: 0 10px;
+    border: 1px solid transparent; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink-soft);
+    font-size: 11.5px; cursor: pointer;
+    transition: color .15s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
+  }
+  .ghost:hover { color: var(--ink); border-color: var(--line); background: var(--wash); }
+  .ghost:disabled { opacity: .45; cursor: default; }
+  .ghost.on { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+  .icon-btn {
+    display: inline-grid; place-items: center;
+    width: 30px; height: 30px; padding: 0;
+    border: 1px solid transparent; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink-soft); cursor: pointer;
+    transition: color .15s var(--ease), border-color .15s var(--ease), background .15s var(--ease);
+  }
+  .icon-btn:hover { color: var(--ink); border-color: var(--line); background: var(--wash); }
+  .icon-btn:disabled { opacity: .45; cursor: default; }
+  .icon-btn .icon { width: 15px; height: 15px; }
+
+  /* ---- the app frame ------------------------------------------------ */
+  .app { height: 100%; display: flex; flex-direction: column; }
+  .band {
+    display: flex; align-items: center; gap: 12px;
+    height: 54px; padding: 0 16px 0 18px;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    display: grid; place-items: center;
+    width: 26px; height: 26px;
+    border: 1px solid var(--line); border-radius: 50%;
+    color: var(--accent);
+  }
+  .brand-mark .icon { width: 13px; height: 13px; }
+  .wordmark {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 18px; font-weight: 500; letter-spacing: .02em;
+    white-space: nowrap;
+  }
+  .brand-line {
+    font-size: 11px; color: var(--ink-soft);
+    padding-left: 12px; border-left: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .band-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .sync-note {
+    font-family: var(--font-mono);
+    font-size: 10.5px; letter-spacing: .02em;
+    color: var(--ink-soft); max-width: 380px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .sync-note.bad { color: var(--danger); }
+  .views { flex: 1; min-height: 0; position: relative; }
+  .view { height: 100%; }
+
+  /* ---- mail: rail, list, reader ------------------------------------- */
+  .mail {
+    display: grid;
+    grid-template-columns: 172px minmax(256px, 318px) minmax(0, 1fr);
+    grid-template-areas: "rail list reader";
+    height: 100%; min-height: 0;
+  }
+  .rail {
+    grid-area: rail;
+    display: flex; flex-direction: column;
+    gap: 2px; padding: 18px 12px 10px;
+    border-right: 1px solid var(--line);
+    min-height: 0;
+  }
+  .rail-label { padding: 0 10px 10px; }
+  .shelf {
+    position: relative;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px 8px 12px;
+    border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink);
+    font-size: 13px; text-align: left; cursor: pointer;
+    transition: background .15s var(--ease), color .15s var(--ease);
+  }
+  .shelf:hover { background: var(--wash); }
+  .shelf.on { background: var(--accent-wash); }
+  .shelf.on::before {
+    content: "";
+    position: absolute; left: 0; top: 50%;
+    width: 3px; height: 16px; transform: translateY(-50%);
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+  }
+  .shelf.on .shelf-name { color: var(--ink); }
+  .shelf .count {
+    font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--ink-soft); letter-spacing: .02em;
+  }
+  .shelf.on .count { color: var(--accent); }
+  .rail-foot {
+    margin-top: auto;
+    padding: 12px 4px 2px;
+    border-top: 1px solid var(--line);
+  }
+  .account-btn {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; padding: 5px 6px;
+    border: 0; border-radius: var(--radius-sm);
+    background: transparent; cursor: pointer; text-align: left;
+  }
+  .account-btn:hover { background: var(--wash); }
+  .account-address {
+    display: block;
+    font-size: 11px; color: var(--ink-soft);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .account-name { font-size: 11.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .mono-badge {
+    display: inline-grid; place-items: center; flex: none;
+    width: 26px; height: 26px;
+    border: 1px solid var(--line); border-radius: 50%;
+    background: color-mix(in srgb, var(--ink) 3%, transparent);
+    color: var(--ink-soft);
+    font-size: 11px; line-height: 1;
+  }
+  .mono-badge.hot { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
+
+  /* ---- list ---------------------------------------------------------- */
+  .list-pane {
+    grid-area: list;
+    display: flex; flex-direction: column;
+    min-width: 0; min-height: 0;
+    border-right: 1px solid var(--line);
+  }
+  .search-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .search-row .icon { color: var(--ink-soft); }
+  .search {
+    flex: 1; min-width: 0;
+    border: 0; background: transparent; color: var(--ink);
+    font-size: 12.5px; padding: 2px 0;
+  }
+  .search::placeholder { color: var(--ink-soft); }
+  .search:focus { outline: none; }
+  .search-row kbd {
+    font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft);
+    border: 1px solid var(--line); border-radius: var(--radius-xs);
+    padding: 1px 5px; line-height: 1.4;
+  }
+  .list-meta {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    padding: 12px 16px 8px;
+  }
+  .list-meta .count { font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); }
+  .list {
+    list-style: none; margin: 0; padding: 0 0 28px;
+    flex: 1; min-height: 0; overflow-y: auto;
+  }
+  .list-foot {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 13px 16px 16px; border-top: 1px solid var(--line);
+    font-size: 11.5px; color: var(--ink-soft); text-align: center;
+  }
+  .list-foot.bad { color: var(--ink); }
+  .list-foot .ghost { height: 24px; padding: 0 8px; }
+  .list-foot-dot {
+    flex: none; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--accent);
+    animation: breathe 1.4s var(--ease) infinite;
+  }
+  .pick-bar {
+    display: flex; align-items: center; gap: 4px;
+    padding: 6px 10px; border-bottom: 1px solid var(--line);
+    background: var(--surface-raised);
+  }
+  .pick-count { font-size: 11.5px; color: var(--ink-soft); }
+  .pick-bar .ghost { height: 24px; padding: 0 8px; font-size: 11.5px; }
+  .menu {
+    position: fixed; z-index: 40; min-width: 176px;
+    padding: 4px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    box-shadow: 0 12px 30px color-mix(in srgb, var(--ink) 16%, transparent);
+  }
+  .menu button {
+    display: flex; align-items: center; gap: 8px;
+    width: 100%; padding: 6px 8px;
+    border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink);
+    font-size: 12.5px; text-align: left; cursor: pointer;
+  }
+  .menu button:hover, .menu button:focus-visible { background: var(--wash); outline: none; }
+  .menu-title { margin: 0; padding: 4px 8px 6px; font-size: 11px; color: var(--ink-soft); }
+  .menu-note { margin: 0; padding: 4px 8px 8px; font-size: 11.5px; color: var(--ink-soft); }
+  .menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }
+  .row { border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row-btn {
+    position: relative;
+    display: grid; grid-template-columns: 30px minmax(0, 1fr);
+    gap: 10px; width: 100%;
+    padding: 12px 16px 13px;
+    border: 0; background: transparent; text-align: left; cursor: pointer;
+    transition: background .15s var(--ease);
+  }
+  .row-btn:hover { background: var(--wash); }
+  .row-btn > .mono-badge { width: 30px; height: 30px; font-size: 12px; margin-top: 1px; }
+  .row-main { min-width: 0; display: block; }
+  .row-top { display: flex; align-items: baseline; gap: 8px; }
+  .row-from {
+    font-size: 12.5px; color: var(--ink); min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .row.unread .row-from { font-weight: 600; }
+  .row-side { margin-left: auto; display: flex; align-items: center; gap: 5px; flex: none; }
+  .row-time { font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+  .row-subject {
+    display: block;
+    margin-top: 2px; font-size: 12.5px; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .row.unread .row-subject { font-weight: 600; }
+  .row-preview {
+    display: block;
+    margin-top: 3px; font-size: 11.5px; color: var(--ink-soft);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .row.picked { background: var(--accent-wash); }
+  .row-check { color: var(--accent); display: inline-flex; }
+  .row-check .icon { width: 12px; height: 12px; stroke-width: 2; }
+  .row.on { background: var(--accent-wash); }
+  .row.on .row-btn::before {
+    content: "";
+    position: absolute; left: 0; top: 50%;
+    width: 3px; height: 22px; transform: translateY(-50%);
+    border-radius: var(--radius-pill); background: var(--accent);
+  }
+  .row-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .row-flag { color: var(--accent); display: inline-flex; }
+  .row-flag .icon { width: 11px; height: 11px; fill: currentColor; stroke-width: 1; }
+  .list-empty, .list-error {
+    margin: 28px 20px; color: var(--ink-soft); font-size: 12px; line-height: 1.8;
+  }
+  .list-error { color: var(--ink); }
+  .list-error p { margin: 0 0 4px; color: var(--ink-soft); white-space: pre-wrap; }
+
+  /* ---- reader -------------------------------------------------------- */
+  .reader {
+    grid-area: reader;
+    min-width: 0; min-height: 0; overflow-y: auto;
+  }
+  .reader-inner { max-width: 720px; margin: 0 auto; padding: 0 40px 64px; }
+  .reader-tools {
+    position: sticky; top: 0; z-index: 2;
+    display: flex; align-items: center; gap: 2px;
+    padding: 10px 0 9px;
+    background: var(--surface-solid);
+    border-bottom: 1px solid transparent;
+  }
+  .reader-tools.scrolled { border-bottom-color: var(--line); }
+  .reader-tools .spacer { flex: 1; }
+  .reader-tools .ghost { color: var(--ink-soft); }
+  .reader-tools .ghost:hover { color: var(--ink); }
+  .popover {
+    position: absolute; top: 40px; left: 0; z-index: 5;
+    min-width: 176px; padding: 6px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .35);
+  }
+  .popover button {
+    display: block; width: 100%; text-align: left;
+    padding: 7px 10px; border: 0; border-radius: var(--radius-sm);
+    background: transparent; font-size: 12px; cursor: pointer;
+  }
+  .popover button:hover { background: var(--wash); }
+  .popover .sep { height: 1px; background: var(--line); margin: 5px 4px; }
+  .reader-idle, .reader-error, .reader-loading {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; min-height: 58vh; text-align: center; color: var(--ink-soft);
+  }
+  .reader-error { color: var(--ink); }
+  .reader-error p { margin: 0; max-width: 420px; line-height: 1.8; font-size: 12.5px; }
+  .idle-ring {
+    width: 52px; height: 52px; border: 1px solid var(--line); border-radius: 50%;
+    display: grid; place-items: center; color: var(--ink-soft);
+    margin-bottom: 4px;
+  }
+  .idle-ring .icon { width: 18px; height: 18px; }
+  .reader-idle p { margin: 0; }
+  .reader-idle .keys { margin-top: 8px; font-size: 10.5px; letter-spacing: .04em; }
+  .skeleton { width: min(420px, 80%); margin-top: 26px; }
+  .skeleton span {
+    display: block; height: 9px; margin: 12px 0;
+    background: var(--wash); border-radius: var(--radius-pill);
+    animation: breathe 1.6s ease-in-out infinite;
+  }
+  .skeleton span:nth-child(2) { width: 82%; }
+  .skeleton span:nth-child(3) { width: 64%; }
+  @keyframes breathe { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
+
+  .letter { padding-top: 18px; }
+  .letter-eyebrow { display: flex; align-items: center; gap: 8px; }
+  .letter-eyebrow .tick { width: 18px; height: 1px; background: var(--accent); }
+  .letter-subject {
+    margin: 12px 0 16px;
+    font-family: var(--font-display);
+    font-size: 23px; font-weight: 500; line-height: 1.4;
+    letter-spacing: .005em;
+    overflow-wrap: anywhere;
+  }
+  .letter-meta { display: flex; align-items: center; gap: 11px; }
+  .letter-from { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .letter-from strong { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .letter-from span { font-size: 11px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .letter-date { margin-left: auto; font-size: 10.5px; color: var(--ink-soft); white-space: nowrap; }
+  .letter-rule { width: 44px; height: 1px; background: var(--accent); opacity: .7; margin: 24px 0 22px; }
+  /* The letter's own body reads at a mail reader's measure and rhythm: about
+     forty-four Chinese characters to the line, and a line height that keeps a
+     paragraph together instead of letting it drift apart. */
+  .letter-body {
+    font-size: 14.5px; line-height: 1.75; overflow-wrap: anywhere;
+  }
+  .letter-body.plain { white-space: pre-wrap; }
+  /* A letter written as its own layout is drawn as its own document, in a
+     frame this page owns and sizes: the frame has no same-origin access and no
+     forms or popups, so the letter can neither read this page nor leave the
+     pane, and the page follows the document's own height instead of scrolling
+     a second bar inside it. */
+  /* The letter's default paper is this page's paper: a letter that brings no
+     background of its own reads as part of the page instead of a white slab
+     laid over it. The frame's document is made transparent to match, and a
+     letter may still paint its own background. The dark appearance keeps the
+     letter on light paper, as a mail client does, so ink written for paper
+     stays readable. */
+  .letter-body .mail-doc {
+    display: block; width: 100%; border: 0; background: transparent;
+  }
+  [data-scheme="dark"] .letter-body .mail-doc {
+    background: #ffffff; border-radius: var(--radius-sm);
+  }
+  .letter-body > *:first-child { margin-top: 0; }
+  .letter-body .mail-p { margin: 0 0 14px; }
+  .letter-body .mail-p:last-child { margin-bottom: 0; }
+  .letter-body .mail-heading {
+    margin: 24px 0 10px;
+    font-family: var(--font-display);
+    font-weight: 500; line-height: 1.45;
+  }
+  .letter-body .mail-heading:first-child { margin-top: 0; }
+  .letter-body h1.mail-heading { font-size: 19px; }
+  .letter-body h2.mail-heading { font-size: 16.5px; }
+  .letter-body h3.mail-heading { font-size: 15px; }
+  .letter-body .mail-list { margin: 0 0 14px; padding-left: 20px; }
+  .letter-body .mail-list li { margin: 3px 0; padding-left: 2px; }
+  .letter-body .mail-list li::marker { color: var(--ink-soft); }
+  .letter-body .mail-quote {
+    margin: 0 0 14px calc(var(--quote-depth, 1) * 15px);
+    padding-left: 13px;
+    border-left: 2px solid var(--line);
+    color: var(--ink-soft);
+  }
+  /* The side-by-side translation of one block: a quiet line under the
+     original, in the reader's own type, never the letter's. */
+  .letter-body .mail-trans {
+    margin: -9px 0 15px;
+    padding-left: 10px;
+    border-left: 2px solid var(--line-strong);
+    color: var(--ink-soft);
+    font-size: 12.5px;
+    line-height: 1.65;
+  }
+  .letter-body li .mail-trans { margin: 2px 0 4px; }
+  .letter-body .mail-trans.loading { opacity: 0.55; }
+  .letter-body .mail-trans.failed { font-style: italic; }
+  .letter-body .mail-pre {
+    margin: 0 0 15px; padding: 11px 13px;
+    background: var(--control-fill);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono); font-size: 11.5px; line-height: 1.7;
+    white-space: pre-wrap; overflow-x: auto;
+  }
+  .letter-body .mail-rule { margin: 20px 0; height: 1px; border: 0; background: var(--line); }
+  /* A picture the letter carried, drawn from bytes this reader vetted. The
+     sender's picture is the sender's picture: it is not put in a card of the
+     reader's, it keeps its own shape, and it never exceeds the column or
+     scrolls the letter sideways. */
+  .letter-body .mail-figure {
+    margin: 2px 0 16px;
+    max-width: 100%;
+  }
+  .letter-body .mail-figure img {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+  }
+  .letter-body .mail-figure figcaption {
+    margin-top: 8px;
+    font-size: 11.5px; line-height: 1.65; color: var(--ink-soft);
+  }
+  /* A mark inside the letter — a bullet, a rule, a spacer — is drawn as
+     itself: no picture card, no caption. A newsletter that ships a 13×14
+     bullet with a placeholder alt is not showing a broken picture. */
+  .letter-body .mail-figure.mail-mark {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    display: inline-block;
+  }
+  /* A mark keeps the size it was drawn at. The picture card's `max-width: 100%`
+     would otherwise shrink it against the shrink-to-fit figure that holds it,
+     which resolves to nothing at all. */
+  .letter-body .mail-figure.mail-mark img { display: inline-block; max-width: none; width: auto; height: auto; }
+  /* A bullet the sender drew as a picture leads the line it belongs to,
+     instead of standing on a line of its own: the mark moves into the
+     paragraph and the paragraph hangs from it. */
+  .letter-body .mail-bullet { display: inline-block; margin-right: 6px; vertical-align: -0.08em; }
+  .letter-body .mail-bullet img { display: inline-block; vertical-align: baseline; }
+  .letter-body .mail-bullet-line { padding-left: 20px; text-indent: -20px; margin-bottom: 10px; }
+  /* A tracking pixel is not a picture of anything: it is not drawn at all. */
+  .letter-body .mail-figure.mail-pixel { display: none; }
+  /* A paragraph the sender set entirely in bold is their sub-heading: it reads
+     as one, a little larger and tighter than the body around it. */
+  .letter-body .mail-strong { font-size: 15.5px; line-height: 1.65; margin-bottom: 16px; }
+  /* A line that is only a link is the sender's call to action: the letter's one
+     line asking to be pressed, so it is set a little heavier and stands off the
+     paragraphs around it. */
+  .letter-body .mail-action { margin: 4px 0 18px; }
+  .letter-body .mail-action .mail-link { font-weight: 600; }
+  /* A picture the page could not fetch says so in place of the sender's alt. */
+  .letter-body .mail-figure.mail-failed img { display: none; }
+  .letter-body .mail-figure.mail-failed figcaption { margin-top: 0; }
+  .letter-body .mail-bold { font-weight: 600; }
+  .letter-body .mail-italic { font-style: italic; }
+  .letter-body .mail-underline { text-decoration: underline; }
+  .letter-body .mail-strike { text-decoration: line-through; }
+  .letter-body .mail-code {
+    font-family: var(--font-mono); font-size: .92em;
+    background: var(--control-fill);
+    border-radius: var(--radius-xs); padding: 1px 4px;
+  }
+  .letter-body .mail-link {
+    color: var(--accent);
+    text-decoration: underline; text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .letter-note {
+    margin: 20px 0 0; padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-size: 11.5px; color: var(--ink-soft); line-height: 1.7;
+  }
+  .letter-section { margin-top: 30px; }
+  .letter-section h3 { margin: 0; }
+  .link-row {
+    display: grid; grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 8px; align-items: center;
+    padding: 9px 0; border-top: 1px solid var(--line);
+  }
+  .link-row .index { font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-soft); }
+  .link-label { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link-url {
+    grid-column: 2; font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px;
+  }
+  .link-row .icon-btn { grid-row: 1 / span 2; grid-column: 3; }
+  .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .file {
+    display: inline-flex; align-items: baseline; gap: 7px;
+    padding: 5px 9px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+    font-size: 11.5px; background: var(--surface-raised);
+  }
+  .file .icon { width: 12px; height: 12px; align-self: center; color: var(--ink-soft); }
+  .file-name { font-size: 11.5px; }
+  .file-size { font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-soft); }
+  .files-note { margin: 8px 0 0; font-size: 11px; color: var(--ink-soft); }
+
+  /* ---- setup --------------------------------------------------------- */
+  .setup { overflow-y: auto; }
+  .setup-inner { max-width: 524px; margin: 0 auto; padding: 44px 24px 56px; }
+  .setup h2 {
+    margin: 12px 0 10px;
+    font-family: var(--font-display);
+    font-size: 26px; font-weight: 500; line-height: 1.45;
+  }
+  .lead { margin: 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.85; }
+  .form-error { margin: 14px 0 0; font-size: 12px; color: var(--danger); line-height: 1.7; white-space: pre-wrap; }
+  .form-ok { margin: 0; font-size: 12px; color: var(--success); }
+  .form-actions { display: flex; align-items: center; gap: 10px; margin-top: 22px; }
+  .primary {
+    height: 34px; padding: 0 18px;
+    border: 1px solid var(--accent); border-radius: var(--radius-sm);
+    background: var(--accent); color: var(--accent-ink);
+    font-size: 12.5px; cursor: pointer;
+  }
+  .primary:hover { filter: brightness(1.04); }
+  .primary:disabled { opacity: .55; cursor: default; }
+  .secondary {
+    height: 34px; padding: 0 14px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink);
+    font-size: 12.5px; cursor: pointer;
+  }
+  .secondary:hover { background: var(--wash); }
+  .secondary:disabled { opacity: .55; cursor: default; }
+  .setup-foot {
+    margin: 30px 0 0; padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-size: 11px; color: var(--ink-soft); line-height: 1.85;
+  }
+
+  /* ---- settings sheet ----------------------------------------------- */
+  /* The sheet floats over the reading page without a scrim: the letter
+     behind it stays readable, and the card's own edge says where it ends. */
+  .sheet {
+    position: fixed; inset: 0; z-index: 40;
+    display: grid; place-items: center;
+    padding: 26px;
+  }
+  .sheet-panel {
+    width: min(560px, 100%); max-height: 100%;
+    overflow-y: auto;
+    padding: 20px 22px 18px;
+    background: var(--surface-solid);
+    border: 1px solid var(--line); border-radius: var(--radius-lg);
+    box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .4);
+  }
+  .sheet-panel:focus { outline: none; }
+
+  /* The account picker is a palette: it hangs near the top, lists the saved
+     mailboxes, and is driven by the same chord that opened it. */
+  .picker { place-items: start center; padding-top: 12vh; }
+  .picker-panel {
+    width: min(380px, 100%);
+    padding: 12px;
+    background: var(--surface-solid);
+    border: 1px solid var(--line); border-radius: var(--radius-lg);
+    box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .4);
+  }
+  .picker-head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 2px 6px 10px;
+    font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: .16em; color: var(--ink-soft);
+  }
+  .picker-head .chord { margin-left: auto; letter-spacing: .04em; }
+  .picker-list { display: grid; gap: 4px; }
+  .picker-row {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; padding: 8px 10px;
+    border: 1px solid transparent; border-radius: var(--radius-md);
+    background: transparent; color: var(--ink);
+    text-align: left; cursor: pointer;
+  }
+  .picker-row .who { min-width: 0; flex: 1; }
+  .picker-row .name { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker-row .address { display: block; font-size: 11px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker-row .tick { flex: none; width: 14px; color: var(--accent); }
+  .picker-row.hot { background: var(--surface-raised); border-color: var(--line); }
+  .picker-row.on .name { color: var(--accent); }
+  .picker-empty { padding: 10px 8px; font-size: 12px; color: var(--ink-soft); }
+  .picker-manage {
+    width: 100%; margin-top: 6px; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: transparent; color: var(--ink-soft);
+    font-size: 11.5px; text-align: left; cursor: pointer;
+    transition: color .15s var(--ease), background .15s var(--ease);
+  }
+  .picker-manage:hover { color: var(--ink); background: var(--wash); }
+  .sheet-head { display: flex; align-items: center; gap: 10px; }
+  .sheet-head h3 {
+    margin: 0; font-family: var(--font-display);
+    font-size: 18px; font-weight: 500;
+  }
+  .sheet-head .icon-btn { margin-left: auto; }
+  .sheet-section { margin-top: 22px; }
+  .sheet-section + .sheet-section { border-top: 1px solid var(--line); padding-top: 18px; }
+  .sheet-section h4 { margin: 0 0 10px; font-family: var(--font-mono); font-size: 10px; letter-spacing: .16em; color: var(--ink-soft); font-weight: 500; }
+  .setting {
+    display: flex; align-items: center; gap: 14px;
+    padding: 11px 0; border-top: 1px solid var(--line);
+  }
+  .setting:first-of-type { border-top: 0; }
+  .setting .grow { flex: 1; min-width: 0; }
+  .setting .name { display: block; font-size: 12.5px; }
+  .setting .why { display: block; font-size: 11px; color: var(--ink-soft); margin-top: 2px; line-height: 1.6; }
+  .setting select {
+    height: 30px; padding: 0 8px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface-raised); color: var(--ink);
+    font-size: 12px;
+  }
+  .switch {
+    position: relative; flex: none;
+    width: 34px; height: 20px; padding: 0;
+    border: 1px solid var(--line); border-radius: var(--radius-pill);
+    background: var(--wash); cursor: pointer;
+    transition: background .16s var(--ease), border-color .16s var(--ease);
+  }
+  .switch span {
+    position: absolute; top: 2px; left: 2px;
+    width: 14px; height: 14px; border-radius: 50%;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    transition: transform .16s var(--ease), background .16s var(--ease), border-color .16s var(--ease);
+  }
+  .switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+  .switch[aria-checked="true"] span { transform: translateX(14px); background: var(--accent-ink); border-color: transparent; }
+  .chord {
+    flex: none; padding: 3px 8px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface-raised);
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink);
+    letter-spacing: .04em;
+  }
+  .chord.off { color: var(--ink-soft); }
+  .chord.waiting { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+  .about { font-size: 11.5px; color: var(--ink-soft); line-height: 1.9; }
+  .about p { margin: 0 0 6px; }
+  .about .keys { font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .02em; }
+
+  /* ---- toast --------------------------------------------------------- */
+  .toast {
+    position: fixed; left: 50%; bottom: 22px; z-index: 60;
+    transform: translateX(-50%);
+    max-width: min(420px, calc(100vw - 40px));
+    padding: 8px 14px;
+    background: var(--ink); color: var(--surface-solid);
+    border-radius: var(--radius-pill);
+    font-size: 12px; line-height: 1.5;
+    box-shadow: 0 14px 30px -18px rgba(0, 0, 0, .5);
+    animation: toast-in .18s var(--ease);
+  }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+  /* ---- accounts view ------------------------------------------------- */
+  /* Account management is a page of the reading surface, not a second
+     settings-window tab: one mail entry in the settings title band, and the
+     window itself carries both reading and accounts. The classes carry an
+     acc- prefix because they share the page with the reading view. */
+  #view-accounts { overflow-y: auto; }
+  /* Refresh and settings belong to reading; the accounts page carries its own
+     back and add controls, so the band keeps only the mark and the word. */
+  body.accounts-open .band-actions { visibility: hidden; }
+  .acc-page { max-width: 660px; margin: 0 auto; padding: 30px 26px 48px; }
+  .acc-head { display: flex; align-items: flex-start; gap: 12px; }
+  .acc-head .grow { flex: 1; min-width: 0; }
+  .acc-head h2 {
+    margin: 8px 0 8px;
+    font-family: var(--font-display);
+    font-size: 24px; font-weight: 500; line-height: 1.35;
+  }
+  .acc-head .primary { flex: none; margin-top: 2px; }
+  .acc-list { display: grid; gap: 10px; margin-top: 22px; }
+  .acc-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+  }
+  .acc-row .acc-who { flex: 1; min-width: 0; }
+  .acc-row .acc-address {
+    margin: 0; font-size: 12.5px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .acc-row .acc-meta { margin: 2px 0 0; font-size: 11px; color: var(--ink-soft); }
+  .acc-row .acc-warn { margin: 4px 0 0; font-size: 11px; color: var(--danger); }
+  .acc-row .acc-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+  .acc-empty { margin: 22px 0 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.8; }
+  /* The outcome of a browser login outlives the toast and the form: the
+     person has just come back from another window and needs a line that
+     still says whether the grant landed. */
+  .acc-note {
+    margin: 18px 0 0; padding: 10px 14px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: var(--surface-raised);
+    font-size: 12.5px; line-height: 1.7; color: var(--ink);
+  }
+  .acc-note[data-tone="ok"] { border-color: color-mix(in srgb, var(--success) 45%, var(--line)); }
+  .acc-note[data-tone="bad"] { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+  .acc-card {
+    margin-top: 22px; padding: 20px 22px 22px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+  .acc-card h3 {
+    margin: 10px 0 8px;
+    font-family: var(--font-display);
+    font-size: 21px; font-weight: 500; line-height: 1.4;
+  }
+  .acc-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 4px; }
+  .acc-pick {
+    height: 30px; padding: 0 12px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink-soft);
+    font-size: 11.5px; cursor: pointer;
+  }
+  .acc-pick:hover { color: var(--ink); }
+  .acc-pick.on {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: var(--accent-wash);
+  }
+  .acc-field { margin-top: 14px; }
+  .acc-field label { display: block; margin-bottom: 6px; font-size: 11px; color: var(--ink-soft); }
+  .acc-field input {
+    width: 100%; height: 34px; padding: 0 10px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface-solid); color: var(--ink);
+    font-size: 12.5px;
+  }
+  .acc-field input::placeholder { color: var(--ink-soft); }
+  .acc-field input:focus { outline: none; border-color: var(--accent); }
+  .acc-row2 { display: grid; grid-template-columns: 1fr 96px; gap: 10px; }
+  .acc-hint { margin: 12px 0 0; font-size: 11px; color: var(--ink-soft); line-height: 1.75; }
+  .acc-result { font-size: 11.5px; color: var(--ink-soft); }
+  .acc-foot {
+    margin: 28px 0 0; padding-top: 14px;
+    border-top: 1px solid var(--line);
+    font-size: 11px; color: var(--ink-soft); line-height: 1.85;
+  }
+
+  /* ---- responsive ---------------------------------------------------- */
+  @media (max-width: 880px) {
+    .mail {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: "rail rail" "list reader";
+    }
+    .rail {
+      flex-direction: row; align-items: center; gap: 4px;
+      overflow-x: auto; overflow-y: hidden;
+      padding: 7px 12px;
+      border-right: 0; border-bottom: 1px solid var(--line);
+    }
+    .rail-label, .rail-foot { display: none; }
+    #shelves { display: flex; align-items: center; gap: 4px; }
+    .shelf { padding: 6px 10px; white-space: nowrap; }
+    .shelf.on::before { display: none; }
+    .reader-inner { padding: 0 24px 48px; }
+    .brand-line { display: none; }
+  }
+  @media (max-width: 640px) {
+    .mail {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(180px, 42%) minmax(0, 1fr);
+      grid-template-areas: "rail" "list" "reader";
+    }
+    .list-pane { border-right: 0; border-bottom: 1px solid var(--line); }
+    .reader-inner { padding: 0 18px 40px; }
+    .letter-subject { font-size: 20px; }
+    .sync-note { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  }
+
+  /* ---- debug --------------------------------------------------------- */
+  /* The panel a report needs when the page cannot be seen from here: the
+     frame it was drawn in, the tokens the host sent, the shape of the last
+     letters and every error the document swallowed. Counts, names and the
+     page's own sentences only — never a letter, an account or a login code. */
+  .debug-panel {
+    position: fixed; right: 12px; bottom: 12px; z-index: 60;
+    width: min(560px, calc(100vw - 24px)); max-height: 62vh;
+    display: flex; flex-direction: column;
+    background: var(--surface-raised); color: var(--ink);
+    border: 1px solid var(--line-strong); border-radius: var(--radius-md);
+    box-shadow: 0 14px 36px color-mix(in srgb, var(--ink) 22%, transparent);
+  }
+  .debug-head {
+    display: flex; align-items: center; gap: 2px;
+    padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line);
+  }
+  .debug-head .title { font-size: 11px; font-weight: 600; letter-spacing: .02em; }
+  .debug-head .grow { flex: 1; }
+  .debug-head .ghost { height: 24px; padding: 0 9px; font-size: 11px; }
+  .debug-body {
+    margin: 0; padding: 10px 12px 12px; overflow: auto;
+    font: 10.5px/1.6 var(--font-mono); white-space: pre-wrap; word-break: break-word;
+  }
+</style>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+  <symbol id="i-mail" viewBox="0 0 16 16"><rect x="1.8" y="3.4" width="12.4" height="9.2" rx="1.6"></rect><path d="M2.4 4.4 8 8.7l5.6-4.3"></path></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.64-3.7"></path><path d="M13 2.7v2.8H10.2"></path></symbol>
+  <symbol id="i-sliders" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 11.5h11"></path><circle cx="6" cy="4.5" r="1.6"></circle><circle cx="10.5" cy="11.5" r="1.6"></circle></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"></circle><path d="m10.3 10.3 3 3"></path></symbol>
+  <symbol id="i-star" viewBox="0 0 16 16"><path d="M8 2.3 9.75 5.9l3.95.55-2.87 2.79.7 3.93L8 11.3l-3.53 1.87.7-3.93L2.3 6.45l3.95-.55Z"></path></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"></circle><path d="M8 5.1V8l2 1.35"></path></symbol>
+  <symbol id="i-translate" viewBox="0 0 16 16"><path d="M2.2 3.1h6.4M5.4 1.9v1.2M2.6 3.1c.2 2.4 2 4.3 4.6 5.3M7.2 3.1c-.4 2.3-2 4.2-4.6 5.2M8.3 13.5 10.5 8l2.2 5.5M9.2 11.7h2.7"></path></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.4 8.4 3 3 6.2-6.6"></path></symbol>
+  <symbol id="i-mail-open" viewBox="0 0 16 16"><path d="M2.2 7.3 8 3.2l5.8 4.1v4.3a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1Z"></path><path d="m2.4 7.6 5.6 3.6 5.6-3.6"></path></symbol>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.7 9.3 9.3 6.7"></path><path d="M7.7 4.6 9 3.3a2.35 2.35 0 0 1 3.3 3.3l-1.3 1.3"></path><path d="M8.3 11.4 7 12.7a2.35 2.35 0 0 1-3.3-3.3l1.3-1.3"></path></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.6" y="5.6" width="7" height="7" rx="1.2"></rect><path d="M10.4 3.4H4.8a1.4 1.4 0 0 0-1.4 1.4v5.6"></path></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"></path></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="m4.2 4.2 7.6 7.6M11.8 4.2l-7.6 7.6"></path></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 16 16"><path d="M12.5 8h-9M6.6 4.9 3.5 8l3.1 3.1"></path></symbol>
+  <symbol id="i-clip" viewBox="0 0 16 16"><path d="M10.8 5.2 6.4 9.6a1.5 1.5 0 0 0 2.1 2.1l4.1-4.1a3 3 0 0 0-4.2-4.2L4.3 7.5a4.2 4.2 0 0 0 6 6l3-3"></path></symbol>
+</defs></svg>
+
+<div class="app">
+  <header class="band">
+    <div class="brand">
+      <span class="brand-mark"><svg class="icon"><use href="#i-mail"></use></svg></span>
+      <h1 class="wordmark">来信</h1>
+      <span class="brand-line" id="band-account">通过 IMAP 直接读取</span>
+    </div>
+    <div class="band-actions">
+      <span class="sync-note" id="sync-note"></span>
+      <button class="icon-btn" id="refresh" type="button" title="刷新 (R)" aria-label="刷新">
+        <svg class="icon"><use href="#i-refresh"></use></svg>
+      </button>
+      <button class="icon-btn" id="settings" type="button" title="设置" aria-label="设置">
+        <svg class="icon"><use href="#i-sliders"></use></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="views">
+    <section class="view setup" id="view-setup" hidden>
+      <div class="setup-inner">
+        <p class="eyebrow">还没有邮箱</p>
+        <h2>还没有邮箱。</h2>
+        <p class="lead">在「邮箱账户」里添加、修改、测试与移除邮箱，都在这同一个窗口里；加好之后回到这一页读信。</p>
+        <div class="form-actions">
+          <button class="primary" id="setup-add" type="button">添加邮箱</button>
+          <button class="secondary" id="setup-recheck" type="button">重新检查</button>
+        </div>
+        <p class="form-error" id="setup-error" hidden></p>
+        <p class="setup-foot">授权码与浏览器登录得到的令牌都只保存在扩展的私有目录里，不进入列表、日志或备份；卸载扩展时一并删除。这一版只读收信：可以把信移到其他文件夹，但不会删除或发送任何邮件。</p>
+      </div>
+    </section>
+
+    <section class="view mail" id="view-mail" hidden>
+      <nav class="rail" aria-label="分类">
+        <p class="eyebrow rail-label">收件箱</p>
+        <div id="shelves"></div>
+        <div class="rail-foot">
+          <button class="account-btn" id="account-btn" type="button" title="切换邮箱">
+            <span class="mono-badge" id="account-badge">·</span>
+            <span style="min-width:0">
+              <span class="account-name" id="account-name">未连接</span>
+              <span class="account-address" id="account-address"></span>
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      <section class="list-pane">
+        <div class="search-row">
+          <svg class="icon"><use href="#i-search"></use></svg>
+          <input class="search" id="search" type="search" placeholder="搜索来信" spellcheck="false" autocomplete="off">
+          <kbd>/</kbd>
+        </div>
+        <div class="list-meta">
+          <span class="eyebrow" id="list-title">来信</span>
+          <span class="count" id="list-count"></span>
+        </div>
+        <div class="pick-bar" id="pick-bar" hidden>
+          <span class="pick-count" id="pick-count"></span>
+          <span class="grow"></span>
+          <button class="ghost" id="pick-read" type="button">已读</button>
+          <button class="ghost" id="pick-unread" type="button">未读</button>
+          <button class="ghost" id="pick-star" type="button">标星</button>
+          <button class="ghost" id="pick-move" type="button">移动</button>
+          <button class="ghost" id="pick-clear" type="button">取消</button>
+        </div>
+        <ol class="list" id="list"></ol>
+        <div class="list-error" id="list-error" hidden>
+          <p id="list-error-text"></p>
+          <button class="ghost" id="list-retry" type="button">重试</button>
+        </div>
+        <div class="list-empty" id="list-empty" hidden></div>
+      </section>
+
+      <section class="reader" id="reader">
+        <div class="reader-inner">
+          <div class="reader-tools" id="reader-tools" hidden>
+            <button class="ghost" id="tool-read" type="button">
+              <svg class="icon"><use href="#i-mail-open"></use></svg><span id="tool-read-label">标为未读</span>
+            </button>
+            <button class="ghost" id="tool-flag" type="button">
+              <svg class="icon"><use href="#i-star"></use></svg><span id="tool-flag-label">标星</span>
+            </button>
+            <div style="position:relative">
+              <button class="ghost" id="tool-snooze" type="button">
+                <svg class="icon"><use href="#i-clock"></use></svg><span>稍后</span>
+              </button>
+              <div class="popover" id="snooze-popover" hidden>
+                <button type="button" data-snooze="hour">1 小时后</button>
+                <button type="button" data-snooze="tomorrow">明天早上 9:00</button>
+                <button type="button" data-snooze="week">一周后</button>
+                <div class="sep"></div>
+                <button type="button" data-snooze="clear">取消稍后</button>
+              </div>
+            </div>
+            <button class="ghost" id="tool-trans" type="button">
+              <svg class="icon"><use href="#i-translate"></use></svg><span id="tool-trans-label">翻译</span>
+            </button>
+            <span class="spacer"></span>
+            <button class="ghost" id="tool-copy" type="button" hidden>
+              <svg class="icon"><use href="#i-link"></use></svg><span>复制链接</span>
+            </button>
+          </div>
+
+          <div class="reader-idle" id="reader-idle">
+            <span class="idle-ring"><svg class="icon"><use href="#i-mail-open"></use></svg></span>
+            <p>选中一封信</p>
+            <p class="keys mono">J / K 翻阅 · U 未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索</p>
+          </div>
+          <div class="reader-loading" id="reader-loading" hidden>
+            <div class="skeleton"><span></span><span></span><span></span></div>
+          </div>
+          <div class="reader-error" id="reader-error" hidden>
+            <p id="reader-error-text"></p>
+            <button class="ghost" id="reader-retry" type="button">重试</button>
+          </div>
+
+          <article class="letter" id="letter" hidden>
+            <div class="letter-eyebrow">
+              <span class="tick"></span>
+              <p class="eyebrow" id="letter-eyebrow">来信</p>
+            </div>
+            <h2 class="letter-subject" id="letter-subject"></h2>
+            <div class="letter-meta">
+              <span class="mono-badge" id="letter-badge">·</span>
+              <span class="letter-from">
+                <strong id="letter-from"></strong>
+                <span id="letter-address"></span>
+              </span>
+              <time class="letter-date mono" id="letter-date"></time>
+            </div>
+            <div class="letter-rule"></div>
+            <div class="letter-body" id="letter-body"></div>
+            <p class="letter-note" id="letter-note" hidden></p>
+            <section class="letter-section" id="letter-links" hidden>
+              <p class="eyebrow" id="letter-links-title">链接</p>
+              <div id="link-list"></div>
+            </section>
+            <section class="letter-section" id="letter-files" hidden>
+              <p class="eyebrow" id="letter-files-title">附件</p>
+              <div class="files" id="file-list"></div>
+              <p class="files-note">附件留在邮件服务器上，这一版不下载。</p>
+            </section>
+          </article>
+        </div>
+      </section>
+    </section>
+
+    <section class="view accounts" id="view-accounts" hidden>
+      <div class="acc-page">
+        <header class="acc-head">
+          <button class="icon-btn" id="acc-back" type="button" title="返回" aria-label="返回">
+            <svg class="icon"><use href="#i-arrow-left"></use></svg>
+          </button>
+          <div class="grow">
+            <p class="eyebrow">设置 · 信件</p>
+            <h2>邮箱账户</h2>
+            <p class="lead">信件由这台电脑直接向邮件服务器读取，不经过任何中转服务。Gmail 与 Outlook 可以在浏览器里直接登录；其他邮箱用授权码。凭据只留在这里，用来登录这一个服务器。</p>
+          </div>
+          <button class="primary" id="acc-add" type="button">添加邮箱</button>
+        </header>
+
+        <p class="acc-note" id="acc-note" hidden></p>
+
+        <section class="acc-list" id="acc-list" aria-label="已保存的邮箱"></section>
+        <p class="acc-empty" id="acc-empty" hidden>还没有邮箱。点「添加邮箱」接一个，回到「来信」就能读信。</p>
+
+        <section class="acc-card" id="acc-form" hidden>
+          <p class="eyebrow" id="acc-form-eyebrow">添加邮箱</p>
+          <h3 id="acc-form-title">再接一个邮箱。</h3>
+          <div class="acc-picks" id="acc-picks"></div>
+
+          <div class="acc-field">
+            <label for="acc-address">邮箱地址</label>
+            <input id="acc-address" type="email" spellcheck="false" placeholder="you@example.com" autocomplete="off">
+          </div>
+          <div class="acc-field" id="acc-auth-field" hidden>
+            <label id="acc-auth-label">登录方式</label>
+            <div class="acc-picks" id="acc-auth-choice" role="radiogroup" aria-labelledby="acc-auth-label">
+              <button class="acc-pick on" id="acc-auth-web" type="button" role="radio" aria-checked="true">用浏览器登录</button>
+              <button class="acc-pick" id="acc-auth-code" type="button" role="radio" aria-checked="false">改用授权码</button>
+            </div>
+          </div>
+          <div class="acc-field" id="acc-password-field">
+            <label for="acc-password" id="acc-password-label">应用专用密码</label>
+            <input id="acc-password" type="password" spellcheck="false" autocomplete="new-password" placeholder="16 位授权码">
+          </div>
+          <div class="acc-field" id="acc-client-field" hidden>
+            <label for="acc-client">客户端 ID（可选）</label>
+            <input id="acc-client" type="text" spellcheck="false" autocomplete="off" maxlength="200" placeholder="留空则使用扩展自带的">
+          </div>
+          <div class="acc-row2" id="acc-custom-fields" hidden>
+            <div class="acc-field">
+              <label for="acc-host">IMAP 服务器</label>
+              <input id="acc-host" type="text" spellcheck="false" placeholder="imap.example.com" autocomplete="off">
+            </div>
+            <div class="acc-field">
+              <label for="acc-port">端口</label>
+              <input id="acc-port" type="text" inputmode="numeric" value="993" autocomplete="off">
+            </div>
+          </div>
+          <div class="acc-field">
+            <label for="acc-name">名称（可选）</label>
+            <input id="acc-name" type="text" placeholder="工作邮箱" maxlength="40" autocomplete="off">
+          </div>
+
+          <p class="acc-hint" id="acc-form-hint"></p>
+          <p class="form-error" id="acc-form-error" hidden></p>
+
+          <div class="acc-field" id="acc-callback-field" hidden>
+            <label for="acc-callback">登录回调地址</label>
+            <input id="acc-callback" type="text" spellcheck="false" autocomplete="off"
+              placeholder="127.0.0.1:端口/?state=…&amp;code=…">
+            <p class="acc-hint">浏览器停在「无法访问此网站」时，把地址栏里的整段地址粘贴到这里，再点「完成登录」。</p>
+          </div>
+
+          <div class="form-actions">
+            <button class="primary" id="acc-save" type="button">保存并开始</button>
+            <button class="secondary" id="acc-test" type="button">测试连接</button>
+            <button class="secondary" id="acc-finish" type="button" hidden>完成登录</button>
+            <button class="secondary" id="acc-copy-link" type="button" hidden>复制登录链接</button>
+            <button class="secondary" id="acc-cancel" type="button">取消</button>
+            <span class="acc-result" id="acc-result"></span>
+          </div>
+        </section>
+
+        <p class="acc-foot">授权码与浏览器登录得到的令牌只保存在扩展的私有目录里，不进入列表、日志或备份；卸载扩展时一并删除。信件只读，不会删除、移动或发送任何邮件。</p>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="sheet picker" id="picker" hidden>
+  <div class="picker-panel" role="dialog" aria-modal="true" aria-label="切换邮箱">
+    <div class="picker-head">
+      <span>切换邮箱</span>
+      <span class="chord" id="picker-chord">⌘P</span>
+    </div>
+    <div class="picker-list" id="picker-list"></div>
+    <button class="picker-manage" id="picker-manage" type="button">管理邮箱账户…</button>
+  </div>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title" tabindex="-1">
+    <div class="sheet-head">
+      <h3 id="sheet-title">设置</h3>
+      <button class="icon-btn" id="sheet-close" type="button" aria-label="关闭">
+        <svg class="icon"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+
+    <div class="sheet-section">
+      <h4>邮箱</h4>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">邮箱账户</span>
+          <span class="why">添加、修改、测试与移除邮箱；都在这个窗口的「邮箱账户」页里。</span>
+        </span>
+        <button class="secondary" id="manage-accounts" type="button">管理</button>
+      </div>
+    </div>
+
+    <div class="sheet-section">
+      <h4>收取</h4>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">自动收取</span>
+          <span class="why">面板打开时按这个间隔收一次；面板收起、正在输入或正在收取时跳过这一次。</span>
+        </span>
+        <select id="pref-sync" aria-label="自动收取的间隔"></select>
+      </div>
+    </div>
+
+    <div class="sheet-section">
+      <h4>切换</h4>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">快速切换邮箱</span>
+          <span class="why">在面板里按下这个组合键，列出全部邮箱；按 Esc 取消，按 Backspace 关闭这个快捷键。</span>
+        </span>
+        <span class="chord" id="switch-chord">⌘P</span>
+        <button class="secondary" id="switch-edit" type="button">更改</button>
+      </div>
+    </div>
+
+    <div class="sheet-section">
+      <h4>阅读</h4>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">每次载入</span>
+          <span class="why">列表平时显示的信件封数，下次收取生效。一次来了更多新信时，未读的会先全部放进列表（最多 100 封），读过之后才缩回这个数。</span>
+        </span>
+        <select id="pref-limit" aria-label="每次载入的封数"></select>
+      </div>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">打开时标为已读</span>
+          <span class="why">会同步到邮件服务器。</span>
+        </span>
+        <button class="switch" id="pref-seen" type="button" role="switch" aria-checked="true"><span></span></button>
+      </div>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">列表显示摘要</span>
+          <span class="why">在每行下面取一小段正文；关闭后列表只读标题。</span>
+        </span>
+        <button class="switch" id="pref-preview" type="button" role="switch" aria-checked="true"><span></span></button>
+      </div>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">翻译服务</span>
+          <span class="why">在信件工具栏点「翻译」时才把原文分段发出去；首选服务出错时会自动改用另一个。Google、MyMemory 与 Index-Translate 不用配置；OpenAI / Claude 兼容服务的地址、请求路径、模型与密钥在 设置 › 扩展 › 来信 里填写，路径留空就用 /v1/chat/completions 或 /v1/messages。译文不保存。</span>
+        </span>
+        <select id="pref-trans-service" aria-label="翻译服务"></select>
+      </div>
+    </div>
+
+    <div class="sheet-section">
+      <h4>关于</h4>
+      <div class="about">
+        <p>来信 <span class="mono" id="about-version">1.2.8</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
+        <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
+      </div>
+      <div class="setting">
+        <span class="grow">
+          <span class="name">调试模式</span>
+          <span class="why">显示这个页面收到的主题、它的尺寸与它吞掉的错误；按 ⌘⇧D 也能开关。报告里只有版式、动作名和错误句子，没有信件内容、账号或登录码。</span>
+        </span>
+        <button class="secondary" id="debug-open" type="button">打开</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<div class="menu" id="menu" role="menu" hidden></div>
+
+<aside class="debug-panel" id="debug-panel" hidden aria-label="调试面板">
+  <div class="debug-head">
+    <span class="title">调试</span>
+    <span class="grow"></span>
+    <button class="ghost" id="debug-copy" type="button">复制报告</button>
+    <button class="ghost" id="debug-reload" type="button">重新载入</button>
+    <button class="ghost" id="debug-close" type="button">关闭</button>
+  </div>
+  <pre class="debug-body" id="debug-body"></pre>
+</aside>
+
+<script>
+(function () {
+  "use strict";
+
+  var PLUGIN_ID = "com.mypaste.mail";
+  var COMMAND_ID = "mail.call";
+
+  var SHELVES = [
+    { id: "all", label: "来信" },
+    { id: "unread", label: "待读" },
+    { id: "notice", label: "通知" },
+    { id: "later", label: "稍后" },
+    { id: "flagged", label: "标星" }
+  ];
+  var LIMITS = [20, 40, 60, 80, 100];
+  /* Minutes between unattended fetches; 0 fetches only when asked. The set
+     matches store.SyncIntervals, which is what the runtime accepts. */
+  var SYNC_EVERY = [0, 5, 15, 30, 60];
+  /* The services the runtime accepts, in the order the settings sheet offers
+     them; the runtime refuses any other name. */
+  var TRANS_SERVICES = [
+    { id: "google", label: "Google 翻译" },
+    { id: "mymemory", label: "MyMemory" },
+    { id: "bilibili", label: "B 站 Index-Translate" },
+    { id: "openai", label: "OpenAI 兼容" },
+    { id: "claude", label: "Claude 兼容" }
+  ];
+  var DEFAULT_TRANS_SERVICE = "google";
+  /* The chord that opens the account picker. Modifiers are spelled in the
+     order store.NormalizeChord writes them, and the default matches
+     store.DefaultSwitchChord. */
+  var CHORD_MODIFIERS = ["meta", "ctrl", "alt", "shift"];
+  var CHORD_GLYPHS = { meta: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧" };
+  var DEFAULT_CHORD = "meta+p";
+  var CACHE_LIMIT = 40;
+  /* A letter's picture no larger than this in both directions is a mark the
+     letter drew — a bullet, a rule, a tracking pixel — not a picture to frame. */
+  var MARK_PX = 16;
+
+  var toastTimer = 0;
+
+  var state = {
+    view: "loading",
+    version: "1.2.8",
+    accounts: [],
+    accountId: "",
+    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
+    pickerHot: 0,
+    capturing: false,
+    local: { flagged: {}, snoozed: {} },
+    messages: [],
+    total: 0,
+    syncedAt: "",
+    skipped: 0,
+    syncing: false,
+    syncError: "",
+    // Scrolling the list to its foot pulls the next page of older letters;
+    // atEnd means the window below is empty and the foot says so.
+    olderBusy: false,
+    olderError: "",
+    atEnd: false,
+    shelf: "all",
+    // shelfHeld is the set of rows the current shelf showed when it was
+    // entered. Reading, starring or snoozing a letter changes the counts, but
+    // a row only leaves the list when the person leaves the shelf: a row
+    // vanishing under the pointer would shift every row below it.
+    shelfHeld: {},
+    query: "",
+    selectedUid: 0,
+    // picked maps a uid to true for the rows a batch action will touch; the
+    // anchor is where a shift-click range starts. folders caches the move
+    // menu's list for the signed-in account.
+    picked: {},
+    anchorUid: 0,
+    picking: false,
+    folders: null,
+    menuToken: 0,
+    message: null,
+    readerState: "idle",
+    readerError: "",
+    loadToken: 0,
+    trans: {},
+    translated: {},
+    cache: [],
+  };
+
+  var els = {};
+
+  /* ---- the bridge ---------------------------------------------------- */
+
+  // The wire to the host is shared with the accounts page: one channel, one
+  // pending table, one theme. Ask only adds what this page wants around it —
+  // the debug log and a watchdog that records a silent host.
+  //<<include shared/page_bridge.js>>
+
+  function ask(action, payload) {
+    var text = JSON.stringify(Object.assign({ action: action }, payload || {}));
+    var started = Date.now();
+    var settled = false;
+    // A host answer that never comes is the quietest failure there is: the
+    // view stays half drawn and nothing says why. The watchdog only records
+    // the wait; the request itself stays pending as it always did.
+    var watchdog = setTimeout(function () {
+      if (!settled) debugError("等待", action + " 发出 15 秒还没有回答");
+    }, 15000);
+    return Bridge.request({
+      type: "invoke", pluginId: PLUGIN_ID, commandId: COMMAND_ID, text: text
+    }).then(function (output) {
+      settled = true;
+      clearTimeout(watchdog);
+      try {
+        var data = Bridge.readAnswer(output);
+        debugAction(action, true, Date.now() - started, "");
+        return data;
+      } catch (error) {
+        debugAction(action, false, Date.now() - started, error.message);
+        throw error;
+      }
+    }, function (error) {
+      settled = true;
+      clearTimeout(watchdog);
+      debugAction(action, false, Date.now() - started, error && error.message);
+      throw error;
+    });
+  }
+
+  function copyText(value) {
+    return Bridge.request({ type: "copy", text: String(value) });
+  }
+
+  Bridge.onTheme(function (scheme, names) {
+    debug.themeCount += 1;
+    debug.themeNames = names;
+    debug.scheme = scheme;
+    // A letter drawn as its own document was given the paper of the appearance
+    // it was built in; a new appearance is a new paper, so the open letter is
+    // drawn again rather than kept as a white slab in the dark.
+    if (state.message && els.letterBody.querySelector(".mail-doc")) renderReader();
+    if (debug.open) renderDebug();
+  });
+
+  // documentMessage takes the two reports a letter's frame may make. A message
+  // from any other window, or of any other shape, is ignored: the frame is a
+  // separate origin and this is the only channel it has.
+  function documentMessage(event, message) {
+    var frame = document.querySelector("#letter-body iframe.mail-doc");
+    if (!frame || event.source !== frame.contentWindow) return;
+    if (message.m === "mail-height") {
+      var height = Math.round(Number(message.h) || 0);
+      if (!height) return;
+      height = Math.max(40, Math.min(height, 20000));
+      if (frame.dataset.height === String(height)) return;
+      frame.dataset.height = String(height);
+      frame.style.height = height + "px";
+      debugDocument(Number(frame.dataset.bytes) || 0, height, 0);
+      return;
+    }
+    if (message.m === "mail-link") {
+      var url = typeof message.u === "string" ? message.u : "";
+      if (!/^https?:\/\//i.test(url)) return;
+      copyText(url).then(function () { toast("链接已复制"); }).catch(toastError);
+    }
+  }
+
+  Bridge.onDocument(documentMessage);
+
+  /* ---- small helpers ------------------------------------------------- */
+
+  function id(name) { return document.getElementById(name); }
+
+  function node(tag, className, text) {
+    var element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function icon(name, className) {
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon" + (className ? " " + className : ""));
+    svg.setAttribute("aria-hidden", "true");
+    var use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", "#" + name);
+    svg.appendChild(use);
+    return svg;
+  }
+
+  function two(value) { return value < 10 ? "0" + value : String(value); }
+
+  function timeOf(value) {
+    var parsed = Date.parse(value || "");
+    return isNaN(parsed) ? 0 : parsed;
+  }
+
+  function shortTime(value) {
+    var at = timeOf(value);
+    if (!at) return "";
+    var date = new Date(at);
+    var now = new Date();
+    if (date.toDateString() === now.toDateString()) return two(date.getHours()) + ":" + two(date.getMinutes());
+    var yesterday = new Date(now.getTime() - 86400000);
+    if (date.toDateString() === yesterday.toDateString()) return "昨天";
+    if (date.getFullYear() === now.getFullYear()) return (date.getMonth() + 1) + "月" + date.getDate() + "日";
+    return date.getFullYear() + "." + two(date.getMonth() + 1) + "." + two(date.getDate());
+  }
+
+  function fullTime(value) {
+    var at = timeOf(value);
+    if (!at) return "";
+    var date = new Date(at);
+    var now = new Date();
+    var day = date.getFullYear() === now.getFullYear()
+      ? (date.getMonth() + 1) + "月" + date.getDate() + "日"
+      : date.getFullYear() + "年" + (date.getMonth() + 1) + "月" + date.getDate() + "日";
+    return day + " · " + two(date.getHours()) + ":" + two(date.getMinutes());
+  }
+
+  function displayName(from) {
+    if (!from) return "未知发件人";
+    if (from.name) return from.name;
+    var address = from.address || "";
+    var at = address.indexOf("@");
+    return at > 0 ? address.slice(0, at) : (address || "未知发件人");
+  }
+
+  function monogram(text) {
+    var value = String(text || "").trim();
+    if (!value) return "·";
+    return Array.from(value)[0];
+  }
+
+  function bytes(size) {
+    if (!size) return "";
+    if (size < 1024) return size + " B";
+    if (size < 1024 * 1024) return (size / 1024).toFixed(size < 10240 ? 1 : 0) + " KB";
+    return (size / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function toast(text) {
+    var el = els.toast;
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 2400);
+  }
+
+  function toastError(error) {
+    toast(error && error.message ? error.message : String(error));
+  }
+
+  function normalizeLocal(local) {
+    var value = local || {};
+    return {
+      flagged: value.flagged && typeof value.flagged === "object" ? value.flagged : {},
+      snoozed: value.snoozed && typeof value.snoozed === "object" ? value.snoozed : {}
+    };
+  }
+
+  function account() {
+    for (var index = 0; index < state.accounts.length; index += 1) {
+      if (state.accounts[index].id === state.accountId) return state.accounts[index];
+    }
+    return null;
+  }
+
+  function keyOf(uid) { return state.accountId + "|" + uid; }
+
+  function snoozedUntil(uid) { return Number(state.local.snoozed[keyOf(uid)]) || 0; }
+
+  function isLater(uid) { return snoozedUntil(uid) > Date.now(); }
+
+  function isFlagged(uid) { return state.local.flagged[keyOf(uid)] === true; }
+
+  function findMessage(uid) {
+    for (var index = 0; index < state.messages.length; index += 1) {
+      if (state.messages[index].uid === uid) return state.messages[index];
+    }
+    return null;
+  }
+
+  /* ---- cache of opened letters --------------------------------------- */
+
+  function cacheGet(uid) {
+    for (var index = 0; index < state.cache.length; index += 1) {
+      if (state.cache[index].key === keyOf(uid)) return state.cache[index].message;
+    }
+    return null;
+  }
+
+  function cachePut(message) {
+    if (!message) return;
+    var key = keyOf(message.uid);
+    for (var index = 0; index < state.cache.length; index += 1) {
+      if (state.cache[index].key === key) { state.cache.splice(index, 1); break; }
+    }
+    state.cache.unshift({ key: key, message: message });
+    if (state.cache.length > CACHE_LIMIT) state.cache.length = CACHE_LIMIT;
+  }
+
+  /* ---- list selection ------------------------------------------------ */
+
+  function matchesShelf(message, shelf) {
+    var later = isLater(message.uid);
+    if (shelf === "later") return later;
+    if (later) return false;
+    if (shelf === "unread") return !message.seen;
+    if (shelf === "notice") return message.notice === true;
+    if (shelf === "flagged") return isFlagged(message.uid);
+    return true;
+  }
+
+  function shelfItems(shelf) {
+    return state.messages.filter(function (message) { return matchesShelf(message, shelf); });
+  }
+
+  // Entering a shelf takes its rows once, so the list keeps its order while
+  // letters are read or flagged; the shelf's count stays live.
+  function holdShelf() {
+    state.shelfHeld = {};
+    extendShelf();
+  }
+
+  // A fetch adds the letters that belong to the shelf now; it never withdraws
+  // a row already on screen.
+  function extendShelf() {
+    state.messages.forEach(function (message) {
+      if (matchesShelf(message, state.shelf)) state.shelfHeld[message.uid] = true;
+    });
+  }
+
+  function items() {
+    var query = state.query.trim().toLowerCase();
+    return state.messages.filter(function (message) {
+      if (query) {
+        var haystack = [
+          message.subject || "", message.preview || "",
+          message.from && message.from.name ? message.from.name : "",
+          message.from && message.from.address ? message.from.address : ""
+        ].join(" ").toLowerCase();
+        if (haystack.indexOf(query) < 0) return false;
+      }
+      // Reading a letter takes it out of 待读's count at once, but its row
+      // stays where it was for the rest of the shelf visit: dropping it would
+      // shift every row below — and the row being read — under the pointer.
+      return state.shelfHeld[message.uid] === true || matchesShelf(message, state.shelf);
+    });
+  }
+
+  /* ---- rendering: band, rail ---------------------------------------- */
+
+  function renderBand() {
+    var current = account();
+    els.bandAccount.textContent = current ? current.address : "通过 IMAP 直接读取";
+    if (state.view !== "mail") {
+      els.syncNote.textContent = "";
+      els.syncNote.classList.remove("bad");
+      return;
+    }
+    if (state.syncing) {
+      els.syncNote.textContent = "正在收取…";
+      els.syncNote.classList.remove("bad");
+      return;
+    }
+    if (state.syncError) {
+      els.syncNote.textContent = state.syncError;
+      els.syncNote.classList.add("bad");
+      return;
+    }
+    els.syncNote.classList.remove("bad");
+    if (state.syncedAt) {
+      els.syncNote.textContent = shortTime(state.syncedAt) + " 收取 · 最近 " + state.messages.length + " 封 · 收件箱 " + state.total + " 封" +
+        (state.skipped ? " · 另有 " + state.skipped + " 封更早的没载入" : "");
+    } else {
+      els.syncNote.textContent = "";
+    }
+  }
+
+  function renderShelves() {
+    els.shelves.textContent = "";
+    SHELVES.forEach(function (shelf) {
+      var button = node("button", "shelf" + (state.shelf === shelf.id ? " on" : ""));
+      button.type = "button";
+      button.dataset.shelf = shelf.id;
+      button.appendChild(node("span", "shelf-name", shelf.label));
+      var count = shelfItems(shelf.id).length;
+      button.appendChild(node("span", "count", count ? String(count) : ""));
+      button.addEventListener("click", function () {
+        state.shelf = shelf.id;
+        state.query = "";
+        els.search.value = "";
+        // The open letter's row only stays for the shelf it was opened in.
+        state.selectedUid = 0;
+        holdShelf();
+        var first = items()[0];
+        renderShelves();
+        renderList();
+        if (first) openMessage(first.uid); else clearReader();
+      });
+      els.shelves.appendChild(button);
+    });
+  }
+
+  function renderAccountFoot() {
+    var current = account();
+    els.accountBadge.textContent = current ? monogram(current.name || current.address) : "·";
+    els.accountBadge.classList.toggle("hot", !!current);
+    els.accountName.textContent = current ? (current.name || current.address) : "未连接";
+    els.accountAddress.textContent = current ? current.address : "";
+    els.accountBtn.title = state.accounts.length > 1 ? "切换邮箱（" + state.accounts.length + " 个）" : "设置";
+  }
+
+  /* ---- rendering: list ---------------------------------------------- */
+
+  function renderList() {
+    var list = els.list;
+    var visible = items();
+    var scroll = list.scrollTop;
+    list.textContent = "";
+    // A selection only ever names rows that are on screen: filtering, marking
+    // and syncing all change what that is.
+    var kept = {};
+    visible.forEach(function (message) {
+      if (state.picked[message.uid]) kept[message.uid] = true;
+    });
+    state.picked = kept;
+    renderPickBar();
+
+    var shelf = null;
+    for (var index = 0; index < SHELVES.length; index += 1) {
+      if (SHELVES[index].id === state.shelf) shelf = SHELVES[index];
+    }
+    els.listTitle.textContent = state.query.trim() ? "搜索「" + state.query.trim() + "」" : (shelf ? shelf.label : "来信");
+    // The band's count is the rows on screen; the shelf's own count above is
+    // what still belongs there.
+    els.listCount.textContent = visible.length ? visible.length + " 封" : "";
+
+    els.listError.hidden = !state.syncError;
+    els.listErrorText.textContent = state.syncError || "";
+
+    if (!visible.length) {
+      var emptyText = "";
+      if (state.query.trim()) emptyText = "没有找到匹配「" + state.query.trim() + "」的来信。";
+      else if (state.syncing) emptyText = "正在收取…";
+      else if (state.shelf === "unread") emptyText = "都读过了。新的来信会出现在这里。";
+      else if (state.shelf === "notice") emptyText = "没有通知类的邮件。验证码、回执与订单会归到这里。";
+      else if (state.shelf === "later") emptyText = "没有稍后处理的书信。按 S 可以把一封信放到这里。";
+      else if (state.shelf === "flagged") emptyText = "还没有标星的信。按 F 可以标记一封。";
+      else emptyText = "收件箱是空的。";
+      els.listEmpty.textContent = emptyText;
+      els.listEmpty.hidden = false;
+    } else {
+      els.listEmpty.hidden = true;
+    }
+
+    // A mail list longer than a screen is rare, so the whole list redraws;
+    // the scroll position survives it.
+    visible.forEach(function (message) {
+      list.appendChild(rowNode(message));
+    });
+    if (visible.length) list.appendChild(listFoot());
+    list.scrollTop = scroll;
+  }
+
+  /* ---- rendering: the list's foot ------------------------------------ */
+
+  // The foot is the list's status line: the next page is on its way, the
+  // mailbox has nothing older, the last page failed, or more is one scroll
+  // away. It lives inside the list so it sits under the last row and scrolls
+  // with it.
+  function listFoot() {
+    var item = node("li", "list-foot");
+    item.id = "list-foot";
+    if (state.olderBusy) {
+      item.classList.add("busy");
+      item.appendChild(node("span", "list-foot-dot"));
+      item.appendChild(node("span", "", "正在载入更早的信件…"));
+    } else if (state.olderError) {
+      item.classList.add("bad");
+      item.appendChild(node("span", "list-foot-text", "更早的信件没有载入：" + state.olderError));
+      var retry = node("button", "ghost", "重试");
+      retry.type = "button";
+      retry.addEventListener("click", function () {
+        state.olderError = "";
+        loadOlder();
+      });
+      item.appendChild(retry);
+    } else if (state.atEnd) {
+      item.appendChild(node("span", "", state.total > 0
+        ? "到底了 · 收件箱共 " + state.total + " 封"
+        : "到底了"));
+    } else {
+      item.appendChild(node("span", "", "继续往下滚动，读更早的信件"));
+    }
+    return item;
+  }
+
+  // Redraw only the foot: busy and failure change no row.
+  function renderListFoot() {
+    var list = els.list;
+    var existing = document.getElementById("list-foot");
+    if (!items().length) {
+      if (existing) existing.parentNode.removeChild(existing);
+      return;
+    }
+    var foot = listFoot();
+    if (existing) list.replaceChild(foot, existing);
+    else list.appendChild(foot);
+  }
+
+  function listNearBottom() {
+    var list = els.list;
+    return list.scrollHeight - list.scrollTop - list.clientHeight < 160;
+  }
+
+  /* ---- scrolling further back ---------------------------------------- */
+
+  // One page of older letters, appended to the window. The answer carries the
+  // whole window and the runtime persists it, so a refresh after paging keeps
+  // what was loaded.
+  function loadOlder() {
+    if (!state.accountId || state.syncing || state.olderBusy || state.atEnd) return;
+    var before = state.messages.length;
+    state.olderBusy = true;
+    state.olderError = "";
+    renderListFoot();
+    ask("older", { id: state.accountId }).then(function (data) {
+      state.olderBusy = false;
+      state.messages = data.messages || state.messages;
+      state.total = data.total || state.total;
+      extendShelf();
+      state.atEnd = data.atEnd === true ||
+        (state.total > 0 && state.messages.length >= state.total);
+      // A page that added nothing would otherwise be asked for forever.
+      if (state.messages.length === before) state.atEnd = true;
+      renderBand();
+      renderShelves();
+      renderList();
+      maybeLoadOlder();
+    }).catch(function (error) {
+      state.olderBusy = false;
+      state.olderError = error && error.message ? error.message : "请稍后再试";
+      renderListFoot();
+    });
+  }
+
+  // Ask for the next page when the list's foot comes into view. Chaining after
+  // a page keeps a short window filled instead of leaving the foot mid-screen.
+  function maybeLoadOlder() {
+    if (state.view !== "mail" || !state.accountId) return;
+    if (state.syncing || state.olderBusy || state.atEnd || state.olderError) return;
+    if (!state.messages.length || !listNearBottom()) return;
+    loadOlder();
+  }
+
+  function rowNode(message) {
+    var item = node("li", "row");
+    if (!message.seen) item.classList.add("unread");
+    if (message.uid === state.selectedUid) item.classList.add("on");
+    if (state.picked[message.uid]) item.classList.add("picked");
+    var button = node("button", "row-btn");
+    button.type = "button";
+    button.setAttribute("aria-label", message.subject || "（无主题）");
+
+    var badge = node("span", "mono-badge" + (message.seen ? "" : " hot"), monogram(displayName(message.from)));
+    button.appendChild(badge);
+
+    var main = node("span", "row-main");
+    var top = node("span", "row-top");
+    top.appendChild(node("span", "row-from", displayName(message.from)));
+    var side = node("span", "row-side");
+    if (isFlagged(message.uid)) {
+      var flag = node("span", "row-flag");
+      flag.appendChild(icon("i-star"));
+      side.appendChild(flag);
+    }
+    if (state.picked[message.uid]) {
+      var check = node("span", "row-check");
+      check.appendChild(icon("i-check"));
+      side.appendChild(check);
+    } else if (!message.seen) {
+      side.appendChild(node("span", "dot"));
+    }
+    side.appendChild(node("span", "row-time", shortTime(message.date)));
+    top.appendChild(side);
+    main.appendChild(top);
+    main.appendChild(node("span", "row-subject", message.subject || "（无主题）"));
+    if (state.prefs.preview && message.preview) {
+      main.appendChild(node("span", "row-preview", message.preview));
+    }
+    button.appendChild(main);
+    button.addEventListener("click", function (event) {
+      if (event.metaKey || event.ctrlKey) { event.preventDefault(); togglePick(message.uid); return; }
+      if (event.shiftKey) { event.preventDefault(); pickRange(message.uid); return; }
+      if (pickedUids().length) clearPicked();
+      openMessage(message.uid);
+    });
+    item.appendChild(button);
+    item.addEventListener("contextmenu", function (event) {
+      event.preventDefault();
+      openRowMenu(message.uid, event.clientX, event.clientY);
+    });
+    return item;
+  }
+
+  /* ---- selection and the batch menu ---------------------------------- */
+
+  // pickedUids is the click order of the chosen rows, filtered to what the
+  // current shelf and query show.
+  function pickedUids() {
+    return items().filter(function (message) {
+      return state.picked[message.uid];
+    }).map(function (message) { return message.uid; });
+  }
+
+  function togglePick(uid) {
+    if (state.picked[uid]) delete state.picked[uid];
+    else state.picked[uid] = true;
+    state.anchorUid = uid;
+    renderList();
+  }
+
+  function pickRange(uid) {
+    var visible = items();
+    var from = -1;
+    var to = -1;
+    for (var index = 0; index < visible.length; index += 1) {
+      if (visible[index].uid === state.anchorUid) from = index;
+      if (visible[index].uid === uid) to = index;
+    }
+    if (to < 0) return;
+    if (from < 0) from = to;
+    for (var cursor = Math.min(from, to); cursor <= Math.max(from, to); cursor += 1) {
+      state.picked[visible[cursor].uid] = true;
+    }
+    state.anchorUid = uid;
+    renderList();
+  }
+
+  function clearPicked() {
+    state.picked = {};
+    state.anchorUid = 0;
+    renderList();
+  }
+
+  function renderPickBar() {
+    if (!els.pickBar) return;
+    var uids = pickedUids();
+    els.pickBar.hidden = uids.length === 0;
+    els.pickCount.textContent = uids.length ? "已选 " + uids.length + " 封" : "";
+    var busy = uids.length === 0 || state.picking;
+    [els.pickRead, els.pickUnread, els.pickStar, els.pickMove].forEach(function (button) {
+      button.disabled = busy;
+    });
+    els.pickStar.textContent = uids.length && uids.every(function (uid) { return isFlagged(uid); })
+      ? "取消标星" : "标星";
+  }
+
+  // setRowsSeen flips the rows, the shelf counts and the open letter's badge
+  // in one pass, answering whether anything changed so a failed mark can put
+  // the flags back.
+  function setRowsSeen(uids, seen) {
+    var changed = false;
+    uids.forEach(function (uid) {
+      var row = findMessage(uid);
+      if (row && row.seen !== seen) { row.seen = seen; changed = true; }
+      var cached = cacheGet(uid);
+      if (cached && cached.seen !== seen) cached.seen = seen;
+      if (state.message && state.message.uid === uid && state.message.seen !== seen) {
+        state.message.seen = seen;
+        changed = true;
+      }
+    });
+    if (!changed) return false;
+    renderShelves();
+    renderList();
+    if (state.readerState === "ready" && state.message) {
+      els.letterBadge.classList.toggle("hot", !state.message.seen);
+      renderTools();
+    }
+    return true;
+  }
+
+  function markPicked(uids, seen) {
+    if (!uids.length || state.picking) return;
+    state.picking = true;
+    renderPickBar();
+    var changed = setRowsSeen(uids, seen);
+    ask("mark", { id: state.accountId, uids: uids, seen: seen }).then(function () {
+      toast(seen ? "已标为已读" : "已标为未读");
+    }).catch(function (error) {
+      if (changed) setRowsSeen(uids, !seen);
+      toastError(error);
+    }).then(function () {
+      state.picking = false;
+      renderPickBar();
+    });
+  }
+
+  function flagPicked(uids, flagged) {
+    uids.forEach(function (uid) {
+      var key = keyOf(uid);
+      if (flagged) state.local.flagged[key] = true;
+      else delete state.local.flagged[key];
+    });
+    saveLocal();
+    renderShelves();
+    renderList();
+    toast(flagged ? "已标星" : "已取消标星");
+  }
+
+  function snoozePicked(uids) {
+    var until = snoozeTime("tomorrow");
+    uids.forEach(function (uid) { state.local.snoozed[keyOf(uid)] = until; });
+    saveLocal();
+    renderShelves();
+    renderList();
+    toast("已放入稍后");
+  }
+
+  function movePicked(uids, folder) {
+    if (!uids.length || state.picking) return;
+    state.picking = true;
+    renderPickBar();
+    ask("move", { id: state.accountId, uids: uids, folder: folder.name }).then(function (data) {
+      forgetMessages(uids);
+      toast("已移动 " + (data.moved || uids.length) + " 封到 " + folder.label);
+    }).catch(toastError).then(function () {
+      state.picking = false;
+      renderPickBar();
+    });
+  }
+
+  // forgetMessages drops letters the server has moved out of the inbox: their
+  // rows, their cached copies, their paging room and the count in the band.
+  function forgetMessages(uids) {
+    var gone = {};
+    uids.forEach(function (uid) { gone[uid] = true; });
+    var removed = state.messages.filter(function (message) { return gone[message.uid]; }).length;
+    state.messages = state.messages.filter(function (message) { return !gone[message.uid]; });
+    state.total = Math.max(0, state.total - removed);
+    var prefix = state.accountId + "|";
+    state.cache = state.cache.filter(function (entry) {
+      if (entry.key.indexOf(prefix) !== 0) return true;
+      return !gone[Number(entry.key.slice(prefix.length))];
+    });
+    state.picked = {};
+    state.anchorUid = 0;
+    if (state.message && gone[state.message.uid]) {
+      state.message = null;
+      state.readerState = "idle";
+      state.selectedUid = 0;
+    }
+    state.atEnd = state.total > 0 && state.messages.length >= state.total;
+    renderBand();
+    renderShelves();
+    renderList();
+    renderReader();
+    if (state.readerState === "idle") {
+      var first = items()[0];
+      if (first) openMessage(first.uid);
+    }
+    maybeLoadOlder();
+  }
+
+  /* ---- the context menu --------------------------------------------- */
+
+  function menuTitle(text) { return node("p", "menu-title", text); }
+
+  function menuNote(text) { return node("p", "menu-note", text); }
+
+  function menuSep() { return node("div", "menu-sep"); }
+
+  function menuItem(label, action) {
+    var button = node("button", "", label);
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.addEventListener("click", function () {
+      closeMenu();
+      action();
+    });
+    return button;
+  }
+
+  function closeMenu() {
+    state.menuToken += 1;
+    if (els.menu) els.menu.hidden = true;
+  }
+
+  // showMenu draws one menu and answers its token: a slower answer (the folder
+  // list) only replaces the menu it was asked for.
+  function showMenu(x, y, parts) {
+    var menu = els.menu;
+    state.menuToken += 1;
+    var token = state.menuToken;
+    menu.textContent = "";
+    parts.forEach(function (part) { menu.appendChild(part); });
+    menu.hidden = false;
+    var box = menu.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(x, window.innerWidth - box.width - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, window.innerHeight - box.height - 8)) + "px";
+    var first = menu.querySelector("button");
+    if (first) first.focus();
+    return token;
+  }
+
+  function openRowMenu(uid, x, y) {
+    if (!state.picked[uid]) {
+      state.picked = {};
+      state.picked[uid] = true;
+      state.anchorUid = uid;
+      renderList();
+    }
+    var uids = pickedUids();
+    if (uids.length) openActionsMenu(uids, x, y);
+  }
+
+  function openActionsMenu(uids, x, y) {
+    var parts = [menuTitle(uids.length === 1 ? "1 封来信" : "已选 " + uids.length + " 封")];
+    if (uids.length === 1) {
+      parts.push(menuItem("打开", function () { openMessage(uids[0]); clearPicked(); }));
+    }
+    parts.push(menuItem("标为已读", function () { markPicked(uids, true); }));
+    parts.push(menuItem("标为未读", function () { markPicked(uids, false); }));
+    var allFlagged = uids.every(function (uid) { return isFlagged(uid); });
+    parts.push(menuItem(allFlagged ? "取消标星" : "标星", function () { flagPicked(uids, !allFlagged); }));
+    parts.push(menuItem("放入稍后", function () { snoozePicked(uids); }));
+    parts.push(menuSep());
+    parts.push(menuItem("移动到…", function () { openFolderMenu(uids, x, y); }));
+    parts.push(menuItem("取消选择", function () { clearPicked(); }));
+    showMenu(x, y, parts);
+  }
+
+  function openFolderMenu(uids, x, y) {
+    var token = showMenu(x, y, [menuTitle("移动到"), menuNote("正在读取文件夹…")]);
+    loadFolders().then(function (folders) {
+      if (token !== state.menuToken) return;
+      var parts = [menuTitle(folders.length ? "移动到" : "这个邮箱没有别的文件夹")];
+      folders.forEach(function (folder) {
+        parts.push(menuItem(folder.label, function () { movePicked(uids, folder); }));
+      });
+      parts.push(menuSep());
+      parts.push(menuItem("← 返回", function () { openActionsMenu(uids, x, y); }));
+      showMenu(x, y, parts);
+    }).catch(function (error) {
+      if (token !== state.menuToken) return;
+      showMenu(x, y, [
+        menuTitle("移动到"),
+        menuNote("文件夹没有读到：" + error.message),
+        menuItem("← 返回", function () { openActionsMenu(uids, x, y); })
+      ]);
+    });
+  }
+
+  function loadFolders() {
+    if (state.folders) return Promise.resolve(state.folders);
+    return ask("folders", { id: state.accountId }).then(function (data) {
+      state.folders = data.folders || [];
+      return state.folders;
+    });
+  }
+
+  /* ---- rendering: reader -------------------------------------------- */
+
+  function renderReader() {
+    var ready = state.readerState === "ready" && state.message;
+    els.readerIdle.hidden = state.readerState !== "idle";
+    els.readerLoading.hidden = state.readerState !== "loading";
+    els.readerError.hidden = state.readerState !== "error";
+    els.letter.hidden = !ready;
+    els.readerTools.hidden = !ready;
+    els.readerErrorText.textContent = state.readerError || "";
+    renderSnoozeValues();
+    if (!ready) return;
+    renderTools();
+    drawLetter(state.message);
+  }
+
+  function renderTools() {
+    var message = state.message;
+    if (!message) return;
+    els.toolReadLabel.textContent = message.seen ? "标为未读" : "标为已读";
+    els.toolFlag.classList.toggle("on", isFlagged(message.uid));
+    els.toolFlagLabel.textContent = isFlagged(message.uid) ? "已标星" : "标星";
+    var links = message.body && message.body.links ? message.body.links : [];
+    els.toolCopy.hidden = links.length === 0;
+    els.toolSnooze.classList.toggle("on", isLater(message.uid));
+    els.toolTrans.classList.toggle("on", isTranslated());
+    els.toolTransLabel.textContent = isTranslated() ? "收起译文" : "翻译";
+  }
+
+  function drawLetter(message) {
+    var from = message.from || {};
+    els.letterEyebrow.textContent = message.notice ? "来信 · 通知" : "来信";
+    els.letterSubject.textContent = message.subject || "（无主题）";
+    els.letterBadge.textContent = monogram(displayName(from));
+    els.letterBadge.classList.toggle("hot", !message.seen);
+    els.letterFrom.textContent = displayName(from);
+    els.letterAddress.textContent = from.address || "";
+    els.letterDate.textContent = fullTime(message.date);
+    els.letterDate.setAttribute("datetime", message.date || "");
+
+    drawBody(els.letterBody, message.body || {});
+    if (message.note) {
+      els.letterNote.textContent = message.note;
+      els.letterNote.hidden = false;
+    } else {
+      els.letterNote.hidden = true;
+      els.letterNote.textContent = "";
+    }
+
+    var links = message.body && message.body.links ? message.body.links : [];
+    els.letterLinks.hidden = links.length === 0;
+    els.letterLinksTitle.textContent = "链接 · " + links.length;
+    els.linkList.textContent = "";
+    links.forEach(function (link, index) {
+      var row = node("div", "link-row");
+      row.appendChild(node("span", "index", two(index + 1)));
+      row.appendChild(node("span", "link-label", link.text || link.url));
+      row.appendChild(node("span", "link-url", link.url));
+      var copy = node("button", "icon-btn");
+      copy.type = "button";
+      copy.title = "复制链接";
+      copy.setAttribute("aria-label", "复制链接");
+      copy.appendChild(icon("i-copy"));
+      copy.addEventListener("click", function () {
+        copyText(link.url).then(function () { toast("链接已复制"); }).catch(toastError);
+      });
+      row.appendChild(copy);
+      els.linkList.appendChild(row);
+    });
+
+    var files = message.body && message.body.attachments ? message.body.attachments : [];
+    els.letterFiles.hidden = files.length === 0;
+    els.letterFilesTitle.textContent = "附件 · " + files.length;
+    els.fileList.textContent = "";
+    files.forEach(function (file) {
+      var chip = node("span", "file");
+      chip.appendChild(icon("i-clip"));
+      chip.appendChild(node("span", "file-name", file.name || "附件"));
+      var size = bytes(file.size);
+      if (size) chip.appendChild(node("span", "file-size", size));
+      els.fileList.appendChild(chip);
+    });
+  }
+
+  /* A picture the letter carried itself, or one it points at. A carried part
+     arrives as a data: URI the runtime built from the bytes the letter held;
+     a remote one arrives as the http(s) address it named, and the page loads
+     it. A picture the answer had no room for is named by its alt text instead
+     of drawn broken. */
+  function pictureNode(body, block) {
+    var uri = "";
+    (body.pictures || []).forEach(function (picture) {
+      if (picture && picture.id === block.picture) uri = picture.uri || "";
+    });
+    if (!uri) uri = block.source || "";
+    if (uri.indexOf("data:image/") !== 0 && uri.indexOf("http") !== 0) {
+      if (!block.text) return null;
+      var named = node("p", "mail-p");
+      named.textContent = "[" + block.text + "]";
+      return named;
+    }
+    var figure = node("figure", "mail-figure");
+    var picture = node("img");
+    picture.setAttribute("src", uri);
+    picture.setAttribute("alt", block.text || "");
+    figure.appendChild(picture);
+    var caption = block.text ? node("figcaption", null, block.text) : null;
+    if (caption) figure.appendChild(caption);
+    /* Newsletters ship their bullets, rules and tracking pixels as images, and
+       many give them a placeholder alt while the real picture loads — 「加载中...」
+       is the sender's word, not this reader's. A picture that arrives no larger
+       than a mark is drawn as the mark it is: no card around it, no caption
+       under it, so a bullet never reads as a picture that failed. */
+    function settle() {
+      if (!picture.naturalWidth) return;
+      if (picture.naturalWidth > MARK_PX && picture.naturalHeight > MARK_PX) return;
+      /* A one- or two-pixel picture is a tracking pixel: it is not part of the
+         letter's layout and is not drawn at all. */
+      if (picture.naturalWidth <= 2 && picture.naturalHeight <= 2) {
+        figure.classList.add("mail-pixel");
+        return;
+      }
+      figure.classList.add("mail-mark");
+      /* The sender's placeholder is not this picture's name once the picture
+         turns out to be a mark; leaving it on would put 「加载中...」 in a
+         tooltip over a bullet. */
+      picture.setAttribute("alt", "");
+      if (caption && caption.parentNode) caption.parentNode.removeChild(caption);
+      caption = null;
+      joinMark(figure);
+    }
+    picture.addEventListener("load", settle);
+    if (picture.complete) settle();
+    /* The page loads every remote picture itself, so a failed fetch has to say
+       so here; the sender's alt text alone would look like a picture still on
+       its way. */
+    picture.addEventListener("error", function () {
+      figure.classList.add("mail-failed");
+      if (caption) caption.textContent = "图片未能加载";
+      else figure.appendChild(node("figcaption", null, "图片未能加载"));
+    });
+    return figure;
+  }
+
+  /* The runtime hands a letter over as blocks of runs — never markup the page
+     would have to trust. The reader's own type draws it, so a newsletter keeps
+     its headings, lists and emphasis without bringing its own styles, images
+     or links that fire on their own. */
+  // A letter that carries its own layout is shown as the document it was
+  // written as. The frame is sandboxed to scripts only: no same-origin access,
+  // no forms, no popups, no navigation of the pane. The document is built by
+  // the runtime from an allowlist, and its own script — the only script the
+  // builder writes — reports two things to this page: how tall the document
+  // is, and that a link was clicked. Both are checked against this frame's own
+  // content window before they are used.
+  /* The runtime gives the document light paper, because the client it comes
+     from is light. In the light appearance this page lends the letter its own
+     paper instead, so a letter that carries no background reads as part of the
+     page; a letter that paints one keeps it, because an inline style outranks
+     a sheet rule. The dark appearance keeps the document's own paper. */
+  function paperDocument(html) {
+    if (document.documentElement.dataset.scheme === "dark") return html;
+    // The rule goes at the end of the runtime's own sheet, so no second sheet
+    // is added and the document's frame style stays the only one.
+    var rule = "html,body{background:transparent}";
+    // The sheet's end tag is found by its name, not written down: a literal
+    // one in this script is where the host's document splice would cut the
+    // page.
+    var end = html.indexOf("/style>") - 1;
+    return end < 0 ? html : html.slice(0, end) + rule + html.slice(end);
+  }
+
+  function drawDocument(container, html, blocks) {
+    container.classList.remove("plain");
+    var frame = document.createElement("iframe");
+    frame.className = "mail-doc";
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    frame.setAttribute("scrolling", "no");
+    frame.setAttribute("title", "信件正文");
+    frame.dataset.bytes = String(html.length);
+    frame.dataset.height = "0";
+    frame.srcdoc = paperDocument(html);
+    container.appendChild(frame);
+    debugDocument(html.length, 0, blocks);
+  }
+
+  function drawBody(container, body) {
+    container.textContent = "";
+    var blocks = body.blocks || [];
+    debugLetter(blocks);
+    if (body.html && !isTranslated()) {
+      drawDocument(container, body.html, blocks.length);
+      return;
+    }
+    container.classList.toggle("plain", blocks.length === 0);
+    if (!blocks.length) {
+      var plain = body.text || "";
+      container.textContent = plain || "（这封邮件没有可显示的内容。）";
+      if (plain && isTranslated()) {
+        addTranslation(plain, "plain", function (line) { container.appendChild(line); });
+      }
+      return;
+    }
+    var list = null;
+    blocks.forEach(function (block, index) {
+      if (block.kind === "item") {
+        var tag = block.ordered ? "ol" : "ul";
+        if (!list || list.tagName.toLowerCase() !== tag) {
+          list = node(tag, "mail-list");
+          container.appendChild(list);
+        }
+        var item = node("li");
+        if (block.ordered && block.index) item.value = block.index;
+        appendRuns(item, block.runs);
+        if (isTranslated()) {
+          addTranslation(block, String(index), function (line) { item.appendChild(line); });
+        }
+        list.appendChild(item);
+        return;
+      }
+      list = null;
+      var element;
+      if (block.kind === "pre") {
+        element = node("pre", "mail-pre");
+        element.textContent = block.text || "";
+      } else if (block.kind === "rule") {
+        element = node("hr", "mail-rule");
+      } else if (block.kind === "image") {
+        element = pictureNode(body, block);
+        if (!element) return;
+      } else if (block.kind === "h1" || block.kind === "h2" || block.kind === "h3") {
+        element = node(block.kind, "mail-heading");
+        appendRuns(element, block.runs);
+      } else {
+        element = node("p", "mail-p");
+        appendRuns(element, block.runs);
+        /* The reader has no markup of the sender's to go by, so two shapes the
+           sender drew with emphasis alone are read from the runs: a line that
+           is nothing but a link is their call to action, and a short paragraph
+           set entirely in bold is their sub-heading. */
+        if (isAction(block)) element.classList.add("mail-action");
+        else if (isStrong(block)) element.classList.add("mail-strong");
+      }
+      if (block.depth) {
+        element.classList.add("mail-quote");
+        element.style.setProperty("--quote-depth", String(Math.min(block.depth, 4)));
+      }
+      container.appendChild(element);
+      if (isTranslated()) {
+        addTranslation(block, String(index), function (line) {
+          container.insertBefore(line, element.nextSibling);
+        });
+      }
+    });
+    joinMarks(container);
+  }
+
+  /* A line that is nothing but one link is the sender's call to action; a short
+     paragraph set entirely in bold is their sub-heading. Both are read from the
+     runs, so no markup of the sender's is needed to find them. */
+  function isAction(block) {
+    var runs = block.runs || [];
+    if (runs.length !== 1) return false;
+    var run = runs[0];
+    return !!run.link && !!(run.text || "").trim() && (run.text || "").length <= 40;
+  }
+
+  function isStrong(block) {
+    var runs = block.runs || [];
+    if (!runs.length) return false;
+    var text = "";
+    for (var i = 0; i < runs.length; i++) {
+      if (!runs[i].bold && (runs[i].text || "").trim()) return false;
+      text += runs[i].text || "";
+    }
+    return text.trim().length > 0 && text.length <= 120 && text.indexOf("\n") < 0;
+  }
+
+  /* A mark the sender drew as a picture belongs at the head of the line it
+     introduces. When such a mark sits alone between two paragraphs, it is
+     moved into the next one, which hangs from it; the mark itself is never
+     invented — it is the sender's own picture, only placed where it belongs. */
+  function joinMark(figure) {
+    if (figure.classList.contains("mail-bullet")) return;
+    var next = figure.nextSibling;
+    while (next && next.nodeType === 1 && next.classList.contains("mail-trans")) {
+      next = next.nextSibling;
+    }
+    if (!next || next.nodeName.toLowerCase() !== "p") return;
+    if (next.classList.contains("mail-quote")) return;
+    figure.classList.add("mail-bullet");
+    next.classList.add("mail-bullet-line");
+    next.insertBefore(figure, next.firstChild);
+    next.insertBefore(node("span", null, " "), figure.nextSibling);
+  }
+
+  /* A carried picture can settle before the letter is drawn around it, so
+     the same join is made once the whole body exists. */
+  function joinMarks(container) {
+    var marks = container.querySelectorAll(".mail-figure.mail-mark");
+    for (var i = 0; i < marks.length; i++) joinMark(marks[i]);
+  }
+
+  /* The side-by-side reading: every block of the letter keeps its own line,
+     and the translation of it is drawn right underneath, in the reader's own
+     quiet type. The runtime translates one block per call, so a letter costs
+     one short request per paragraph and nothing is stored; a block whose
+     translation fails keeps the letter readable and says why in its line. */
+  function blockText(block) {
+    if (typeof block.text === "string") return block.text;
+    return (block.runs || []).map(function (run) { return run.text || ""; }).join("");
+  }
+
+  /* Translation is asked for one letter at a time from the toolbar — never
+     for a whole list on some schedule — so a letter the person did not ask
+     about is never sent anywhere. */
+  function letterKey(uid) {
+    return state.accountId + "|" + (uid || 0);
+  }
+
+  function isTranslated() {
+    return !!state.translated[letterKey(state.message ? state.message.uid : 0)];
+  }
+
+  function toggleTranslation() {
+    if (!state.message) return;
+    var key = letterKey(state.message.uid);
+    if (state.translated[key]) {
+      delete state.translated[key];
+      toast("已收起译文");
+    } else {
+      if (Object.keys(state.translated).length > 400) state.translated = {};
+      state.translated[key] = true;
+      toast("正在逐段翻译");
+    }
+    renderTools();
+    drawLetter(state.message);
+  }
+
+  function addTranslation(block, slot, place) {
+    var text = (typeof block === "string" ? block : blockText(block)).trim();
+    if (!text || block.kind === "rule" || block.kind === "image") return;
+    var key = letterKey(state.message ? state.message.uid : 0) + "|" + slot;
+    var done = state.trans[key];
+    var line = node("div", "mail-trans");
+    if (done) {
+      if (done.ok) {
+        line.textContent = done.text;
+      } else {
+        line.classList.add("failed");
+        line.textContent = done.text;
+      }
+      place(line);
+      return;
+    }
+    line.classList.add("loading");
+    line.textContent = "翻译中…";
+    place(line);
+    ask("translate", { text: text }).then(function (data) {
+      var value = data.translation || "";
+      remember(key, { ok: !!value, text: value });
+      line.classList.remove("loading");
+      line.textContent = value;
+      if (!value) line.remove();
+    }).catch(function (error) {
+      var message = "（这段没有翻译：" +
+        (error && error.message ? error.message : "翻译服务不可用") + "）";
+      remember(key, { ok: false, text: message });
+      line.classList.remove("loading");
+      line.classList.add("failed");
+      line.textContent = message;
+    });
+  }
+
+  /* One letter's translations live as long as the panel does, so re-drawing
+     the same letter — after the read mark lands, after a refresh — never asks
+     the service twice. The map is bounded: past a few hundred blocks it is
+     simply dropped and the next draw starts over. */
+  function remember(key, value) {
+    if (Object.keys(state.trans).length > 400) state.trans = {};
+    state.trans[key] = value;
+  }
+
+  function appendRuns(parent, runs) {
+    (runs || []).forEach(function (run) {
+      var classes = [];
+      if (run.bold) classes.push("mail-bold");
+      if (run.italic) classes.push("mail-italic");
+      if (run.underline) classes.push("mail-underline");
+      if (run.strike) classes.push("mail-strike");
+      if (run.code) classes.push("mail-code");
+      if (run.link) classes.push("mail-link");
+      String(run.text || "").split("\n").forEach(function (part, index) {
+        if (index > 0) parent.appendChild(node("br"));
+        if (!part) return;
+        var span = node("span", classes.join(" "));
+        span.textContent = part;
+        if (run.link) {
+          span.title = run.link;
+          span.addEventListener("click", function () {
+            copyText(run.link).then(function () { toast("链接已复制"); }).catch(toastError);
+          });
+        }
+        parent.appendChild(span);
+      });
+    });
+  }
+
+  function renderSnoozeValues() {
+    var message = state.message;
+    if (!message) return;
+    var clear = els.snoozePopover.querySelector('[data-snooze="clear"]');
+    if (clear) clear.hidden = !isLater(message.uid);
+  }
+
+  function renderSettings() {
+    els.prefLimit.value = String(state.prefs.limit);
+    els.prefSync.value = String(state.prefs.syncEvery);
+    els.prefSeen.setAttribute("aria-checked", state.prefs.markSeen ? "true" : "false");
+    els.prefPreview.setAttribute("aria-checked", state.prefs.preview ? "true" : "false");
+    els.prefTransService.value = state.prefs.translateService;
+    els.switchChord.textContent = state.capturing ? "按下组合键…" : chordLabel(state.prefs.switchChord);
+    els.switchChord.className = "chord" +
+      (state.capturing ? " waiting" : (state.prefs.switchChord ? "" : " off"));
+    els.switchEdit.textContent = state.capturing ? "取消" : "更改";
+    els.aboutKeys.textContent = "J / K 翻阅 · U 标为未读 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · " +
+      (state.prefs.switchChord ? chordLabel(state.prefs.switchChord) + " 切换邮箱 · " : "") + "Esc 关闭";
+    els.aboutVersion.textContent = state.version;
+  }
+
+  /* ---- accounts view -------------------------------------------------- */
+  /* Account management is one page of this window (D-1226): the settings
+     title band keeps a single 来信 entry, and the window switches between
+     reading and accounts instead. The module owns its own element map and
+     state; the reading view's state is not touched until the person goes
+     back, when loadState reads the list again. */
+  var accountsView = (function () {
+    var PROVIDERS = {
+      gmail: {
+        label: "Gmail", host: "imap.gmail.com", web: true,
+        webHint: "点下面的按钮，在打开的浏览器页面里选好账号并允许读取邮件，不用生成密码。登录窗口关掉后回到这里。",
+        hint: "先在 Google 账号的「安全性」里开启两步验证，再生成一个 16 位应用专用密码。这里填应用专用密码，不是 Google 登录密码；粘贴时带不带空格都可以。"
+      },
+      qq: { label: "QQ 邮箱", host: "imap.qq.com", hint: "在 QQ 邮箱的「设置 → 账号」里开启 IMAP 服务，按提示生成授权码。这里填授权码。" },
+      netease: { label: "163 邮箱", host: "imap.163.com", hint: "在网易邮箱的「设置 → POP3/SMTP/IMAP」里开启 IMAP 服务，并生成授权码。" },
+      outlook: {
+        label: "Outlook", host: "outlook.office365.com", web: true,
+        webHint: "点下面的按钮，在打开的浏览器页面里登录并允许读取邮件，不用创建应用密码。",
+        hint: "在 Microsoft 账户的「安全 → 高级安全选项」里创建应用密码（账号开启了两步验证时）。"
+      },
+      icloud: { label: "iCloud", host: "imap.mail.me.com", hint: "在 Apple ID 的「登录与安全」里生成 App 专用密码。" },
+      custom: { label: "自定义", host: "", hint: "填写邮件服务商给出的 IMAP 服务器与端口；端口通常是 993（TLS）。" }
+    };
+    var PROVIDER_ORDER = ["gmail", "qq", "netease", "outlook", "icloud", "custom"];
+    /* The stored provider words are a closed set from the runtime; 163 is
+       stored as "163", so the pick maps both ways. */
+    var WORD_TO_PICK = { gmail: "gmail", qq: "qq", "163": "netease", outlook: "outlook", icloud: "icloud", custom: "custom" };
+    var state = {
+      accounts: [],
+      mode: "",
+      id: "",
+      provider: "gmail",
+      auth: "oauth",
+      storedAuth: "",
+      // True once a provider pick wrote the host, so switching to 自定义 knows
+      // the value there is another provider's server, not this mailbox's.
+      pickedHost: false,
+      busy: false,
+      // A login started for a previous form must not land on the current one.
+      loginGeneration: 0
+    };
+    var els = {};
+    var removeTimer = 0;
+
+    /* ---- the saved mailboxes ----------------------------------------- */
+
+    function loadAccounts() {
+      return ask("load").then(function (data) {
+        state.accounts = data.accounts || [];
+        renderList();
+      }).catch(function (error) {
+        renderList();
+        toastError(error);
+      });
+    }
+
+    function renderList() {
+      els.list.textContent = "";
+      els.empty.hidden = state.accounts.length > 0;
+      state.accounts.forEach(function (entry) {
+        els.list.appendChild(renderRow(entry));
+      });
+    }
+
+    function renderRow(entry) {
+      var row = node("div", "acc-row");
+      row.appendChild(node("span", "mono-badge", monogram(entry.name || entry.address)));
+      var who = node("div", "acc-who");
+      who.appendChild(node("p", "acc-address", entry.address + (entry.name ? " · " + entry.name : "")));
+      // A browser account says on its own row whether the grant is in, so the
+      // state survives a page that was rebuilt while the person was away.
+      who.appendChild(node("p", "acc-meta", entry.host + " · " + entry.port +
+        (entry.auth === "oauth" ? " · 浏览器登录" + (entry.authorized ? " · 已授权" : "") : " · 授权码")));
+      if (entry.auth === "oauth" && !entry.authorized) {
+        who.appendChild(node("p", "acc-warn", "授权已失效，需要重新登录"));
+      }
+      row.appendChild(who);
+
+      var actions = node("div", "acc-actions");
+
+      var test = node("button", "ghost", "测试");
+      test.type = "button";
+      test.addEventListener("click", function () {
+        test.disabled = true;
+        test.textContent = "连接中…";
+        ask("account.test", {
+          account: {
+            id: entry.id, address: entry.address, provider: entry.provider,
+            host: entry.host, port: entry.port, username: entry.username
+          }
+        }).then(function (data) {
+          toast("连接成功，收件箱里有 " + (data.exists || 0) + " 封邮件");
+        }).catch(toastError).then(function () {
+          test.disabled = false;
+          test.textContent = "测试";
+        });
+      });
+      actions.appendChild(test);
+
+      if (entry.auth === "oauth") {
+        var reauth = node("button", "ghost", entry.authorized ? "重新授权" : "去授权");
+        reauth.type = "button";
+        reauth.addEventListener("click", function () {
+          reauth.disabled = true;
+          reauth.textContent = "等待浏览器…";
+          ask("auth.begin", { id: entry.id }).then(function (data) {
+            state.accounts = data.accounts || state.accounts;
+            renderList();
+            note("已用浏览器登录 " + entry.address + "。回到「来信」即可读信。", "ok");
+            toast("已用浏览器登录");
+          }).catch(function (error) {
+            reauth.disabled = false;
+            reauth.textContent = entry.authorized ? "重新授权" : "去授权";
+            // The login can still be finished here: open the form on this
+            // account, with the paste row and whatever the browser stopped on.
+            openForm("edit", entry);
+            showError(error.message);
+            showCallbackRow(true);
+          });
+        });
+        actions.appendChild(reauth);
+      }
+
+      var edit = node("button", "ghost", "编辑");
+      edit.type = "button";
+      edit.addEventListener("click", function () {
+        openForm("edit", entry);
+      });
+      actions.appendChild(edit);
+
+      var remove = node("button", "ghost", "移除");
+      remove.type = "button";
+      remove.addEventListener("click", function () {
+        if (remove.dataset.armed !== "1") {
+          remove.dataset.armed = "1";
+          remove.textContent = "确认移除";
+          remove.classList.add("danger");
+          clearTimeout(removeTimer);
+          removeTimer = setTimeout(function () {
+            delete remove.dataset.armed;
+            remove.textContent = "移除";
+            remove.classList.remove("danger");
+          }, 3200);
+          return;
+        }
+        clearTimeout(removeTimer);
+        remove.disabled = true;
+        ask("account.remove", { id: entry.id }).then(function (data) {
+          state.accounts = data.accounts || [];
+          renderList();
+          toast("已移除 " + entry.address);
+        }).catch(function (error) {
+          remove.disabled = false;
+          toastError(error);
+        });
+      });
+      actions.appendChild(remove);
+
+      row.appendChild(actions);
+      return row;
+    }
+
+    /* ---- the add / edit form ----------------------------------------- */
+
+    function openForm(mode, entry) {
+      state.mode = mode;
+      state.id = entry ? entry.id : "";
+      state.busy = false;
+      var pick = entry ? (WORD_TO_PICK[entry.provider] || "custom") : "gmail";
+      state.provider = pick;
+      state.pickedHost = false;
+      state.storedAuth = entry ? (entry.auth || "password") : "";
+      // A new Gmail or Outlook mailbox starts on the browser sign-in; an
+      // account that already logs in with a code keeps that choice until
+      // changed.
+      state.auth = entry && entry.auth === "password" ? "password" : "oauth";
+
+      els.formEyebrow.textContent = mode === "add" ? "添加邮箱" : "修改邮箱";
+      els.formTitle.textContent = mode === "add" ? "再接一个邮箱。" : "改一下这个邮箱。";
+      els.password.value = "";
+      els.password.placeholder = mode === "edit" ? "已保存，留空则不修改" : "16 位授权码";
+      els.client.value = "";
+      els.copyLink.hidden = true;
+      els.copyLink.dataset.url = "";
+      els.callback.value = "";
+      els.finish.disabled = false;
+      els.finish.textContent = "完成登录";
+      note("");
+      showCallbackRow(false);
+      // A login started for the previous form must not land on this one.
+      state.loginGeneration += 1;
+      els.address.value = entry ? entry.address : "";
+      els.name.value = entry && entry.name ? entry.name : "";
+      els.host.value = entry ? entry.host : PROVIDERS.gmail.host;
+      els.port.value = entry ? String(entry.port) : "993";
+      renderPicks();
+      applyPick();
+      showError("");
+      els.result.textContent = "";
+      els.save.disabled = false;
+      els.test.disabled = false;
+
+      els.form.hidden = false;
+      els.list.hidden = true;
+      els.empty.hidden = true;
+      (mode === "add" ? els.address
+        : authIsBrowser() ? els.save : els.password).focus();
+      els.add.hidden = true;
+    }
+
+    function closeForm() {
+      state.mode = "";
+      state.loginGeneration += 1;
+      els.form.hidden = true;
+      els.list.hidden = false;
+      els.add.hidden = false;
+      renderList();
+    }
+
+    // authIsBrowser is the one place that answers whether the form will open a
+    // browser for this provider right now.
+    function authIsBrowser() {
+      return state.auth === "oauth" && Boolean(PROVIDERS[state.provider].web);
+    }
+
+    function renderPicks() {
+      els.picks.textContent = "";
+      PROVIDER_ORDER.forEach(function (name) {
+        var button = node("button", "acc-pick" + (state.provider === name ? " on" : ""), PROVIDERS[name].label);
+        button.type = "button";
+        button.addEventListener("click", function () {
+          state.provider = name;
+          renderPicks();
+          applyPick();
+        });
+        els.picks.appendChild(button);
+      });
+    }
+
+    function applyPick() {
+      var name = state.provider;
+      var provider = PROVIDERS[name];
+      els.customFields.hidden = name !== "custom";
+      if (name !== "custom") {
+        els.host.value = provider.host;
+        state.pickedHost = true;
+        els.port.value = "993";
+      } else {
+        // A provider's host is not this mailbox's server.
+        if (state.pickedHost) els.host.value = "";
+        state.pickedHost = false;
+        if (!els.port.value) els.port.value = "993";
+      }
+      if (!provider.web) state.auth = "password";
+      else if (state.auth !== "password") state.auth = "oauth";
+      syncAuthChoice();
+    }
+
+    // syncAuthChoice repaints the two sign-in choices and shows exactly one of
+    // the credential fields.
+    function syncAuthChoice() {
+      var provider = PROVIDERS[state.provider];
+      var useBrowser = authIsBrowser();
+      els.authField.hidden = !provider.web;
+      els.authWeb.classList.toggle("on", useBrowser);
+      els.authCode.classList.toggle("on", !useBrowser);
+      els.authWeb.setAttribute("aria-checked", useBrowser ? "true" : "false");
+      els.authCode.setAttribute("aria-checked", useBrowser ? "false" : "true");
+      els.passwordField.hidden = useBrowser;
+      els.clientField.hidden = !useBrowser;
+      if (!useBrowser) {
+        els.callbackField.hidden = true;
+        els.finish.hidden = true;
+      }
+      // A browser account that is not saved yet has nothing to test yet; an
+      // existing one can still be tested against its stored grant.
+      els.test.hidden = useBrowser && state.mode !== "edit";
+      els.passwordLabel.textContent = state.provider === "custom" ? "密码或授权码" : "应用专用密码";
+      els.save.textContent = useBrowser && state.mode !== "edit" ? "用浏览器登录"
+        : state.mode === "edit" ? "保存" : "保存并开始";
+      els.hint.textContent = useBrowser && provider.webHint ? provider.webHint : provider.hint;
+    }
+
+    function readForm() {
+      var address = els.address.value.trim();
+      if (!address || address.indexOf("@") <= 0) return { error: "请填写邮箱地址。" };
+      var name = state.provider;
+      var useBrowser = authIsBrowser();
+      var password = els.password.value;
+      // Editing an account keeps its stored code; switching one from the
+      // browser back to a code needs a fresh one.
+      var needsCode = !useBrowser && !password &&
+        (state.mode !== "edit" || state.storedAuth === "oauth");
+      if (needsCode) return { error: "请填写授权码或应用专用密码。" };
+      var host = name === "custom" ? els.host.value.trim().toLowerCase() : PROVIDERS[name].host;
+      if (!host) return { error: "请填写 IMAP 服务器地址。" };
+      var port = name === "custom" ? parseInt(els.port.value, 10) : 993;
+      if (!port || port < 1 || port > 65535) return { error: "端口必须在 1 到 65535 之间。" };
+      return {
+        account: {
+          id: state.mode === "edit" ? state.id : "",
+          name: els.name.value.trim(),
+          address: address,
+          provider: name,
+          host: host,
+          port: port,
+          username: address,
+          password: password,
+          auth: useBrowser ? "oauth" : "password",
+          clientId: els.client.value.trim()
+        }
+      };
+    }
+
+    function saveAccount() {
+      if (state.busy) return;
+      var form = readForm();
+      if (form.error) { showError(form.error); return; }
+      showError("");
+      setBusy(true, "正在保存…");
+      var editing = state.mode === "edit";
+      ask("account.save", { account: form.account }).then(function (data) {
+        state.accounts = data.accounts || [];
+        state.id = data.savedId || state.id;
+        // A browser account without a grant cannot read mail: saving only
+        // records it, and the login itself happens in the browser right after.
+        if (form.account.auth === "oauth" && !grantedFor(state.id)) {
+          return beginBrowserLogin();
+        }
+        setBusy(false, "");
+        closeForm();
+        toast(editing ? "已保存" : "已添加 " + form.account.address);
+      }).catch(function (error) {
+        setBusy(false, "");
+        showError(error.message);
+      });
+    }
+
+    function grantedFor(accountId) {
+      for (var index = 0; index < state.accounts.length; index += 1) {
+        if (state.accounts[index].id === accountId) {
+          return Boolean(state.accounts[index].authorized);
+        }
+      }
+      return false;
+    }
+
+    // beginBrowserLogin waits for the runtime's loopback login. The browser
+    // window closes itself back to the provider; the person only has to
+    // return. When it cannot reach MyPaste's loopback port (a proxy, or a
+    // consent page that outlived the call), the address it stopped on
+    // finishes the login, so the paste row is offered from the start.
+    function beginBrowserLogin() {
+      showCallbackRow(true);
+      els.callback.value = "";
+      setBusy(true, "在浏览器里完成登录…");
+      var generation = ++state.loginGeneration;
+      return ask("auth.begin", { id: state.id }).then(function (data) {
+        if (generation !== state.loginGeneration) return;
+        state.accounts = data.accounts || state.accounts;
+        setBusy(false, "");
+        showCallbackRow(false);
+        closeForm();
+        note("已用浏览器登录 " + addressOf(state.id) + "。回到「来信」即可读信。", "ok");
+        toast("已用浏览器登录");
+      }).catch(function (error) {
+        if (generation !== state.loginGeneration) return;
+        setBusy(false, "");
+        showError(error.message);
+        var address = loginAddress(error.message);
+        els.copyLink.hidden = !address;
+        els.copyLink.dataset.url = address;
+        showCallbackRow(true);
+      });
+    }
+
+    // finishBrowserLogin trades the address the browser ended on for the
+    // grant. It is the manual half of the browser login: same state check,
+    // same exchange, and the address is never kept.
+    function finishBrowserLogin() {
+      if (els.finish.disabled) return;
+      var callback = els.callback.value.trim();
+      if (!callback) {
+        showError("先把浏览器地址栏里的整段地址粘贴到上面。");
+        els.callback.focus();
+        return;
+      }
+      showError("");
+      els.finish.disabled = true;
+      els.finish.textContent = "正在完成登录…";
+      setBusy(true, "正在完成登录…");
+      var generation = ++state.loginGeneration;
+      ask("auth.finish", { id: state.id, callback: callback }).then(function (data) {
+        if (generation !== state.loginGeneration) return;
+        els.callback.value = "";
+        els.finish.disabled = false;
+        els.finish.textContent = "完成登录";
+        state.accounts = data.accounts || state.accounts;
+        setBusy(false, "");
+        showCallbackRow(false);
+        closeForm();
+        note("已用浏览器登录 " + addressOf(state.id) + "。回到「来信」即可读信。", "ok");
+        toast("已用浏览器登录");
+      }).catch(function (error) {
+        if (generation !== state.loginGeneration) return;
+        els.finish.disabled = false;
+        els.finish.textContent = "完成登录";
+        setBusy(false, "");
+        showError(error.message);
+        toastError(error);
+      });
+    }
+
+    // showCallbackRow offers the paste row while a browser login is in flight
+    // or after it failed, and takes it away once the grant is in.
+    function showCallbackRow(visible) {
+      els.callbackField.hidden = !visible;
+      els.finish.hidden = !visible;
+      if (visible) els.callback.focus();
+    }
+
+    // loginAddress finds the consent page inside the runtime's "open it by
+    // hand" message, so the person can copy it when the browser refused to
+    // start.
+    function loginAddress(text) {
+      var found = /https?:\/\/[^\s，。]+/.exec(String(text || ""));
+      return found ? found[0] : "";
+    }
+
+    function testForm() {
+      if (state.busy) return;
+      var form = readForm();
+      if (form.error) { showError(form.error); return; }
+      showError("");
+      setBusy(true, "正在连接…");
+      ask("account.test", { account: form.account }).then(function (data) {
+        setBusy(false, "");
+        els.result.textContent = "连接成功，收件箱里有 " + (data.exists || 0) + " 封邮件。";
+      }).catch(function (error) {
+        setBusy(false, "");
+        showError(error.message);
+      });
+    }
+
+    function setBusy(busy, note) {
+      state.busy = busy;
+      els.save.disabled = busy;
+      els.test.disabled = busy;
+      els.cancel.disabled = busy;
+      els.hint.textContent = note || hintForForm();
+    }
+
+    function hintForForm() {
+      var provider = PROVIDERS[state.provider];
+      return authIsBrowser() && provider.webHint ? provider.webHint : provider.hint;
+    }
+
+    function showError(text) {
+      els.error.textContent = text || "";
+      els.error.hidden = !text;
+    }
+
+    // note is the accounts page's outcome line: it stays after the toast has
+    // gone and after the form has closed, so a login that came back from
+    // another window has a verdict the person can still read.
+    function note(text, tone) {
+      els.note.textContent = text || "";
+      els.note.hidden = !text;
+      if (text) els.note.dataset.tone = tone || "ok";
+      else delete els.note.dataset.tone;
+    }
+
+    function addressOf(accountId) {
+      for (var index = 0; index < state.accounts.length; index += 1) {
+        if (state.accounts[index].id === accountId) return state.accounts[index].address;
+      }
+      return "";
+    }
+
+    /* ---- the page ---------------------------------------------------- */
+
+    function show() {
+      closeSettings();
+      closePicker();
+      showView("accounts");
+      els.form.hidden = true;
+      els.list.hidden = false;
+      els.add.hidden = false;
+      showError("");
+      note("");
+      loadAccounts();
+    }
+
+    function openAdd() {
+      show();
+      openForm("add");
+    }
+
+    // back reloads the reading view's own state, so a mailbox added or
+    // removed here is what the person returns to.
+    function back() {
+      closeForm();
+      loadState();
+    }
+
+    function handleKey(event) {
+      if (event.key !== "Escape") return;
+      var target = event.target;
+      var typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" ||
+        target.tagName === "TEXTAREA" || target.isContentEditable);
+      if (typing) {
+        target.blur();
+        event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      if (!els.form.hidden) {
+        closeForm();
+        return;
+      }
+      back();
+    }
+
+    /* ---- wiring ------------------------------------------------------ */
+
+    function bind() {
+      els.list = document.getElementById("acc-list");
+      els.empty = document.getElementById("acc-empty");
+      els.add = document.getElementById("acc-add");
+      els.back = document.getElementById("acc-back");
+      els.form = document.getElementById("acc-form");
+      els.formEyebrow = document.getElementById("acc-form-eyebrow");
+      els.formTitle = document.getElementById("acc-form-title");
+      els.picks = document.getElementById("acc-picks");
+      els.address = document.getElementById("acc-address");
+      els.authField = document.getElementById("acc-auth-field");
+      els.authWeb = document.getElementById("acc-auth-web");
+      els.authCode = document.getElementById("acc-auth-code");
+      els.passwordField = document.getElementById("acc-password-field");
+      els.password = document.getElementById("acc-password");
+      els.passwordLabel = document.getElementById("acc-password-label");
+      els.clientField = document.getElementById("acc-client-field");
+      els.client = document.getElementById("acc-client");
+      els.customFields = document.getElementById("acc-custom-fields");
+      els.host = document.getElementById("acc-host");
+      els.port = document.getElementById("acc-port");
+      els.name = document.getElementById("acc-name");
+      els.hint = document.getElementById("acc-form-hint");
+      els.error = document.getElementById("acc-form-error");
+      els.note = document.getElementById("acc-note");
+      els.callbackField = document.getElementById("acc-callback-field");
+      els.callback = document.getElementById("acc-callback");
+      els.save = document.getElementById("acc-save");
+      els.test = document.getElementById("acc-test");
+      els.finish = document.getElementById("acc-finish");
+      els.copyLink = document.getElementById("acc-copy-link");
+      els.cancel = document.getElementById("acc-cancel");
+      els.result = document.getElementById("acc-result");
+
+      els.add.addEventListener("click", function () { openForm("add"); });
+      els.back.addEventListener("click", back);
+      els.authWeb.addEventListener("click", function () {
+        state.auth = "oauth";
+        syncAuthChoice();
+      });
+      els.authCode.addEventListener("click", function () {
+        state.auth = "password";
+        syncAuthChoice();
+      });
+      els.save.addEventListener("click", saveAccount);
+      els.test.addEventListener("click", testForm);
+      els.finish.addEventListener("click", finishBrowserLogin);
+      els.cancel.addEventListener("click", closeForm);
+      els.copyLink.addEventListener("click", function () {
+        var url = els.copyLink.dataset.url;
+        if (!url) return;
+        copyText(url).then(function () { toast("登录链接已复制"); }).catch(toastError);
+      });
+    }
+
+    bind();
+    return { show: show, openAdd: openAdd, back: back, handleKey: handleKey };
+  })();
+
+  /* ---- views --------------------------------------------------------- */
+
+  function showView(name) {
+    state.view = name;
+    els.viewSetup.hidden = name !== "setup";
+    els.viewMail.hidden = name !== "mail";
+    els.viewAccounts.hidden = name !== "accounts";
+    // Only the reading view leaves its own scrolling to the reader; the
+    // accounts page and the notice scroll as a whole.
+    document.body.classList.toggle("accounts-open", name === "accounts");
+  }
+
+  // showFormError is the notice view's one line: why there is no mailbox to
+  // read, or what failed when the page asked for the account list.
+  function showFormError(text) {
+    els.setupError.textContent = text || "";
+    els.setupError.hidden = !text;
+  }
+
+  function showMail() {
+    showView("mail");
+    renderBand();
+    renderAccountFoot();
+    renderShelves();
+    renderList();
+    renderReader();
+  }
+
+
+  /* ---- reading actions ---------------------------------------------- */
+
+  function openMessage(uid) {
+    if (!uid || !state.accountId) return;
+    closeMenu();
+    var sameMessage = state.readerState === "ready" && state.message && state.message.uid === uid;
+    var row = findMessage(uid);
+    var wasSeen = row ? row.seen : true;
+    state.selectedUid = uid;
+    // Opening is reading: the row and the shelf counts change with the click,
+    // not when the server answers. A letter that still has to be fetched is
+    // marked by the runtime while it reads it; a cached one needs its own mark,
+    // and a failure puts the flags back.
+    if (state.prefs.markSeen && row && !row.seen) {
+      setRowsSeen([uid], true);
+      if (cacheGet(uid)) {
+        ask("mark", { id: state.accountId, uids: [uid], seen: true }).catch(function (error) {
+          setRowsSeen([uid], false);
+          toastError(error);
+        });
+      }
+    }
+    renderList();
+    if (sameMessage) { renderTools(); return; }
+
+    var cached = cacheGet(uid);
+    state.message = null;
+    state.readerError = "";
+    if (cached) {
+      state.readerState = "ready";
+      state.message = cached;
+      renderReader();
+      return;
+    }
+    state.readerState = "loading";
+    renderReader();
+    var token = ++state.loadToken;
+    ask("message", { id: state.accountId, uid: uid }).then(function (data) {
+      if (!data.message) throw new Error("这封邮件没有返回内容");
+      // The letter goes into the cache whatever the reader is showing now: a
+      // quick switch to the next row must not leave this row's flags stale.
+      cachePut(data.message);
+      var fresh = findMessage(uid);
+      if (fresh && fresh.seen !== data.message.seen) setRowsSeen([uid], data.message.seen);
+      if (token !== state.loadToken) return;
+      state.message = data.message;
+      state.readerState = "ready";
+      renderReader();
+    }).catch(function (error) {
+      if (token !== state.loadToken) return;
+      // A failed fetch was marked by nothing on the server; undo the guess.
+      if (state.prefs.markSeen && !wasSeen) setRowsSeen([uid], false);
+      state.readerState = "error";
+      state.readerError = error.message;
+      renderReader();
+    });
+  }
+
+  function clearReader() {
+    state.selectedUid = 0;
+    state.message = null;
+    state.readerState = "idle";
+    state.readerError = "";
+    // Closing the letter ends the shelf visit's protection: rows that no
+    // longer belong here leave now, in one step rather than one per click.
+    holdShelf();
+    renderReader();
+    renderList();
+  }
+
+  function setSeen(seen) {
+    var message = state.message;
+    if (!message || state.accountId === "") return;
+    els.toolRead.disabled = true;
+    var changed = setRowsSeen([message.uid], seen);
+    ask("mark", { id: state.accountId, uids: [message.uid], seen: seen }).then(function () {
+      cachePut(message);
+      toast(seen ? "已标为已读" : "已标为未读");
+    }).catch(function (error) {
+      if (changed) setRowsSeen([message.uid], !seen);
+      toastError(error);
+    }).then(function () { els.toolRead.disabled = false; });
+  }
+
+  function saveLocal() {
+    return ask("local.save", { local: state.local }).catch(toastError);
+  }
+
+  function toggleFlag() {
+    var message = state.message;
+    if (!message) return;
+    var key = keyOf(message.uid);
+    if (state.local.flagged[key]) delete state.local.flagged[key];
+    else state.local.flagged[key] = true;
+    renderShelves();
+    renderList();
+    saveLocal();
+    toast(state.local.flagged[key] ? "已标星" : "已取消标星");
+  }
+
+  function snoozeTime(kind) {
+    var now = new Date();
+    if (kind === "hour") return now.getTime() + 3600000;
+    if (kind === "week") return now.getTime() + 7 * 86400000;
+    var tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0, 0, 0);
+    return tomorrow.getTime();
+  }
+
+  function applySnooze(kind) {
+    var message = state.message;
+    els.snoozePopover.hidden = true;
+    if (!message) return;
+    var key = keyOf(message.uid);
+    if (kind === "clear") delete state.local.snoozed[key];
+    else state.local.snoozed[key] = snoozeTime(kind);
+    saveLocal();
+    renderShelves();
+    renderList();
+    toast(kind === "clear" ? "已取消稍后" : "已放入稍后");
+  }
+
+  /* ---- sync ---------------------------------------------------------- */
+
+  function sync() {
+    // A fetch already fetching older pages owns the window; the timer's next
+    // turn will do.
+    if (!state.accountId || state.syncing || state.olderBusy) return Promise.resolve();
+    state.syncing = true;
+    state.syncError = "";
+    renderBand();
+    renderList();
+    var openLetter = openLetterKey();
+    return ask("sync", { id: state.accountId }).then(function (data) {
+      state.syncing = false;
+      lastSyncedAt = Date.now();
+      state.messages = data.messages || [];
+      state.total = data.total || 0;
+      extendShelf();
+      state.syncedAt = data.syncedAt || "";
+      state.skipped = data.skipped || 0;
+      state.olderError = "";
+      // A fresh window that already covers the mailbox has nothing older;
+      // otherwise the foot invites the first scroll.
+      state.atEnd = state.total > 0 && state.messages.length >= state.total;
+      if (state.message) {
+        var fresh = findMessage(state.message.uid);
+        if (!fresh) { state.message = null; state.readerState = "idle"; state.selectedUid = 0; }
+        else if (fresh.seen !== state.message.seen) {
+          state.message.seen = fresh.seen;
+          cachePut(state.message);
+        }
+      }
+      renderBand();
+      renderShelves();
+      renderList();
+      // A refresh that brings nothing new for the open letter leaves it
+      // untouched: redrawing would drop the reader's scroll and selection.
+      if (openLetterKey() !== openLetter) renderReader();
+      if (state.readerState === "idle") {
+        var first = items()[0];
+        if (first) openMessage(first.uid);
+      }
+      // A window shorter than the list area asks for its next page at once;
+      // otherwise this is a no-op until the person scrolls.
+      maybeLoadOlder();
+      scheduleAutoSync();
+    }).catch(function (error) {
+      state.syncing = false;
+      lastSyncedAt = Date.now();
+      state.syncError = error.message;
+      renderBand();
+      renderList();
+      renderReader();
+      scheduleAutoSync();
+    });
+  }
+
+  /* ---- unattended fetch ---------------------------------------------- */
+
+  var syncTimer = 0;
+  var lastSyncedAt = 0;
+
+  function openLetterKey() {
+    if (!state.message) return "";
+    return state.message.uid + "|" + String(state.message.seen);
+  }
+
+  function autoEvery() {
+    var minutes = Number(state.prefs.syncEvery) || 0;
+    return minutes > 0 ? minutes * 60000 : 0;
+  }
+
+  /* An unattended fetch runs only while the panel is on screen, off the
+     settings sheet, and nobody is typing: it must not redraw under the
+     pointer or take the focus from a half-written search. */
+  function quietEnoughToFetch() {
+    if (document.visibilityState === "hidden") return false;
+    if (state.view !== "mail" || !state.accountId || state.syncing) return false;
+    if (!els.sheet.hidden) return false;
+    var active = document.activeElement;
+    if (!active) return true;
+    var tag = active.tagName;
+    return tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT";
+  }
+
+  function scheduleAutoSync() {
+    clearTimeout(syncTimer);
+    syncTimer = 0;
+    var every = autoEvery();
+    if (!every) return;
+    syncTimer = setTimeout(function () {
+      syncTimer = 0;
+      if (!quietEnoughToFetch()) { scheduleAutoSync(); return; }
+      sync();
+    }, every);
+  }
+
+  /* ---- the account picker ------------------------------------------- */
+
+  function chordLabel(chord) {
+    if (!chord) return "关闭";
+    var parts = String(chord).split("+");
+    var key = parts.pop().toUpperCase();
+    return parts.map(function (modifier) { return CHORD_GLYPHS[modifier] || modifier; }).join("") + key;
+  }
+
+  function chordFromEvent(event) {
+    var key = String(event.key || "").toLowerCase();
+    if (!/^[a-z0-9]$/.test(key)) return "";
+    var held = [];
+    if (event.metaKey) held.push("meta");
+    if (event.ctrlKey) held.push("ctrl");
+    if (event.altKey) held.push("alt");
+    if (event.shiftKey) held.push("shift");
+    if (!held.length) return "";
+    return held.join("+") + "+" + key;
+  }
+
+  function pickerOpen() {
+    return !els.picker.hidden;
+  }
+
+  function renderPicker() {
+    els.pickerChord.textContent = chordLabel(state.prefs.switchChord);
+    els.pickerList.textContent = "";
+    if (!state.accounts.length) {
+      els.pickerList.appendChild(node("p", "picker-empty", "还没有邮箱。"));
+      return;
+    }
+    state.accounts.forEach(function (entry, index) {
+      var row = node("button", "picker-row" + (entry.id === state.accountId ? " on" : "") +
+        (index === state.pickerHot ? " hot" : ""));
+      row.type = "button";
+      row.appendChild(node("span", "mono-badge", monogram(entry.name || entry.address)));
+      var who = node("span", "who");
+      who.appendChild(node("span", "name", entry.name || entry.address));
+      who.appendChild(node("span", "address", entry.address));
+      row.appendChild(who);
+      row.appendChild(node("span", "tick", entry.id === state.accountId ? "✓" : ""));
+      row.addEventListener("click", function () { chooseAccount(index); });
+      els.pickerList.appendChild(row);
+    });
+  }
+
+  function openPicker() {
+    var current = 0;
+    state.accounts.forEach(function (entry, index) {
+      if (entry.id === state.accountId) current = index;
+    });
+    state.pickerHot = current;
+    renderPicker();
+    els.picker.hidden = false;
+  }
+
+  function closePicker() {
+    els.picker.hidden = true;
+  }
+
+  function movePicker(step) {
+    if (!state.accounts.length) return;
+    var next = state.pickerHot + step;
+    if (next < 0) next = state.accounts.length - 1;
+    if (next >= state.accounts.length) next = 0;
+    state.pickerHot = next;
+    renderPicker();
+  }
+
+  function chooseAccount(index) {
+    var entry = state.accounts[index];
+    if (!entry) return;
+    closePicker();
+    selectAccount(entry.id);
+  }
+
+  function pickerKeys(event) {
+    if (event.key === "Escape") { event.preventDefault(); closePicker(); return; }
+    if (event.key === "ArrowDown" || event.key === "j" || event.key === "J") {
+      event.preventDefault(); movePicker(1); return;
+    }
+    if (event.key === "ArrowUp" || event.key === "k" || event.key === "K") {
+      event.preventDefault(); movePicker(-1); return;
+    }
+    if (event.key === "Enter") { event.preventDefault(); chooseAccount(state.pickerHot); return; }
+    if (event.key === "Tab") { event.preventDefault(); movePicker(event.shiftKey ? -1 : 1); return; }
+    if (/^[1-9]$/.test(event.key) && state.accounts.length > 1) {
+      event.preventDefault();
+      chooseAccount(parseInt(event.key, 10) - 1);
+    }
+  }
+
+  /* While the person is choosing a chord, the next modified key is the
+     answer: Escape keeps the old one, Backspace switches the shortcut off. */
+  function captureChord(event) {
+    event.preventDefault();
+    if (event.key === "Escape") { state.capturing = false; renderSettings(); return; }
+    if (event.key === "Backspace" || event.key === "Delete") {
+      state.capturing = false;
+      savePrefs({ switchChord: "" });
+      return;
+    }
+    var chord = chordFromEvent(event);
+    if (!chord) return;
+    var held = chord.split("+").slice(0, -1);
+    if (held.every(function (modifier) { return modifier === "shift"; })) return;
+    state.capturing = false;
+    savePrefs({ switchChord: chord });
+  }
+
+  function selectAccount(nextId) {
+    if (!nextId || nextId === state.accountId) return;
+    state.accountId = nextId;
+    state.messages = [];
+    state.total = 0;
+    state.olderBusy = false;
+    state.olderError = "";
+    state.atEnd = false;
+    state.syncedAt = "";
+    state.picked = {};
+    state.anchorUid = 0;
+    state.folders = null;
+    state.selectedUid = 0;
+    state.shelfHeld = {};
+    state.message = null;
+    state.readerState = "idle";
+    state.syncError = "";
+    state.cache = [];
+    renderAccountFoot();
+    renderBand();
+    renderShelves();
+    renderList();
+    renderReader();
+    sync();
+  }
+
+  /* ---- settings ------------------------------------------------------ */
+
+  function openSettings() {
+    closePicker();
+    state.capturing = false;
+    renderSettings();
+    els.sheet.hidden = false;
+    var panel = els.sheet.querySelector(".sheet-panel");
+    if (panel) panel.focus();
+  }
+
+  function closeSettings() {
+    els.sheet.hidden = true;
+  }
+
+  function savePrefs(changes) {
+    var next = {
+      limit: state.prefs.limit, markSeen: state.prefs.markSeen,
+      preview: state.prefs.preview, syncEvery: state.prefs.syncEvery,
+      switchChord: state.prefs.switchChord, translateService: state.prefs.translateService
+    };
+    Object.assign(next, changes);
+    return ask("prefs.save", { prefs: next }).then(function (data) {
+      state.prefs = data.prefs || next;
+      renderSettings();
+      renderList();
+      scheduleAutoSync();
+      return state.prefs;
+    }).catch(function (error) {
+      toastError(error);
+      renderSettings();
+    });
+  }
+
+  /* ---- events -------------------------------------------------------- */
+
+  function bind() {
+    var names = [
+      "view-setup", "view-mail", "view-accounts", "band-account", "sync-note",
+      "refresh", "settings", "setup-error", "setup-recheck", "setup-add",
+      "manage-accounts", "picker-manage",
+      "shelves", "account-btn", "account-badge", "account-name", "account-address",
+      "search", "list-title", "list-count", "list", "list-empty", "list-error", "list-error-text",
+      "list-retry", "pick-bar", "pick-count", "pick-read", "pick-unread", "pick-star",
+      "pick-move", "pick-clear", "menu",
+      "reader", "reader-tools", "reader-idle", "reader-loading", "reader-error",
+      "reader-error-text", "reader-retry", "letter", "letter-eyebrow", "letter-subject",
+      "letter-badge", "letter-from", "letter-address", "letter-date", "letter-body",
+      "letter-note", "letter-links", "letter-links-title", "link-list", "letter-files",
+      "letter-files-title", "file-list", "tool-read", "tool-read-label", "tool-flag",
+      "tool-flag-label", "tool-snooze", "tool-trans", "tool-trans-label", "tool-copy",
+      "snooze-popover", "sheet", "sheet-close",
+      "pref-limit", "pref-sync", "pref-seen", "pref-preview",
+      "pref-trans-service",
+      "switch-chord", "switch-edit", "picker", "picker-list", "picker-chord",
+      "about-version", "about-keys", "toast"
+    ];
+    names.forEach(function (name) {
+      els[name.replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); })] = id(name);
+    });
+    els.refresh.addEventListener("click", function () { sync(); });
+    els.settings.addEventListener("click", openSettings);
+    els.pickRead.addEventListener("click", function () { markPicked(pickedUids(), true); });
+    els.pickUnread.addEventListener("click", function () { markPicked(pickedUids(), false); });
+    els.pickStar.addEventListener("click", function () {
+      var uids = pickedUids();
+      if (!uids.length) return;
+      var allFlagged = uids.every(function (uid) { return isFlagged(uid); });
+      flagPicked(uids, !allFlagged);
+    });
+    els.pickMove.addEventListener("click", function () {
+      var uids = pickedUids();
+      if (!uids.length) return;
+      var box = els.pickMove.getBoundingClientRect();
+      openFolderMenu(uids, box.left, box.bottom + 6);
+    });
+    els.pickClear.addEventListener("click", clearPicked);
+    document.addEventListener("mousedown", function (event) {
+      if (els.menu && !els.menu.hidden && !els.menu.contains(event.target)) closeMenu();
+    });
+    els.list.addEventListener("scroll", closeMenu);
+    els.list.addEventListener("scroll", maybeLoadOlder);
+    els.sheetClose.addEventListener("click", closeSettings);
+    els.sheet.addEventListener("click", function (event) {
+      if (event.target === els.sheet) closeSettings();
+    });
+    els.accountBtn.addEventListener("click", function () {
+      if (state.accounts.length > 1) { openPicker(); return; }
+      openSettings();
+    });
+    els.switchEdit.addEventListener("click", function () {
+      state.capturing = !state.capturing;
+      renderSettings();
+    });
+    els.setupRecheck.addEventListener("click", loadState);
+    /* The notice's 添加邮箱 and the sheet's 管理 both land in the window's
+       accounts page; the picker offers the same door. */
+    els.setupAdd.addEventListener("click", accountsView.openAdd);
+    els.manageAccounts.addEventListener("click", accountsView.show);
+    els.pickerManage.addEventListener("click", accountsView.show);
+    els.listRetry.addEventListener("click", function () { sync(); });
+    els.readerRetry.addEventListener("click", function () {
+      var uid = state.selectedUid || (state.message ? state.message.uid : 0);
+      if (uid) { state.cache = state.cache.filter(function (entry) { return entry.key !== keyOf(uid); }); openMessage(uid); }
+    });
+    els.toolRead.addEventListener("click", function () {
+      if (state.message) setSeen(!state.message.seen);
+    });
+    els.toolFlag.addEventListener("click", toggleFlag);
+    els.toolTrans.addEventListener("click", toggleTranslation);
+    els.toolSnooze.addEventListener("click", function (event) {
+      event.stopPropagation();
+      els.snoozePopover.hidden = !els.snoozePopover.hidden;
+    });
+    els.snoozePopover.addEventListener("click", function (event) {
+      var target = event.target.closest("[data-snooze]");
+      if (!target) return;
+      applySnooze(target.dataset.snooze);
+    });
+    els.toolCopy.addEventListener("click", function () {
+      var message = state.message;
+      if (!message || !message.body || !message.body.links) return;
+      var text = message.body.links.map(function (link) { return link.url; }).join("\n");
+      copyText(text).then(function () { toast(message.body.links.length + " 个链接已复制"); }).catch(toastError);
+    });
+    document.addEventListener("click", function (event) {
+      if (!els.snoozePopover.hidden && !event.target.closest("#snooze-popover") && !event.target.closest("#tool-snooze")) {
+        els.snoozePopover.hidden = true;
+      }
+    });
+
+    var searchTimer = 0;
+    els.search.addEventListener("input", function () {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        state.query = els.search.value;
+        renderList();
+        var first = items()[0];
+        if (first) openMessage(first.uid); else clearReader();
+      }, 120);
+    });
+
+    els.prefLimit.textContent = "";
+    LIMITS.forEach(function (limit) {
+      var option = node("option", "", String(limit) + " 封");
+      option.value = String(limit);
+      els.prefLimit.appendChild(option);
+    });
+    els.prefLimit.addEventListener("change", function () {
+      savePrefs({ limit: parseInt(els.prefLimit.value, 10) || 40 });
+    });
+    els.prefSync.textContent = "";
+    SYNC_EVERY.forEach(function (minutes) {
+      var option = node("option", "", minutes ? "每 " + minutes + " 分钟" : "只在打开时");
+      option.value = String(minutes);
+      els.prefSync.appendChild(option);
+    });
+    els.prefSync.addEventListener("change", function () {
+      savePrefs({ syncEvery: parseInt(els.prefSync.value, 10) || 0 });
+    });
+    els.prefTransService.textContent = "";
+    TRANS_SERVICES.forEach(function (service) {
+      var option = node("option", "", service.label);
+      option.value = service.id;
+      els.prefTransService.appendChild(option);
+    });
+    els.prefTransService.addEventListener("change", function () {
+      savePrefs({ translateService: els.prefTransService.value }).then(function () {
+        if (!state.message) return;
+        /* A different service means different translations: forget this
+           letter's cached lines and draw them again from the new service. */
+        var prefix = letterKey(state.message.uid) + "|";
+        Object.keys(state.trans).forEach(function (key) {
+          if (key.indexOf(prefix) === 0) delete state.trans[key];
+        });
+        if (isTranslated()) drawLetter(state.message);
+      });
+    });
+    els.prefSeen.addEventListener("click", function () {
+      savePrefs({ markSeen: els.prefSeen.getAttribute("aria-checked") !== "true" });
+    });
+    els.prefPreview.addEventListener("click", function () {
+      savePrefs({ preview: els.prefPreview.getAttribute("aria-checked") !== "true" });
+    });
+    
+    els.reader.addEventListener("scroll", function () {
+      els.readerTools.classList.toggle("scrolled", els.reader.scrollTop > 4);
+    });
+
+    document.addEventListener("keydown", onKey);
+
+    /* Coming back to the panel after it was hidden: fetch now if the interval
+       has already passed, instead of waiting another full one. */
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState !== "visible") return;
+      if (autoEvery() && Date.now() - lastSyncedAt >= autoEvery() && quietEnoughToFetch()) {
+        sync();
+        return;
+      }
+      scheduleAutoSync();
+    });
+  }
+
+  function onKey(event) {
+    if (state.capturing) { captureChord(event); return; }
+    /* The accounts page owns its keys: Escape closes its form, then goes back
+       to the mailbox. Reading keys never reach it. */
+    if (state.view === "accounts") { accountsView.handleKey(event); return; }
+    if (pickerOpen()) { pickerKeys(event); return; }
+    var target = event.target;
+    var typing = target && (target.tagName === "INPUT" || target.tagName === "SELECT" ||
+      target.tagName === "TEXTAREA" || target.isContentEditable);
+
+    /* The picker's own chord is the one place a modifier belongs: it is
+       checked before the plain keys and never while a field has the caret. */
+    var chord = chordFromEvent(event);
+    if (!typing && chord && state.prefs.switchChord && chord === state.prefs.switchChord) {
+      event.preventDefault();
+      openPicker();
+      return;
+    }
+    // Selecting the whole shelf is the one other place a modifier belongs.
+    if (!typing && (event.metaKey || event.ctrlKey) && (event.key === "a" || event.key === "A") &&
+      state.view === "mail" && els.sheet.hidden) {
+      event.preventDefault();
+      items().forEach(function (message) { state.picked[message.uid] = true; });
+      renderList();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+    if (event.key === "Escape") {
+      if (!els.menu.hidden) { closeMenu(); return; }
+      if (!els.sheet.hidden) { closeSettings(); return; }
+      if (!els.snoozePopover.hidden) { els.snoozePopover.hidden = true; return; }
+      if (typing && target !== els.search) return;
+      if (typing && target === els.search) { target.blur(); return; }
+      if (state.view !== "mail") return;
+      if (pickedUids().length) { clearPicked(); return; }
+      clearReader();
+      return;
+    }
+    if (typing) return;
+    if (state.view !== "mail" || !els.sheet.hidden) return;
+
+    if (event.key === "/") {
+      event.preventDefault();
+      els.search.focus();
+      els.search.select();
+      return;
+    }
+    if (event.key === "r" || event.key === "R") { event.preventDefault(); sync(); return; }
+    if (state.readerState !== "ready" && event.key !== "j" && event.key !== "k" &&
+      event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+
+    if (event.key === "j" || event.key === "ArrowDown") {
+      event.preventDefault();
+      move(1);
+      return;
+    }
+    if (event.key === "k" || event.key === "ArrowUp") {
+      event.preventDefault();
+      move(-1);
+      return;
+    }
+    if (event.key === "u" || event.key === "U") {
+      if (state.message) { event.preventDefault(); setSeen(!state.message.seen); }
+      return;
+    }
+    if (event.key === "x" || event.key === "X") {
+      if (state.selectedUid) { event.preventDefault(); togglePick(state.selectedUid); }
+      return;
+    }
+    if (event.key === "f" || event.key === "F") {
+      if (state.message) { event.preventDefault(); toggleFlag(); }
+      return;
+    }
+    if (event.key === "s" || event.key === "S") {
+      if (state.message) { event.preventDefault(); els.snoozePopover.hidden = !els.snoozePopover.hidden; }
+      return;
+    }
+    if (event.key === "t" || event.key === "T") {
+      if (state.message) { event.preventDefault(); toggleTranslation(); }
+    }
+  }
+
+  function move(step) {
+    var visible = items();
+    if (!visible.length) return;
+    var index = -1;
+    for (var cursor = 0; cursor < visible.length; cursor += 1) {
+      if (visible[cursor].uid === state.selectedUid) { index = cursor; break; }
+    }
+    if (index < 0) index = step > 0 ? -1 : visible.length;
+    var next = index + step;
+    if (next < 0 || next >= visible.length) return;
+    openMessage(visible[next].uid);
+  }
+
+  /* ---- debug --------------------------------------------------------- */
+
+  // Debug mode. The page normally fails quietly: a thrown error, a letter
+  // part it did not understand or a host answer that never came leaves a
+  // frame that looks wrong with no explanation. This panel prints what the
+  // page knows about itself — the frame it was drawn in, the tokens the host
+  // sent, the shape of the last letters and every error it caught — so one
+  // screenshot from the person's machine answers the question. It is built
+  // from counts, names and the page's own sentences; it never records a
+  // letter's text, an account, a password or a login code, and the pasted
+  // login address is deliberately not part of any log line.
+  var debug = {
+    panel: null, body: null, open: false, themeCount: 0, themeNames: [],
+    scheme: "", actions: [], errors: [], letters: [], doc: null
+  };
+
+  function debugTime() {
+    return new Date().toTimeString().slice(0, 8);
+  }
+
+  function debugText(value, limit) {
+    var text = value === undefined || value === null ? "" : String(value);
+    var cap = limit || 240;
+    return text.length > cap ? text.slice(0, cap) + "…" : text;
+  }
+
+  function debugAction(action, ok, ms, message) {
+    debug.actions.push({ at: debugTime(), action: action, ok: ok, ms: ms, message: debugText(message) });
+    if (debug.actions.length > 40) debug.actions.shift();
+    if (debug.open) renderDebug();
+  }
+
+  function debugError(kind, message, source) {
+    debug.errors.push({ at: debugTime(), kind: kind, message: debugText(message), source: debugText(source) });
+    if (debug.errors.length > 20) debug.errors.shift();
+    if (debug.open) renderDebug();
+  }
+
+  // debugDocument names the last document by size and measured height only —
+  // the shape of what was drawn, never a word of it.
+  function debugDocument(bytes, height, blocks) {
+    var previous = debug.doc || {};
+    debug.doc = {
+      at: debugTime(), bytes: bytes, height: height || previous.height || 0,
+      blocks: blocks || previous.blocks || 0
+    };
+    if (debug.open) renderDebug();
+  }
+
+  function debugLetter(blocks) {
+    var kinds = {};
+    blocks.forEach(function (block) {
+      var kind = block && block.kind ? block.kind : "?";
+      kinds[kind] = (kinds[kind] || 0) + 1;
+    });
+    debug.letters.push({
+      at: debugTime(), blocks: blocks.length,
+      kinds: Object.keys(kinds).map(function (kind) { return kind + "×" + kinds[kind]; }).join(" "),
+      plain: blocks.length === 0
+    });
+    if (debug.letters.length > 8) debug.letters.shift();
+    if (debug.open) renderDebug();
+  }
+
+  window.addEventListener("error", function (event) {
+    debugError("脚本", event.message, (event.filename || "") + ":" + event.lineno + ":" + event.colno);
+  });
+  window.addEventListener("unhandledrejection", function (event) {
+    var reason = event.reason;
+    debugError("Promise", reason && reason.message ? reason.message : reason, "");
+  });
+
+  function tokenValue(name) {
+    return getComputedStyle(root).getPropertyValue(name).trim();
+  }
+
+  function renderDebug() {
+    if (!debug.body) return;
+    var frame = document.documentElement;
+    var lines = [];
+    var views = { setup: "初次设置", mail: "信件" };
+    lines.push("来信 " + state.version + " · " + (window.parent === window ? "独立文档" : "宿主里的页面") +
+      " · 视图 " + (views[state.view] || state.view || "?"));
+    lines.push("外观 " + (root.dataset.scheme || "?") + "（系统" +
+      (window.matchMedia("(prefers-color-scheme: dark)").matches ? "深色" : "浅色") +
+      "）· DPR " + (window.devicePixelRatio || 1));
+    lines.push("视口 " + window.innerWidth + "×" + window.innerHeight +
+      " · 文档 " + frame.scrollWidth + "×" + frame.scrollHeight);
+    if (frame.scrollWidth > window.innerWidth + 1) {
+      lines.push("横向溢出 " + (frame.scrollWidth - window.innerWidth) + "px：有元素比画布宽");
+    }
+    lines.push("宿主样式 " + (document.getElementById("mypaste-host-style") ? "在" : "不在") +
+      " · 滚动脚本 " + (document.getElementById("mypaste-host-lane") ? "在" : "不在"));
+    lines.push("主题 " + debug.themeCount + " 条 · 令牌 " +
+      (debug.themeNames.length ? debug.themeNames.length + " 个：" + debug.themeNames.join(" ") : "没有"));
+    lines.push("令牌值 --surface-solid=" + tokenValue("--surface-solid") +
+      " --ink=" + tokenValue("--ink") +
+      " --radius-md=" + tokenValue("--radius-md") +
+      " --font-body=" + debugText(tokenValue("--font-body"), 60));
+    if (debug.doc) {
+      lines.push("正文文档 " + (debug.doc.bytes ? bytes(debug.doc.bytes) : "无") +
+        " · 高度 " + (debug.doc.height ? debug.doc.height + "px" : "等待测量") +
+        " · 块 " + debug.doc.blocks + "（开译文时按块显示）");
+    }
+    if (debug.letters.length) {
+      lines.push("信件块 " + debug.letters.length + " 封（最近）：");
+      debug.letters.slice(-4).forEach(function (letter) {
+        lines.push("  " + letter.at + " " + (letter.plain ? "纯文本" : letter.blocks + " 块 " + letter.kinds));
+      });
+    }
+    lines.push("动作 " + debug.actions.length + " 条：");
+    debug.actions.slice(-12).forEach(function (action) {
+      lines.push("  " + action.at + " " + action.action + (action.ok ? " ok " : " 失败 ") +
+        action.ms + "ms" + (action.message ? " · " + action.message : ""));
+    });
+    lines.push("错误 " + debug.errors.length + " 条：");
+    debug.errors.slice(-10).forEach(function (error) {
+      lines.push("  " + error.at + " " + error.kind + " · " + error.message +
+        (error.source ? " · " + error.source : ""));
+    });
+    debug.body.textContent = lines.join("\n");
+  }
+
+  function openDebug(open) {
+    if (!debug.panel) {
+      debug.panel = id("debug-panel");
+      debug.body = id("debug-body");
+      id("debug-close").addEventListener("click", function () { openDebug(false); });
+      id("debug-copy").addEventListener("click", function () {
+        copyText(debug.body.textContent || "").then(function () {
+          toast("调试报告已复制");
+        }, function () {
+          toast("没能复制调试报告");
+        });
+      });
+      id("debug-reload").addEventListener("click", function () { location.reload(); });
+      id("debug-open").addEventListener("click", function () { openDebug(true); });
+    }
+    debug.open = open;
+    debug.panel.hidden = !open;
+    if (open) renderDebug();
+  }
+
+  document.addEventListener("keydown", function (event) {
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey &&
+        (event.key === "d" || event.key === "D")) {
+      event.preventDefault();
+      openDebug(!debug.open);
+    }
+  }, true);
+
+  if (location.search.indexOf("debug") >= 0 || location.hash.indexOf("debug") >= 0) {
+    openDebug(true);
+  }
+
+  /* ---- boot ---------------------------------------------------------- */
+
+  // loadState is what the page knows about the machine: the accounts the
+  // runtime holds, the preferences, and the marks. The window's accounts view
+  // owns adding and changing them; the reading view asks again when the
+  // person comes back from it, and shows the notice while there is no mailbox
+  // at all.
+  function loadState() {
+    return ask("load").then(function (data) {
+      state.version = data.version || state.version;
+      state.accounts = data.accounts || [];
+      state.prefs = data.prefs || state.prefs;
+      // A document written before the shortcut existed has no chord at all;
+      // the runtime fills the default in, and this covers a host that does
+      // not.
+      if (typeof state.prefs.switchChord !== "string") state.prefs.switchChord = DEFAULT_CHORD;
+      if (!TRANS_SERVICES.some(function (service) { return service.id === state.prefs.translateService; })) {
+        state.prefs.translateService = DEFAULT_TRANS_SERVICE;
+      }
+      state.local = normalizeLocal(data.local);
+      if (!state.accounts.length) {
+        showFormError("");
+        showView("setup");
+        return;
+      }
+      showFormError("");
+      // Coming back from the accounts page keeps the mailbox in the reader
+      // when it still exists; only a removed one falls back to the first.
+      var still = state.accounts.some(function (entry) { return entry.id === state.accountId; });
+      state.accountId = still ? state.accountId : state.accounts[0].id;
+      showMail();
+      sync();
+    }).catch(function (error) {
+      showView("setup");
+      showFormError("读取本地设置失败：" + error.message);
+    });
+  }
+
+  function boot() {
+    bind();
+    Bridge.post({ v: 1, type: "ready" });
+    loadState();
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

@@ -41,6 +41,8 @@ function one<T extends Element>(selector: string): T {
   return element;
 }
 
+const surface = one<HTMLElement>("#image-surface");
+const idle = one<HTMLElement>("#image-idle");
 const canvas = one<HTMLCanvasElement>("#image-canvas");
 const scroll = one<HTMLElement>("#image-scroll");
 const tools = [...document.querySelectorAll<HTMLButtonElement>("[data-image-tool]")];
@@ -583,4 +585,13 @@ bridge.onItem((item) => {
       setStatus(error instanceof Error ? error.message : "图片无法读取", true);
     }
   })();
+});
+
+// A menu page has no entry and no way to reach one (D-1234): the editor only
+// works from an existing picture, so the page explains where it lives rather
+// than showing a canvas it cannot fill. The host tab already names the page.
+bridge.onMenu(() => {
+  document.body.dataset.mode = "menu";
+  surface.hidden = true;
+  idle.hidden = false;
 });
