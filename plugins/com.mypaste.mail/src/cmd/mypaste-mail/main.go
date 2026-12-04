@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.2.8"
+const Version = "1.2.9"
 
 const (
 	commandRequest = "mail.call"
@@ -138,6 +138,15 @@ type messageView struct {
 	Preview string              `json:"preview,omitempty"`
 }
 
+// unreadView is one mailbox's contribution to the merged view: the mailbox's
+// identity for the row label, and the letters its last window saw unread.
+type unreadView struct {
+	Account  string        `json:"account"`
+	Name     string        `json:"name,omitempty"`
+	Address  string        `json:"address"`
+	Messages []messageView `json:"messages"`
+}
+
 type bodyView struct {
 	UID     uint32              `json:"uid"`
 	From    mailparse.Address   `json:"from"`
@@ -157,6 +166,10 @@ type answer struct {
 	Local    *store.Local  `json:"local,omitempty"`
 	Messages []messageView `json:"messages,omitempty"`
 	Total    int           `json:"total,omitempty"`
+	// Unread is the merged view: every mailbox that has a cached window, each
+	// with the letters that window saw without the seen flag. Mailboxes with
+	// nothing unread are left out.
+	Unread []unreadView `json:"unread,omitempty"`
 	// Fetched counts the messages this sync downloaded: zero means the window
 	// was already current and only flags moved. Skipped counts the older ones
 	// of a burst too wide for the window; they stay on the server.
@@ -244,6 +257,8 @@ func dispatch(ctx context.Context, repo *repository, asked request) (answer, err
 		return repo.sync(ctx, asked.ID)
 	case "older":
 		return repo.older(ctx, asked.ID)
+	case "unread":
+		return repo.unread(ctx)
 	case "message":
 		return repo.message(ctx, asked.ID, asked.UID)
 	case "translate":
@@ -950,6 +965,41 @@ func (r *repository) older(ctx context.Context, id string) (answer, error) {
 		OK: true, Messages: messages, Total: exists,
 		Fetched: fetched, AtEnd: atEnd,
 	}, nil
+}
+
+// unread answers the merged view from the windows the last syncs left. It
+// reads no server, so it costs one private-storage read and can be asked
+// whenever the page needs the count; what it reports is what each mailbox's
+// window knows, not a server-side unread total. A mailbox that has never been
+// synced contributes nothing, and one with nothing unread is left out.
+func (r *repository) unread(ctx context.Context) (answer, error) {
+	accounts, err := r.accounts(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	caches, err := r.caches(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	views := make([]unreadView, 0, len(accounts))
+	for _, account := range accounts {
+		cache := caches[account.ID]
+		messages := make([]messageView, 0, len(cache.Messages))
+		for _, entry := range cache.Messages {
+			if entry.Seen {
+				continue
+			}
+			messages = append(messages, viewOf(entry))
+		}
+		if len(messages) == 0 {
+			continue
+		}
+		views = append(views, unreadView{
+			Account: account.ID, Name: account.Name, Address: account.Address,
+			Messages: messages,
+		})
+	}
+	return answer{OK: true, Unread: views}, nil
 }
 
 // folder is the part of the IMAP client a fetch reads: what the server lists,

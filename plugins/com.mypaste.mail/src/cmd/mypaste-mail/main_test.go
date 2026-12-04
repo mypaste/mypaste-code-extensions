@@ -340,6 +340,53 @@ func TestMarkCachedFollowsTheChosenLetters(t *testing.T) {
 	}
 }
 
+func TestUnreadMergesEachMailboxWindow(t *testing.T) {
+	host := newHost(t)
+	first := store.AccountID("imap.example.com", "first@example.com")
+	second := store.AccountID("imap.example.com", "second@example.com")
+	accounts, err := store.EncodeAccounts([]store.Account{
+		{ID: first, Name: "工作", Address: "first@example.com",
+			Host: "imap.example.com", Username: "first@example.com"},
+		{ID: second, Address: "second@example.com",
+			Host: "imap.example.com", Username: "second@example.com"},
+	})
+	if err != nil {
+		t.Fatalf("encode accounts: %v", err)
+	}
+	host.files["accounts.json"] = accounts
+	caches, err := store.EncodeCaches(map[string]store.Cache{
+		first: {Messages: []store.Message{
+			{UID: 9, Subject: "读过的", Seen: true},
+			{UID: 8, Subject: "没读的", Seen: false},
+		}},
+		// This mailbox's window holds no unread letter, so it must not appear.
+		second: {Messages: []store.Message{{UID: 2, Subject: "旧信", Seen: true}}},
+	})
+	if err != nil {
+		t.Fatalf("encode caches: %v", err)
+	}
+	host.files["cache.json"] = caches
+	reply, _ := invoke(t, host, map[string]any{"action": "unread"})
+	if !reply.OK {
+		t.Fatalf("unread = %+v", reply)
+	}
+	if len(reply.Unread) != 1 {
+		t.Fatalf("groups = %+v", reply.Unread)
+	}
+	group := reply.Unread[0]
+	if group.Account != first || group.Name != "工作" || group.Address != "first@example.com" {
+		t.Errorf("group identity = %+v", group)
+	}
+	if len(group.Messages) != 1 || group.Messages[0].UID != 8 || group.Messages[0].Seen {
+		t.Errorf("group letters = %+v", group.Messages)
+	}
+	// The merged view is read from the local windows: it must not open a
+	// connection or touch the network.
+	if len(host.networked) != 0 {
+		t.Errorf("the merged view went to the network: %+v", host.networked)
+	}
+}
+
 func TestForgetCachedGivesThePagingRoomBack(t *testing.T) {
 	messages := []store.Message{{UID: 4}, {UID: 6}, {UID: 9}}
 	kept, removed := forgetCached(messages, []uint32{6, 9, 11})

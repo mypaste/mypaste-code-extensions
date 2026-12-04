@@ -48,7 +48,7 @@ GO_MOD = (PACKAGE / "src" / "go.mod").read_text(encoding="utf-8")
 ACTIONS = {
     "load", "account.save", "account.remove", "account.test", "auth.begin",
     "auth.finish", "prefs.save", "local.save", "sync", "older", "message",
-    "mark", "folders", "move", "translate",
+    "mark", "folders", "move", "translate", "unread",
 }
 
 
@@ -685,6 +685,41 @@ class PageTests(unittest.TestCase):
         self.assertIn(f'var DEFAULT_CHORD = "{declared.group(1)}";', SOURCE)
         # Clearing the chord is a supported state, not an invalid one.
         self.assertIn('NormalizeChord(prefs.SwitchChord)', STORE_GO)
+
+    def test_the_reader_returns_to_the_last_mailbox(self) -> None:
+        # The mailbox last opened is a preference: switching writes it, boot
+        # reads it, and it is carried on every prefs.save so a settings change
+        # does not erase the memory.
+        self.assertIn("function rememberAccount(", SOURCE)
+        self.assertIn("rememberAccount(nextId)", SOURCE)
+        self.assertIn("ask(\"prefs.save\", { prefs: prefsPayload() })", SOURCE)
+        self.assertIn("activeAccount: state.prefs.activeAccount", SOURCE)
+        self.assertIn("state.prefs.activeAccount", SOURCE)
+        self.assertIn('ActiveAccount string `json:"activeAccount"`', STORE_GO)
+        self.assertIn('"activeAccount":    prefs.ActiveAccount', STORE_GO)
+        # A value that is not an account id is dropped by the runtime rather
+        # than stored and silently mismatched at boot.
+        self.assertIn("accountIDPattern.MatchString(prefs.ActiveAccount)", STORE_GO)
+
+    def test_the_unread_view_merges_the_mailbox_windows(self) -> None:
+        # The merged unread view is a scope inside the reader, not a second
+        # page: the rail grows one entry when there are at least two mailboxes,
+        # a row names its mailbox, and the data comes from the local windows
+        # through one action. Opening it fetches nothing; only R (or the
+        # refresh button) fetches every mailbox, one after another.
+        self.assertIn('id="all-unread"', SOURCE)
+        self.assertIn("state.accounts.length < 2", SOURCE)
+        self.assertIn('ask("unread")', SOURCE)
+        self.assertIn('case "unread":', MAIN)
+        self.assertIn("function refreshUnreadAll(", SOURCE)
+        self.assertIn("function openMergedMessage(", SOURCE)
+        body = re.search(r"func \(r \*repository\) unread\(.*?\n\}", MAIN, re.S)
+        self.assertIsNotNone(body)
+        # The view is read from the cache and never opens a connection.
+        self.assertIn("r.caches(ctx)", body.group(0))
+        self.assertNotIn("connect(", body.group(0))
+        # A mailbox with nothing unread contributes no group.
+        self.assertIn("if len(messages) == 0 {", body.group(0))
 
     def test_the_translation_is_asked_for_one_letter_at_a_time(self) -> None:
         # Translation rides on the host proxy: the manifest names both hosts,

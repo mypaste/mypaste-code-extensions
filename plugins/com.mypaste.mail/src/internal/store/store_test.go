@@ -227,6 +227,30 @@ func TestPrefsCarryTheTranslationService(t *testing.T) {
 	}
 }
 
+func TestPrefsCarryTheLastMailbox(t *testing.T) {
+	id := AccountID("imap.gmail.com", "writer@example.com")
+	raw, err := EncodePrefs(Prefs{Limit: 40, MarkSeen: true, Preview: true,
+		SyncEvery: 15, ActiveAccount: id})
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	decoded, err := DecodePrefs(raw)
+	if err != nil || decoded.ActiveAccount != id {
+		t.Fatalf("round trip mailbox = %q, %v", decoded.ActiveAccount, err)
+	}
+	// A value that is not an account id names no mailbox, so it is dropped and
+	// the window opens on the first account instead of an unusable memory.
+	bad, err := DecodePrefs([]byte(`{"activeAccount": "../../elsewhere"}`))
+	if err != nil || bad.ActiveAccount != "" {
+		t.Errorf("bad mailbox = %q, %v", bad.ActiveAccount, err)
+	}
+	// A stored document written before this key existed still loads.
+	old, err := DecodePrefs([]byte(`{"limit": 25}`))
+	if err != nil || old.ActiveAccount != "" {
+		t.Errorf("old document = %q, %v", old.ActiveAccount, err)
+	}
+}
+
 func TestPrefsCarryTheSwitchChord(t *testing.T) {
 	prefs := DefaultPrefs()
 	if prefs.SwitchChord != DefaultSwitchChord {

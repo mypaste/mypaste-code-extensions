@@ -187,6 +187,17 @@
     color: var(--ink-soft); letter-spacing: .02em;
   }
   .shelf.on .count { color: var(--accent); }
+  /* The cross-mailbox view is a scope, not a shelf: it sits below the shelves
+     behind a rule, and appears only when there is more than one mailbox. */
+  .rail-scope { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+  /* A merged row names the mailbox it came from beside the sender: one short
+     label, never the whole address row. */
+  .row-account {
+    flex: none; max-width: 92px;
+    padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--radius-pill);
+    font-size: 10px; color: var(--ink-soft); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
   .rail-foot {
     margin-top: auto;
     padding: 12px 4px 2px;
@@ -835,6 +846,14 @@
     }
     .rail-label, .rail-foot { display: none; }
     #shelves { display: flex; align-items: center; gap: 4px; }
+    /* In the horizontal strip the scope becomes one more item, set off by a
+       rule instead of sitting below the shelves. */
+    .rail-scope {
+      display: flex; align-items: center;
+      margin: 0; padding: 0 0 0 8px;
+      border-top: 0; border-left: 1px solid var(--line);
+    }
+    .rail-scope[hidden] { display: none; }
     .shelf { padding: 6px 10px; white-space: nowrap; }
     .shelf.on::before { display: none; }
     .reader-inner { padding: 0 24px 48px; }
@@ -937,6 +956,12 @@
       <nav class="rail" aria-label="分类">
         <p class="eyebrow rail-label">收件箱</p>
         <div id="shelves"></div>
+        <div class="rail-scope" id="rail-scope" hidden>
+          <button class="shelf" id="all-unread" type="button">
+            <span class="shelf-name">全部未读</span>
+            <span class="count" id="all-unread-count"></span>
+          </button>
+        </div>
         <div class="rail-foot">
           <button class="account-btn" id="account-btn" type="button" title="切换邮箱">
             <span class="mono-badge" id="account-badge">·</span>
@@ -1222,7 +1247,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.8</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.9</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1294,10 +1319,10 @@
 
   var state = {
     view: "loading",
-    version: "1.2.8",
+    version: "1.2.9",
     accounts: [],
     accountId: "",
-    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE },
+    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
     pickerHot: 0,
     capturing: false,
     local: { flagged: {}, snoozed: {} },
@@ -1318,6 +1343,21 @@
     // a row only leaves the list when the person leaves the shelf: a row
     // vanishing under the pointer would shift every row below it.
     shelfHeld: {},
+    // scope is "account" while the shelves filter the open mailbox and
+    // "allUnread" while the merged cross-mailbox view is on screen.
+    scope: "account",
+    // unread is the merged view's data: one bucket per mailbox with a fetched
+    // window. It comes from the runtime's cache, so opening the view costs no
+    // network; only an explicit refresh fetches the mailboxes.
+    unread: [],
+    unreadBusy: false,
+    unreadError: "",
+    unreadRefreshing: false,
+    unreadProgress: "",
+    unreadSelectedKey: "",
+    // pendingOpen is the letter a click in the merged view asked for. It is
+    // opened once its mailbox's window has arrived.
+    pendingOpen: null,
     query: "",
     selectedUid: 0,
     // picked maps a uid to true for the rows a batch action will touch; the
@@ -1509,18 +1549,31 @@
     };
   }
 
-  function account() {
+  function accountById(id) {
     for (var index = 0; index < state.accounts.length; index += 1) {
-      if (state.accounts[index].id === state.accountId) return state.accounts[index];
+      if (state.accounts[index].id === id) return state.accounts[index];
     }
     return null;
   }
 
+  function account() { return accountById(state.accountId); }
+
+  // The short name a merged row uses for the mailbox it came from.
+  function accountLabel(entry) { return entry.name || entry.address; }
+
   function keyOf(uid) { return state.accountId + "|" + uid; }
+
+  function mergedKey(accountId, uid) { return accountId + "|" + uid; }
 
   function snoozedUntil(uid) { return Number(state.local.snoozed[keyOf(uid)]) || 0; }
 
   function isLater(uid) { return snoozedUntil(uid) > Date.now(); }
+
+  // laterIn is the same question for a row of the merged view, which names its
+  // mailbox rather than relying on the open one.
+  function laterIn(accountId, uid) {
+    return (Number(state.local.snoozed[mergedKey(accountId, uid)]) || 0) > Date.now();
+  }
 
   function isFlagged(uid) { return state.local.flagged[keyOf(uid)] === true; }
 
@@ -1603,10 +1656,19 @@
 
   function renderBand() {
     var current = account();
-    els.bandAccount.textContent = current ? current.address : "通过 IMAP 直接读取";
+    els.bandAccount.textContent = state.scope === "allUnread" ? "全部邮箱" :
+      (current ? current.address : "通过 IMAP 直接读取");
     if (state.view !== "mail") {
       els.syncNote.textContent = "";
       els.syncNote.classList.remove("bad");
+      return;
+    }
+    if (state.scope === "allUnread") {
+      els.syncNote.classList.toggle("bad", !!state.unreadError);
+      if (state.unreadError) els.syncNote.textContent = state.unreadError;
+      else if (state.unreadRefreshing) els.syncNote.textContent = state.unreadProgress;
+      else if (state.unreadBusy) els.syncNote.textContent = "正在读取…";
+      else els.syncNote.textContent = unreadSummary();
       return;
     }
     if (state.syncing) {
@@ -1631,13 +1693,18 @@
   function renderShelves() {
     els.shelves.textContent = "";
     SHELVES.forEach(function (shelf) {
-      var button = node("button", "shelf" + (state.shelf === shelf.id ? " on" : ""));
+      var button = node("button", "shelf" +
+        (state.scope === "account" && state.shelf === shelf.id ? " on" : ""));
       button.type = "button";
       button.dataset.shelf = shelf.id;
       button.appendChild(node("span", "shelf-name", shelf.label));
       var count = shelfItems(shelf.id).length;
       button.appendChild(node("span", "count", count ? String(count) : ""));
       button.addEventListener("click", function () {
+        // A shelf is a view of the open mailbox: choosing one leaves the
+        // merged view.
+        state.scope = "account";
+        state.unreadSelectedKey = "";
         state.shelf = shelf.id;
         state.query = "";
         els.search.value = "";
@@ -1646,11 +1713,16 @@
         holdShelf();
         var first = items()[0];
         renderShelves();
+        renderBand();
         renderList();
         if (first) openMessage(first.uid); else clearReader();
       });
       els.shelves.appendChild(button);
     });
+    // The merged view makes sense only when there is more than one mailbox.
+    els.railScope.hidden = state.accounts.length < 2;
+    els.allUnread.classList.toggle("on", state.scope === "allUnread");
+    els.allUnreadCount.textContent = unreadTotal() ? String(unreadTotal()) : "";
   }
 
   function renderAccountFoot() {
@@ -1665,6 +1737,9 @@
   /* ---- rendering: list ---------------------------------------------- */
 
   function renderList() {
+    // The merged view has its own rows, selection and foot; every line below
+    // belongs to one mailbox's window.
+    if (state.scope === "allUnread") { renderUnreadList(); return; }
     var list = els.list;
     var visible = items();
     var scroll = list.scrollTop;
@@ -1771,6 +1846,7 @@
   // whole window and the runtime persists it, so a refresh after paging keeps
   // what was loaded.
   function loadOlder() {
+    if (state.scope !== "account") return;
     if (!state.accountId || state.syncing || state.olderBusy || state.atEnd) return;
     var before = state.messages.length;
     state.olderBusy = true;
@@ -1799,10 +1875,281 @@
   // Ask for the next page when the list's foot comes into view. Chaining after
   // a page keeps a short window filled instead of leaving the foot mid-screen.
   function maybeLoadOlder() {
+    if (state.scope !== "account") return;
     if (state.view !== "mail" || !state.accountId) return;
     if (state.syncing || state.olderBusy || state.atEnd || state.olderError) return;
     if (!state.messages.length || !listNearBottom()) return;
     loadOlder();
+  }
+
+  /* ---- the merged unread view ---------------------------------------- */
+
+  // The merged view is built from what each mailbox's last sync left in its
+  // cache: opening it reads no server, and R fetches every mailbox in turn.
+  // A row names its mailbox and opens in that mailbox; the view itself never
+  // selects or marks letters across accounts.
+
+  function unreadLetters(accountId, messages) {
+    return (messages || []).filter(function (message) {
+      return message && typeof message.uid === "number" && !message.seen &&
+        !laterIn(accountId, message.uid);
+    });
+  }
+
+  function normalizeUnread(list) {
+    var groups = [];
+    (list || []).forEach(function (group) {
+      if (!group || typeof group.account !== "string") return;
+      var messages = unreadLetters(group.account, group.messages);
+      if (!messages.length) return;
+      groups.push({
+        account: group.account, name: group.name || "",
+        address: group.address || "", messages: messages
+      });
+    });
+    return groups;
+  }
+
+  function replaceUnreadGroup(entry, messages) {
+    state.unread = state.unread.filter(function (group) { return group.account !== entry.id; });
+    var letters = unreadLetters(entry.id, messages);
+    if (letters.length) {
+      state.unread.push({
+        account: entry.id, name: entry.name || "", address: entry.address || "",
+        messages: letters
+      });
+    }
+  }
+
+  // unreadRows flattens the mailboxes into one list, newest first. Each row
+  // keeps the mailbox it came from so its label and its click need nothing
+  // from the open account.
+  function unreadRows() {
+    var rows = [];
+    state.unread.forEach(function (group) {
+      var known = accountById(group.account);
+      var label = (known && (known.name || known.address)) ||
+        group.name || group.address || group.account;
+      group.messages.forEach(function (message) {
+        if (message.seen || laterIn(group.account, message.uid)) return;
+        rows.push({
+          account: group.account, label: label,
+          key: mergedKey(group.account, message.uid), message: message
+        });
+      });
+    });
+    rows.sort(function (left, right) {
+      var delta = timeOf(right.message.date) - timeOf(left.message.date);
+      if (delta) return delta;
+      return left.key < right.key ? -1 : (left.key > right.key ? 1 : 0);
+    });
+    return rows;
+  }
+
+  function unreadTotal() { return unreadRows().length; }
+
+  function unreadSummary() {
+    var rows = unreadRows();
+    if (!rows.length) return "所有邮箱都读完了";
+    var boxes = {};
+    rows.forEach(function (row) { boxes[row.account] = true; });
+    return Object.keys(boxes).length + " 个邮箱 · " + rows.length + " 封未读";
+  }
+
+  function loadUnread() {
+    if (state.unreadRefreshing) return Promise.resolve();
+    state.unreadBusy = true;
+    if (state.scope === "allUnread") { renderBand(); renderList(); }
+    return ask("unread").then(function (data) {
+      state.unreadBusy = false;
+      state.unread = normalizeUnread(data.unread);
+      if (state.scope === "allUnread") state.unreadError = "";
+      renderShelves();
+      if (state.scope === "allUnread") { renderBand(); renderList(); }
+    }).catch(function (error) {
+      state.unreadBusy = false;
+      state.unreadError = error && error.message ? error.message : "读取未读列表失败";
+      renderBand();
+      if (state.scope === "allUnread") renderList();
+    });
+  }
+
+  function renderUnreadList() {
+    var list = els.list;
+    var rows = unreadRows();
+    var scroll = list.scrollTop;
+    list.textContent = "";
+    els.listTitle.textContent = "全部未读";
+    els.listCount.textContent = rows.length ? rows.length + " 封" : "";
+    els.listError.hidden = !state.unreadError;
+    els.listErrorText.textContent = state.unreadError || "";
+    if (!rows.length) {
+      els.listEmpty.textContent = state.unreadRefreshing ? "正在收取全部邮箱…" :
+        (state.unreadBusy ? "正在读取…" : "所有邮箱都读完了。新的来信会出现在这里。");
+      els.listEmpty.hidden = false;
+    } else {
+      els.listEmpty.hidden = true;
+    }
+    rows.forEach(function (row) { list.appendChild(unreadRowNode(row)); });
+    list.scrollTop = scroll;
+    // Picking belongs to one mailbox; the merged view never picks.
+    if (els.pickBar) els.pickBar.hidden = true;
+  }
+
+  function unreadRowNode(row) {
+    var message = row.message;
+    var item = node("li", "row unread");
+    if (row.key === state.unreadSelectedKey) item.classList.add("on");
+    var button = node("button", "row-btn");
+    button.type = "button";
+    button.setAttribute("aria-label", message.subject || "（无主题）");
+    button.appendChild(node("span", "mono-badge hot", monogram(displayName(message.from))));
+
+    var main = node("span", "row-main");
+    var top = node("span", "row-top");
+    top.appendChild(node("span", "row-from", displayName(message.from)));
+    top.appendChild(node("span", "row-account", row.label));
+    var side = node("span", "row-side");
+    side.appendChild(node("span", "dot"));
+    side.appendChild(node("span", "row-time", shortTime(message.date)));
+    top.appendChild(side);
+    main.appendChild(top);
+    main.appendChild(node("span", "row-subject", message.subject || "（无主题）"));
+    if (state.prefs.preview && message.preview) {
+      main.appendChild(node("span", "row-preview", message.preview));
+    }
+    button.appendChild(main);
+    button.addEventListener("click", function () {
+      openMergedMessage(row.account, message.uid);
+    });
+    item.appendChild(button);
+    return item;
+  }
+
+  function openAllUnread() {
+    if (state.accounts.length < 2) return;
+    closeMenu();
+    state.scope = "allUnread";
+    state.unreadSelectedKey = "";
+    state.query = "";
+    els.search.value = "";
+    state.picked = {};
+    state.anchorUid = 0;
+    clearReader();
+    renderAccountFoot();
+    renderBand();
+    renderShelves();
+    renderList();
+    loadUnread();
+  }
+
+  function closeAllUnread() {
+    state.scope = "account";
+    state.unreadSelectedKey = "";
+    renderAccountFoot();
+    renderBand();
+    renderShelves();
+    renderList();
+    if (state.readerState === "idle") {
+      var first = items()[0];
+      if (first) openMessage(first.uid);
+    }
+  }
+
+  // refreshUnreadAll fetches every mailbox in turn. It is the one action that
+  // leaves the local windows, so it runs only when the person asks (R or the
+  // refresh button while the merged view is open). Each answer replaces that
+  // mailbox's rows at once; a mailbox whose server fails keeps the rows it
+  // last contributed instead of emptying the view.
+  function refreshUnreadAll() {
+    if (state.unreadRefreshing || state.unreadBusy) return Promise.resolve();
+    var accounts = state.accounts.slice();
+    if (accounts.length < 2) return Promise.resolve();
+    state.unreadRefreshing = true;
+    state.unreadError = "";
+    var failed = [];
+    var chain = Promise.resolve();
+    accounts.forEach(function (entry, index) {
+      chain = chain.then(function () {
+        state.unreadProgress = "正在收取 " + (index + 1) + "/" + accounts.length +
+          " · " + accountLabel(entry);
+        renderBand();
+        return ask("sync", { id: entry.id }).then(function (data) {
+          replaceUnreadGroup(entry, data.messages || []);
+          if (entry.id === state.accountId) {
+            state.messages = data.messages || [];
+            state.total = data.total || 0;
+            state.syncedAt = data.syncedAt || "";
+            state.skipped = data.skipped || 0;
+            state.olderError = "";
+            state.atEnd = state.total > 0 && state.messages.length >= state.total;
+          }
+          renderShelves();
+          if (state.scope === "allUnread") renderList();
+        }).catch(function (error) {
+          failed.push(accountLabel(entry) + "：" +
+            (error && error.message ? error.message : "收取失败"));
+        });
+      });
+    });
+    return chain.then(function () {
+      state.unreadRefreshing = false;
+      state.unreadProgress = "";
+      state.unreadError = failed.length === 0 ? "" :
+        (failed.length === 1 ? failed[0] : failed.length + " 个邮箱没有收取成功，例如 " + failed[0]);
+      renderBand();
+      renderShelves();
+      if (state.scope === "allUnread") renderList();
+      if (failed.length) toast("部分邮箱没有收取成功");
+    });
+  }
+
+  function moveMerged(step) {
+    var rows = unreadRows();
+    if (!rows.length) return;
+    var index = -1;
+    for (var cursor = 0; cursor < rows.length; cursor += 1) {
+      if (rows[cursor].key === state.unreadSelectedKey) { index = cursor; break; }
+    }
+    if (index < 0) index = step > 0 ? -1 : rows.length;
+    var next = index + step;
+    if (next < 0 || next >= rows.length) return;
+    state.unreadSelectedKey = rows[next].key;
+    renderList();
+    var selected = els.list.querySelector(".row.on");
+    if (selected) selected.scrollIntoView({ block: "nearest" });
+  }
+
+  function openSelectedMerged() {
+    var rows = unreadRows();
+    for (var index = 0; index < rows.length; index += 1) {
+      if (rows[index].key === state.unreadSelectedKey) {
+        openMergedMessage(rows[index].account, rows[index].message.uid);
+        return;
+      }
+    }
+  }
+
+  // openMergedMessage takes the reader into the letter's own mailbox, on the
+  // unread shelf. Another mailbox's window is not in memory yet, so the letter
+  // is opened once that mailbox's sync answers.
+  function openMergedMessage(accountId, uid) {
+    if (!accountId || !uid) return;
+    state.scope = "account";
+    state.unreadSelectedKey = "";
+    state.shelf = "unread";
+    state.query = "";
+    els.search.value = "";
+    state.selectedUid = 0;
+    if (accountId !== state.accountId) {
+      state.pendingOpen = { account: accountId, uid: uid };
+      selectAccount(accountId);
+      return;
+    }
+    holdShelf();
+    renderShelves();
+    renderBand();
+    openMessage(uid);
   }
 
   function rowNode(message) {
@@ -3311,6 +3658,14 @@
       renderBand();
       renderShelves();
       renderList();
+      // A row of the merged view that named another mailbox opens once that
+      // mailbox's window is here; a letter the server no longer lists is gone.
+      if (state.pendingOpen) {
+        var pending = state.pendingOpen;
+        state.pendingOpen = null;
+        if (findMessage(pending.uid)) openMessage(pending.uid);
+        else toast("那封信已经不在收件箱里了");
+      }
       // A refresh that brings nothing new for the open letter leaves it
       // untouched: redrawing would drop the reader's scroll and selection.
       if (openLetterKey() !== openLetter) renderReader();
@@ -3321,11 +3676,14 @@
       // A window shorter than the list area asks for its next page at once;
       // otherwise this is a no-op until the person scrolls.
       maybeLoadOlder();
+      // The rail's merged count follows the window this sync just replaced.
+      if (state.accounts.length > 1) loadUnread();
       scheduleAutoSync();
     }).catch(function (error) {
       state.syncing = false;
       lastSyncedAt = Date.now();
       state.syncError = error.message;
+      state.pendingOpen = null;
       renderBand();
       renderList();
       renderReader();
@@ -3354,6 +3712,8 @@
   function quietEnoughToFetch() {
     if (document.visibilityState === "hidden") return false;
     if (state.view !== "mail" || !state.accountId || state.syncing) return false;
+    // The merged view fetches every mailbox only when the person asks.
+    if (state.scope !== "account") return false;
     if (!els.sheet.hidden) return false;
     var active = document.activeElement;
     if (!active) return true;
@@ -3484,9 +3844,19 @@
     savePrefs({ switchChord: chord });
   }
 
+  /* The mailbox the reader last opened is a preference, so the next window
+     (or the next launch) comes back to it instead of the first one. It is
+     written quietly: switching mailboxes must not redraw the settings sheet. */
+  function rememberAccount(id) {
+    if (!id || state.prefs.activeAccount === id) return;
+    state.prefs.activeAccount = id;
+    ask("prefs.save", { prefs: prefsPayload() }).catch(function () {});
+  }
+
   function selectAccount(nextId) {
     if (!nextId || nextId === state.accountId) return;
     state.accountId = nextId;
+    rememberAccount(nextId);
     state.messages = [];
     state.total = 0;
     state.olderBusy = false;
@@ -3525,13 +3895,21 @@
     els.sheet.hidden = true;
   }
 
-  function savePrefs(changes) {
+  /* Every prefs.save carries the whole document; a field left out is a field
+     the runtime would erase. */
+  function prefsPayload(changes) {
     var next = {
       limit: state.prefs.limit, markSeen: state.prefs.markSeen,
       preview: state.prefs.preview, syncEvery: state.prefs.syncEvery,
-      switchChord: state.prefs.switchChord, translateService: state.prefs.translateService
+      switchChord: state.prefs.switchChord, translateService: state.prefs.translateService,
+      activeAccount: state.prefs.activeAccount || ""
     };
-    Object.assign(next, changes);
+    Object.assign(next, changes || {});
+    return next;
+  }
+
+  function savePrefs(changes) {
+    var next = prefsPayload(changes);
     return ask("prefs.save", { prefs: next }).then(function (data) {
       state.prefs = data.prefs || next;
       renderSettings();
@@ -3565,12 +3943,18 @@
       "pref-limit", "pref-sync", "pref-seen", "pref-preview",
       "pref-trans-service",
       "switch-chord", "switch-edit", "picker", "picker-list", "picker-chord",
+      "rail-scope", "all-unread", "all-unread-count",
       "about-version", "about-keys", "toast"
     ];
     names.forEach(function (name) {
       els[name.replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); })] = id(name);
     });
-    els.refresh.addEventListener("click", function () { sync(); });
+    els.refresh.addEventListener("click", function () {
+      // In the merged view a refresh means every mailbox, not just the open one.
+      if (state.scope === "allUnread") { refreshUnreadAll(); return; }
+      sync();
+    });
+    els.allUnread.addEventListener("click", function () { openAllUnread(); });
     els.settings.addEventListener("click", openSettings);
     els.pickRead.addEventListener("click", function () { markPicked(pickedUids(), true); });
     els.pickUnread.addEventListener("click", function () { markPicked(pickedUids(), false); });
@@ -3748,6 +4132,8 @@
       if (typing && target !== els.search) return;
       if (typing && target === els.search) { target.blur(); return; }
       if (state.view !== "mail") return;
+      // Escape leaves the merged view before it closes a letter or a selection.
+      if (state.scope === "allUnread") { closeAllUnread(); return; }
       if (pickedUids().length) { clearPicked(); return; }
       clearReader();
       return;
@@ -3761,7 +4147,16 @@
       els.search.select();
       return;
     }
-    if (event.key === "r" || event.key === "R") { event.preventDefault(); sync(); return; }
+    if (event.key === "r" || event.key === "R") {
+      event.preventDefault();
+      if (state.scope === "allUnread") refreshUnreadAll(); else sync();
+      return;
+    }
+    if (event.key === "Enter" && state.scope === "allUnread") {
+      event.preventDefault();
+      openSelectedMerged();
+      return;
+    }
     if (state.readerState !== "ready" && event.key !== "j" && event.key !== "k" &&
       event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
 
@@ -3797,6 +4192,7 @@
   }
 
   function move(step) {
+    if (state.scope === "allUnread") { moveMerged(step); return; }
     var visible = items();
     if (!visible.length) return;
     var index = -1;
@@ -3984,18 +4380,29 @@
         state.prefs.translateService = DEFAULT_TRANS_SERVICE;
       }
       state.local = normalizeLocal(data.local);
+      // The merged view needs a second mailbox; dropping below two leaves it.
+      if (state.accounts.length < 2) state.scope = "account";
       if (!state.accounts.length) {
         showFormError("");
         showView("setup");
         return;
       }
       showFormError("");
-      // Coming back from the accounts page keeps the mailbox in the reader
-      // when it still exists; only a removed one falls back to the first.
-      var still = state.accounts.some(function (entry) { return entry.id === state.accountId; });
-      state.accountId = still ? state.accountId : state.accounts[0].id;
+      // The reader comes back to the mailbox it last showed: the one already
+      // in memory when coming back from the accounts page, otherwise the id
+      // saved with the preferences. Only when neither names a mailbox that
+      // still exists does it fall back to the first.
+      var last = state.prefs.activeAccount || "";
+      var known = function (id) {
+        return !!id && state.accounts.some(function (entry) { return entry.id === id; });
+      };
+      state.accountId = known(state.accountId) ? state.accountId :
+        (known(last) ? last : state.accounts[0].id);
       showMail();
       sync();
+      // The rail's count comes from the windows the last session left, so it
+      // is there before this session's first sync answers.
+      if (state.accounts.length > 1) loadUnread();
     }).catch(function (error) {
       showView("setup");
       showFormError("读取本地设置失败：" + error.message);

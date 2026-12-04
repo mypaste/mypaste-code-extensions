@@ -125,6 +125,10 @@ type Prefs struct {
 	// answers when it fails. Translation itself is asked for per letter from
 	// the reader's toolbar, never applied in bulk.
 	TranslateService string `json:"translateService"`
+	// ActiveAccount is the mailbox the window opens with. The page writes the
+	// id on every switch; one that no longer names an account is ignored and
+	// the first mailbox is used instead.
+	ActiveAccount string `json:"activeAccount"`
 }
 
 // Local holds the marks that belong to this machine, not to the server. Keys
@@ -348,6 +352,7 @@ type prefsJSON struct {
 	SyncEvery        *int    `json:"syncEvery"`
 	SwitchChord      *string `json:"switchChord"`
 	TranslateService *string `json:"translateService"`
+	ActiveAccount    *string `json:"activeAccount"`
 }
 
 // DecodePrefs reads the stored preferences, applying defaults for keys a
@@ -379,6 +384,9 @@ func DecodePrefs(raw []byte) (Prefs, error) {
 	if decoded.TranslateService != nil {
 		prefs.TranslateService = *decoded.TranslateService
 	}
+	if decoded.ActiveAccount != nil {
+		prefs.ActiveAccount = *decoded.ActiveAccount
+	}
 	return NormalizePrefs(prefs)
 }
 
@@ -403,6 +411,12 @@ func NormalizePrefs(prefs Prefs) (Prefs, error) {
 	}
 	prefs.SwitchChord = chord
 	prefs.TranslateService = translate.NormalizeService(prefs.TranslateService)
+	// An id of another shape names no mailbox this runtime writes, so keep the
+	// document clean rather than remembering something the boot cannot use.
+	prefs.ActiveAccount = strings.TrimSpace(prefs.ActiveAccount)
+	if !accountIDPattern.MatchString(prefs.ActiveAccount) {
+		prefs.ActiveAccount = ""
+	}
 	return prefs, nil
 }
 
@@ -471,6 +485,7 @@ func EncodePrefs(prefs Prefs) ([]byte, error) {
 		"limit": prefs.Limit, "markSeen": prefs.MarkSeen, "preview": prefs.Preview,
 		"syncEvery": prefs.SyncEvery, "switchChord": prefs.SwitchChord,
 		"translateService": prefs.TranslateService,
+		"activeAccount":    prefs.ActiveAccount,
 	})
 }
 
