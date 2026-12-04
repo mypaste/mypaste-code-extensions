@@ -10,10 +10,6 @@
   "playback": "stream",
   "permissions": {
     "network": [
-      "c.y.qq.com",
-      "u.y.qq.com",
-      "y.qq.com",
-      "y.gtimg.cn",
       "*.qq.com",
       "*.gtimg.cn",
       "*.githubusercontent.com",
@@ -29,7 +25,16 @@
       "zrcdy.dpdns.org",
       "api.music.lerd.dpdns.org",
       "api.cenguigui.cn",
-      "cyapi.top"
+      "cyapi.top",
+      "*.haitangw.net",
+      "*.haitangw.cc",
+      "*.sayqz.com",
+      "*.zddyr.top",
+      "api.xcvts.cn",
+      "api.s01s.cn",
+      "oiapi.net",
+      "*.wwwweb.top",
+      "*.nianxinxz.com"
     ]
   },
   "settings": [
