@@ -25,7 +25,7 @@ import { foldJson, type FoldedDocument } from "./fold";
 import { describeJsonError, formatJson } from "./format";
 import { highlightInto, type Language } from "./highlight";
 import { lint, positionOf, type Diagnostic } from "./lint";
-import { parseJson, type JsonValue } from "./json";
+import { parseJson, readJsonDocument, type JsonValue } from "./json";
 import { describeTree, renderTree } from "./tree";
 import { jsonToTypeScript } from "./typescript";
 import { jsonToXml } from "./xml";
@@ -62,12 +62,9 @@ const outputLint = one<HTMLElement>("#output-lint");
 const copyOutput = one<HTMLButtonElement>("#copy-output");
 const filter = one<HTMLInputElement>("#filter");
 const filterRun = one<HTMLButtonElement>("#filter-run");
-const workbench = one<HTMLElement>("#workbench");
-const treePane = one<HTMLElement>("#tree-pane");
-const treeHost = one<HTMLElement>("#tree");
-const treeMeta = one<HTMLParagraphElement>("#tree-meta");
+const tree = one<HTMLElement>("#tree");
+const treeToggle = one<HTMLButtonElement>("#tree-toggle");
 const viewToggle = one<HTMLButtonElement>("#view-toggle");
-const viewToggleLabel = one<HTMLElement>("#view-toggle-label");
 
 const bridge = connectSurface();
 
@@ -102,7 +99,9 @@ let pasted: { title: string; text: string; language: Language } | null = null;
  * around it rather than inside it.
  */
 async function formatDocument(text: string): Promise<string> {
-  const formatted = await formatJson(decodeEscapes(text));
+  // JSONP is formatted inside its call: the callback is transport and stays in
+  // the entry, while the result is the JSON it carries.
+  const formatted = await formatJson(decodeEscapes(readJsonDocument(text).text));
   return preserveEscapes ? escapeNonAscii(formatted) : formatted;
 }
 
@@ -356,8 +355,12 @@ function hideOutput(): void {
   derived = "";
   foldable = null;
   folded = false;
+  failing = false;
+  setStale(false);
   updateFoldControl();
   output.dataset.state = "empty";
+  output.dataset.tree = "false";
+  tree.hidden = true;
   outputTitle.textContent = "结果";
   outputMeta.textContent = "";
   resultPane.set("");
@@ -466,6 +469,7 @@ function writeResult(rendered: Rendered, live: boolean): void {
     resultPane.sync();
   }
   copyOutput.disabled = rendered.text === "";
+  refreshResultView();
 }
 
 /** The status line for an action that could not produce a result. */
@@ -478,7 +482,9 @@ function failureStatus(action: ActionName, error: unknown): string {
       const { line, column } = positionOf(editor.value, diagnostic.start);
       return `无法${verb}：第 ${line} 行第 ${column} 列 · ${diagnostic.message}`;
     }
-    return `无法${verb}：${describeJsonError(error, editor.value)}`;
+    const document = readJsonDocument(editor.value);
+    const base = editor.value.slice(0, document.offset);
+    return `无法${verb}：${describeJsonError(error, document.text, base)}`;
   }
   const detail = error instanceof Error ? error.message : "未知错误";
   if (action === "filter") return `过滤失败：${detail}`;
@@ -487,6 +493,17 @@ function failureStatus(action: ActionName, error: unknown): string {
 
 /** Whether the current action last failed, so a good preview can say it works. */
 let failing = false;
+/** Whether a live refresh gave up, leaving the result one edit behind. */
+let stale = false;
+const STALE_STATUS = "结果停在上一份：原始数据里有错误，修好后会自动跟上。";
+
+// The staleness is the page's own state, so it rides beside the view on the
+// document element rather than in a hidden variable the page cannot show.
+function setStale(next: boolean): void {
+  stale = next;
+  if (next) document.documentElement.dataset.stale = "true";
+  else delete document.documentElement.dataset.stale;
+}
 
 /**
  * Runs one action: derives its result from the entry and makes it the thing
@@ -510,6 +527,7 @@ async function applyAction(action: ActionName, note?: string): Promise<void> {
   }
   if (token !== writeToken) return;
   failing = false;
+  setStale(false);
   writeResult(rendered, false);
   setStatus(note ?? ACTION_STATUS[action]);
 }
@@ -543,9 +561,11 @@ async function refreshPreview(): Promise<void> {
   try {
     rendered = await derive(action);
   } catch {
+    setStale(true);
     return;
   }
   if (token !== writeToken || active !== action) return;
+  setStale(false);
   writeResult(rendered, true);
   if (failing) {
     failing = false;
@@ -572,12 +592,16 @@ editor.addEventListener("input", () => {
 outputInput.addEventListener("input", () => {
   active = null;
   pasted = null;
+  failing = false;
+  setStale(false);
   cancelPreview();
   derived = outputInput.value;
   folded = false;
   foldable = foldJson(derived);
   updateFoldControl();
   resultPane.render();
+  output.dataset.tree = "false";
+  tree.hidden = true;
   output.dataset.state = derived === "" ? "empty" : "filled";
   if (derived === "") {
     outputTitle.textContent = "结果";
@@ -589,41 +613,66 @@ outputInput.addEventListener("input", () => {
 });
 
 /**
- * The page has two faces, and the reader picks which one by reading: the tree
- * shows the entry's structure, the workbench edits its text. The view is the
- * page's own state; the document is always the same one.
+ * One document, three readings: the formatted result (the default and the
+ * page's whole purpose), the same result as structure, and the entry beside
+ * the result for comparison. The reading is the page's own state; the
+ * document is always the same one.
  */
-type View = "preview" | "data";
-let view: View = "data";
+type View = "code" | "tree" | "data";
+let view: View = "code";
 
+/** A reading is a switch: pressing its button again returns to the result. */
 function setView(next: View): void {
   view = next;
   document.documentElement.dataset.view = next;
-  workbench.hidden = next === "preview";
-  treePane.hidden = next !== "preview";
-  // The switch names where the next click goes, so the tree and the text are
-  // never both on screen for the reader to compare.
-  viewToggleLabel.textContent = next === "preview" ? "原始数据" : "预览";
-  const hint = next === "preview" ? "查看可编辑的原始数据" : "查看可折叠的预览";
-  viewToggle.title = hint;
-  viewToggle.setAttribute("aria-label", hint);
-  viewToggle.setAttribute("aria-pressed", String(next === "preview"));
+  treeToggle.setAttribute("aria-pressed", String(next === "tree"));
+  viewToggle.setAttribute("aria-pressed", String(next === "data"));
+  // The editor, and the lint that lives in it, is hidden outside the
+  // comparison: the status line is the only place left to say the result is
+  // one edit behind.
+  if (next !== "data" && stale) {
+    setStatus(STALE_STATUS);
+  }
+  if (next === "tree" && folded) {
+    folded = false;
+    updateFoldControl();
+    resultPane.set(derived, undefined, true);
+  }
+  refreshResultView();
 }
 
 /**
- * Paints the entry as a tree and returns the parse problem when there is no
- * tree to paint, so the caller can keep the raw panes and say why.
+ * Paints the result as a tree when it is JSON and says whether it did. The
+ * tree reads the result, never the entry: the page shows what the current
+ * action produced.
  */
-function paintTree(): string | null {
+function paintResultTree(): boolean {
+  if (derived === "") return false;
   let value: JsonValue;
   try {
-    value = parseJson(editor.value);
-  } catch (error) {
-    return describeJsonError(error, editor.value);
+    value = parseJson(derived);
+  } catch {
+    return false;
   }
-  const painted = renderTree(value, treeHost);
-  treeMeta.textContent = `${describeTree(value)} · ${painted.nodes} 个节点`;
-  return null;
+  const painted = renderTree(value, tree);
+  outputMeta.textContent = `${describeTree(value)} · ${painted.nodes} 个节点`;
+  return true;
+}
+
+/**
+ * Puts the result on screen the way the current reading asks for: the tree
+ * when the tree is open, the highlighted document otherwise (alone, or beside
+ * the entry in the comparison).
+ */
+function refreshResultView(): void {
+  const painting = view === "tree";
+  outputInput.readOnly = painting;
+  const painted = painting && paintResultTree();
+  output.dataset.tree = String(painted);
+  tree.hidden = !painted;
+  if (!painted) {
+    outputMeta.textContent = derived === "" ? "" : describe(derived);
+  }
 }
 
 async function load(text: string, title: string): Promise<void> {
@@ -633,20 +682,23 @@ async function load(text: string, title: string): Promise<void> {
   clearWhenEmpty();
   active = "format";
 
+  setView("code");
+
   if (text.trim() === "") {
     // An entry of only whitespace has nothing to show or copy.
     setEditor("");
     clearWhenEmpty();
-    setView("data");
-    setStatus("条目为空；粘贴内容会转换后写在右侧。");
+    setStatus("条目为空；粘贴内容会转换后写进结果。");
     return;
   }
 
-  // A JSON entry opens as its tree; one that does not parse stays in the
-  // editor, which is the pane that can say what is wrong with it.
-  setView(paintTree() === null ? "preview" : "data");
-
-  await applyAction("format");
+  const call = readJsonDocument(text).jsonp;
+  await applyAction(
+    "format",
+    call === null
+      ? undefined
+      : `已识别 JSONP（回调 ${call.callback}）：右侧是其中的 JSON，原始数据保留完整调用。`,
+  );
 }
 
 function applyFold(): void {
@@ -667,10 +719,27 @@ function resultText(value: unknown): string {
 
 const KIND_LABEL: Record<PasteKind, string> = {
   json: "JSON",
+  jsonp: "JSONP",
   "url-params": "URL 参数",
   xml: "XML",
   yaml: "YAML",
 };
+
+/**
+ * The grammar an unconverted paste is coloured with. The right pane is a code
+ * pane like the left one: text that is not convertible is still shown in the
+ * language it is written in, so a JSON value or a JSONP call keeps its colour
+ * instead of falling back to plain ink.
+ */
+function pasteLanguage(text: string): Language {
+  if (readJsonDocument(text).jsonp !== null) return "json";
+  try {
+    parseJson(text);
+    return "json";
+  } catch {
+    return "plain";
+  }
+}
 
 function shapeResult(text: string): string {
   return preserveEscapes ? escapeNonAscii(text) : decodeEscapes(text);
@@ -688,6 +757,9 @@ function applyPaste(): void {
 // the converted document lands on the right and the entry keeps what it had.
 // Pasting into the result pane is an ordinary edit.
 async function handlePaste(text: string): Promise<void> {
+  // A single reading hides the entry, so a paste there is also the document:
+  // the comparison must always find the pasted source on its left.
+  if (view !== "data" && editor.value.trim() === "") setEditor(text);
   const mine = ++writeToken;
   setStatus("正在识别粘贴内容…");
   const attempt = await convertPaste(text);
@@ -702,8 +774,8 @@ async function handlePaste(text: string): Promise<void> {
 
   const reason = attempt.status === "failed"
     ? `识别为 ${KIND_LABEL[attempt.kind]}，但转换失败：${attempt.message}`
-    : "不是可识别的 JSON、URL 参数、XML 或 YAML";
-  pasted = { title: "粘贴内容", text, language: "plain" };
+    : "不是可识别的 JSON、JSONP、URL 参数、XML 或 YAML";
+  pasted = { title: "粘贴内容", text, language: pasteLanguage(text) };
   applyPaste();
   setStatus(`${reason}；粘贴内容原样放在右侧。`);
 }
@@ -715,6 +787,42 @@ editor.addEventListener("paste", (event) => {
   void handlePaste(text);
 });
 
+document.addEventListener("paste", (event) => {
+  if (view === "data") return;
+  const text = event.clipboardData?.getData("text/plain") ?? "";
+  if (text === "") return;
+  event.preventDefault();
+  void handlePaste(text);
+});
+
+// The comparison scrolls as one document: moving either pane moves the other
+// by the same fraction, so a line found on the left is under the eye on the
+// right. The flag keeps the two scroll events from chasing each other.
+let syncingScroll = false;
+
+function syncScroll(from: HTMLTextAreaElement, to: HTMLTextAreaElement): void {
+  if (syncingScroll || view !== "data") return;
+  const fromMax = from.scrollHeight - from.clientHeight;
+  const toMax = to.scrollHeight - to.clientHeight;
+  if (fromMax <= 0 || toMax <= 0) return;
+  const target = Math.round((from.scrollTop / fromMax) * toMax);
+  if (Math.abs(target - to.scrollTop) < 1) return;
+  syncingScroll = true;
+  to.scrollTop = target;
+  requestAnimationFrame(() => {
+    syncingScroll = false;
+  });
+}
+
+editor.addEventListener("scroll", () => {
+  sourcePane.sync();
+  syncScroll(editor, outputInput);
+});
+outputInput.addEventListener("scroll", () => {
+  resultPane.sync();
+  syncScroll(outputInput, editor);
+});
+
 async function copy(text: string, what: string): Promise<void> {
   if (text === "") return;
   const answer = await bridge.copy(text);
@@ -724,26 +832,35 @@ async function copy(text: string, what: string): Promise<void> {
   setStatus(answer.ok ? done : `复制失败：${answer.message ?? "宿主没有响应"}`);
 }
 
-// The tree reads the entry; anything that is not JSON keeps the editor, which
-// is already pointing at the character that breaks it.
+// The tree and the comparison are readings of the result, each opened and
+// closed by its own switch; anything that is not JSON keeps the formatted
+// document, which is already pointing at the character that breaks it. A
+// failure that is still on the status line stays there: switching readings
+// must not hide why the result stopped following the entry.
+const RESULT_HINT = "格式化结果：点「树视图」只看结构，点「原始数据」左右对照。";
+
+treeToggle.addEventListener("click", () => {
+  if (view === "tree") {
+    setView("code");
+    if (!failing && !stale) setStatus(RESULT_HINT);
+    return;
+  }
+  setView("tree");
+  if (!failing && !stale) setStatus("树视图：只看结构，再点一次回到格式化结果。");
+});
+
 viewToggle.addEventListener("click", () => {
-  if (view === "preview") {
-    setView("data");
-    setStatus("原始数据：两侧都能编辑，改动会重新排版右侧。");
+  if (view === "data") {
+    setView("code");
+    if (!failing && !stale) setStatus(RESULT_HINT);
     return;
   }
+  setView("data");
   if (editor.value.trim() === "") {
-    // Nothing to read yet: the empty state already says what to do.
-    setStatus("条目为空；粘贴 JSON 后再看预览。");
-    return;
+    setStatus("条目为空：在左侧输入或粘贴，结果会写进右侧。");
+  } else if (!failing) {
+    setStatus("原始数据：两侧都能编辑，滚动一起走。");
   }
-  const problem = paintTree();
-  if (problem !== null) {
-    setStatus(`无法预览：${problem}`);
-    return;
-  }
-  setView("preview");
-  setStatus("预览：点结构可以展开或折叠；「原始数据」回到可编辑的正文。");
 });
 
 copyJson.addEventListener("click", () => {
@@ -808,17 +925,124 @@ hideOutput();
 updateMeta();
 sourcePane.render();
 clearWhenEmpty();
+setView("code");
 
 bridge.onItem(({ item }) => {
   void load(item.text, item.title);
 });
 
 // A menu page has no entry (D-1234): the reader types or pastes JSON into the
-// left pane and the copy writes both the clipboard and a new record. The host
-// tab already names the page, so the header says how to start instead of
-// waiting for an item that will never come.
+// left pane and the copy writes both the clipboard and a new record. The sheet
+// is unnamed until something is pasted, like the code editor's, and the status
+// line says how to start instead of waiting for an item that will never come.
 bridge.onMenu(() => {
   document.body.dataset.mode = "menu";
-  summary.textContent = "粘贴或输入 JSON；复制会记成一条新记录";
-  editor.focus();
+  summary.textContent = "未命名";
+  setStatus("粘贴或输入 JSON；复制结果会记成一条新记录。");
+});
+
+/**
+ * What this page carries into a detached window (D-1252): the entry the
+ * reader is working on and the view choices made around it. The invoked item,
+ * the theme and the stored settings stay with the host and are never part of
+ * it; a paste's clipboard conversion is not reader state either.
+ */
+interface Draft {
+  v: 1;
+  text: string;
+  view: View;
+  folded: boolean;
+  preserveEscapes: boolean;
+  wrapping: boolean;
+  filter: string;
+  action: ActionName | null;
+}
+
+/** This page's own ceilings, so a carried value cannot outgrow the page. */
+const MAX_DRAFT_TEXT = 4_000_000;
+const MAX_DRAFT_FILTER = 4_000;
+
+const ACTION_NAMES: readonly ActionName[] = ["format", "minify", "xml", "typescript", "filter"];
+const VIEWS: readonly View[] = ["code", "tree", "data"];
+
+/** The current working state, or `null` when there is nothing worth carrying. */
+function draftState(): Draft | null {
+  const untouched = editor.value === "" && view === "code" && !folded &&
+    !preserveEscapes && wrapping && filter.value === "" && active === null;
+  if (untouched) return null;
+  if (editor.value.length > MAX_DRAFT_TEXT || filter.value.length > MAX_DRAFT_FILTER) {
+    // A draft the page would refuse to read is worse than none: leave it.
+    return null;
+  }
+  return {
+    v: 1,
+    text: editor.value,
+    view,
+    folded,
+    preserveEscapes,
+    wrapping,
+    filter: filter.value,
+    action: active,
+  };
+}
+
+/**
+ * Reads a carried draft, or `null` when it is not this page's shape. The host
+ * is only a carrier, so the value is untrusted: every field must be the right
+ * type and within this page's own limits, or the page stays exactly as it was.
+ */
+function parseDraft(value: unknown): Draft | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (record.v !== 1) return null;
+  const { text, view, folded, preserveEscapes, wrapping, filter, action } = record;
+  if (typeof text !== "string" || text.length > MAX_DRAFT_TEXT) return null;
+  if (typeof view !== "string" || !VIEWS.includes(view as View)) return null;
+  if (typeof folded !== "boolean" || typeof preserveEscapes !== "boolean" ||
+    typeof wrapping !== "boolean") return null;
+  if (typeof filter !== "string" || filter.length > MAX_DRAFT_FILTER) return null;
+  if (action !== null && (typeof action !== "string" ||
+    !ACTION_NAMES.includes(action as ActionName))) {
+    return null;
+  }
+  return {
+    v: 1,
+    text,
+    view: view as View,
+    folded,
+    preserveEscapes,
+    wrapping,
+    filter,
+    action: action as ActionName | null,
+  };
+}
+
+/**
+ * Restores a carried draft from its own data (D-1252): the panes and their
+ * settings are set directly, then the result is derived again from the entry.
+ * No runtime is asked to redo the work, and no host message is sent.
+ */
+async function applyDraft(draft: Draft): Promise<void> {
+  cancelPreview();
+  setWrapping(draft.wrapping);
+  setPreserveEscapes(draft.preserveEscapes);
+  filter.value = draft.filter;
+  setEditor(draft.text);
+  hideOutput();
+  clearWhenEmpty();
+  if (draft.action === null) {
+    // Nothing was derived in the old window either; the entry and its view
+    // are all there was to carry.
+    setView(draft.view);
+    return;
+  }
+  await applyAction(draft.action);
+  setView(draft.view);
+  if (draft.folded) applyFold();
+}
+
+bridge.setDraftProvider(draftState);
+bridge.onDraft((value) => {
+  const draft = parseDraft(value);
+  if (draft !== null) void applyDraft(draft);
 });

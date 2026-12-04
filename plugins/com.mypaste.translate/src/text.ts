@@ -33,23 +33,56 @@ export interface WordEntry {
   senses: WordSense[];
 }
 
+/** One pronunciation, labelled by accent when the dictionary names one. */
+export interface WordPhonetic {
+  label: string;
+  value: string;
+}
+
 export interface WordCard {
   term: string;
-  phonetic: string;
+  phonetics: WordPhonetic[];
   translit: string;
   translation: string;
   entries: WordEntry[];
+  dictionary: string;
   source: string;
   target: string;
 }
 
 export interface ReadingSettings {
+  provider: string;
   target: string;
+  model: string;
+}
+
+/** One model a translation service offers. */
+export interface ModelInfo {
+  id: string;
+  name: string;
+}
+
+/** One translation service exactly as the runtime declares it. */
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  description: string;
+  targets: string[];
+  models: ModelInfo[];
+  defaultModel: string;
+  /** A setup sentence for a service the reader must fill in first. */
+  note: string;
+}
+
+/** The runtime's answer to translate.settings: the choice plus the choices. */
+export interface SettingsAnswer {
+  settings: ReadingSettings;
+  providers: ProviderInfo[];
 }
 
 /**
- * The offered directions. The page owns this list; the runtime only checks
- * the shape of the code, so adding a language here is enough.
+ * The offered directions. The runtime owns which services accept which
+ * direction; this table only names each code for the reader.
  */
 export const TARGETS: { code: string; label: string }[] = [
   { code: "auto", label: "自动" },
@@ -64,7 +97,16 @@ export const TARGETS: { code: string; label: string }[] = [
   { code: "pt", label: "Português" },
   { code: "ru", label: "Русский" },
   { code: "it", label: "Italiano" },
+  { code: "ar", label: "العربية" },
+  { code: "nl", label: "Nederlands" },
+  { code: "th", label: "ไทย" },
+  { code: "vi", label: "Tiếng Việt" },
 ];
+
+/** targetLabel names a direction; an unknown code reads as itself. */
+export function targetLabel(code: string): string {
+  return TARGETS.find((entry) => entry.code === code)?.label ?? code;
+}
 
 /** The one syntax a language code may take before it reaches the runtime. */
 const TARGET_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z]{2,8})?$/;
@@ -169,6 +211,75 @@ export function tokenizeFallback(text: string): WordSpan[] {
   return spans;
 }
 
+/**
+ * The glossary's stop list: the function words every sentence carries, so a
+ * list of them would teach the reader nothing. It is short on purpose — the
+ * page ranks the entry's own words rather than carrying a frequency
+ * dictionary — and only whole words match.
+ */
+const STOPWORDS = new Set([
+  "the", "and", "but", "for", "nor", "yet", "not", "you", "your", "yours",
+  "our", "ours", "their", "theirs", "his", "her", "hers", "its", "him", "she",
+  "they", "them", "this", "that", "these", "those", "there", "here", "where",
+  "when", "while", "what", "which", "who", "whom", "whose", "why", "how",
+  "are", "was", "were", "been", "being", "has", "have", "had", "does", "did",
+  "doing", "will", "would", "can", "could", "should", "shall", "may", "might",
+  "must", "than", "then", "too", "very", "just", "also", "into", "onto",
+  "over", "under", "about", "after", "before", "again", "once", "only",
+  "through", "between", "because", "against", "during", "without",
+  "some", "any", "all", "each", "every", "both", "few", "more", "most",
+  "other", "such", "own", "same", "with", "from", "out", "off", "per", "via",
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+]);
+
+/** The dictionary the word card reads only takes English headwords. */
+const HEADWORD = /^[A-Za-z][A-Za-z'’-]*$/;
+
+/**
+ * keywordCandidates ranks the entry's own words: a word used twice outranks a
+ * word used once, a longer word outranks a shorter one, and a stop word never
+ * appears. Chinese and other scripts are left out because the dictionary
+ * behind the word card only takes English headwords.
+ */
+export function keywordCandidates(text: string): string[] {
+  const seen = new Map<string, { word: string; count: number }>();
+  for (const span of tokenize(text)) {
+    if (!span.word || !HEADWORD.test(span.text)) continue;
+    const key = span.text.toLowerCase();
+    if (key.length < 3 || key.length > 24 || STOPWORDS.has(key)) continue;
+    const hit = seen.get(key);
+    if (hit === undefined) seen.set(key, { word: span.text, count: 1 });
+    else hit.count += 1;
+  }
+  return [...seen.entries()]
+    .sort((a, b) =>
+      b[1].count - a[1].count ||
+      b[0].length - a[0].length ||
+      a[0].localeCompare(b[0]))
+    .map(([, hit]) => hit.word);
+}
+
+/**
+ * glossaryTerms draws a batch of the entry's key words. The draw is random
+ * among the strongest words rather than across the whole text, so a second
+ * batch still teaches; `random` is a parameter so the draw can be tested.
+ */
+export function glossaryTerms(
+  text: string,
+  count: number,
+  random: () => number = Math.random,
+): string[] {
+  const pool = keywordCandidates(text).slice(0, 40);
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    const first = pool[i] ?? "";
+    const second = pool[j] ?? "";
+    pool[i] = second;
+    pool[j] = first;
+  }
+  return pool.slice(0, Math.max(0, count));
+}
+
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null
     ? (value as Record<string, unknown>)
@@ -228,18 +339,38 @@ export function parseWord(raw: string | undefined): WordCard | null {
       });
     }
   }
+  const phonetics: WordPhonetic[] = [];
+  if (Array.isArray(word.phonetics)) {
+    for (const item of word.phonetics) {
+      const phonetic = record(item);
+      if (phonetic === null || typeof phonetic.value !== "string") continue;
+      const value = phonetic.value.trim();
+      if (value === "") continue;
+      phonetics.push({
+        label: typeof phonetic.label === "string" ? phonetic.label : "",
+        value,
+      });
+    }
+  }
   return {
     term: word.term,
-    phonetic: typeof word.phonetic === "string" ? word.phonetic : "",
+    phonetics,
     translit: typeof word.translit === "string" ? word.translit : "",
     translation: typeof word.translation === "string" ? word.translation : "",
     entries,
+    dictionary: typeof word.dictionary === "string" ? word.dictionary : "",
     source: typeof body.source === "string" ? body.source : "",
     target: typeof body.target === "string" ? body.target : "",
   };
 }
 
-export function parseSettings(raw: string | undefined): ReadingSettings | null {
+/**
+ * parseSettingsAnswer reads the runtime's settings view: the chosen service,
+ * direction and model, plus the closed list of services the page may offer.
+ * One malformed entry drops the whole answer, so the page keeps its defaults
+ * rather than drawing half a list.
+ */
+export function parseSettingsAnswer(raw: string | undefined): SettingsAnswer | null {
   if (typeof raw !== "string" || raw.trim() === "") return null;
   let value: unknown;
   try {
@@ -248,8 +379,45 @@ export function parseSettings(raw: string | undefined): ReadingSettings | null {
     return null;
   }
   const body = record(value);
-  if (body === null || !isTarget(body.target)) return null;
-  return { target: body.target };
+  const settings = record(body?.settings);
+  if (body === null || settings === null) return null;
+  if (typeof settings.provider !== "string" || !isTarget(settings.target)) return null;
+  if (!Array.isArray(body.providers)) return null;
+  const providers: ProviderInfo[] = [];
+  for (const item of body.providers) {
+    const entry = record(item);
+    if (entry === null || typeof entry.id !== "string" ||
+      typeof entry.name !== "string") return null;
+    const targets = strings(entry.targets);
+    if (targets.length === 0) return null;
+    const models: ModelInfo[] = [];
+    if (Array.isArray(entry.models)) {
+      for (const model of entry.models) {
+        const info = record(model);
+        if (info === null || typeof info.id !== "string" ||
+          typeof info.name !== "string") return null;
+        models.push({ id: info.id, name: info.name });
+      }
+    }
+    providers.push({
+      id: entry.id,
+      name: entry.name,
+      description: typeof entry.description === "string" ? entry.description : "",
+      targets,
+      models,
+      defaultModel: typeof entry.defaultModel === "string" ? entry.defaultModel : "",
+      note: typeof entry.note === "string" ? entry.note : "",
+    });
+  }
+  if (providers.length === 0) return null;
+  return {
+    settings: {
+      provider: settings.provider,
+      target: settings.target,
+      model: typeof settings.model === "string" ? settings.model : "",
+    },
+    providers,
+  };
 }
 
 const PART_LABELS: Record<string, string> = {
@@ -265,18 +433,42 @@ const PART_LABELS: Record<string, string> = {
   article: "冠词",
   particle: "助词",
   exclamation: "感叹词",
+  // Dictionaries abbreviate parts of speech with a trailing period.
+  v: "动词",
+  vt: "及物动词",
+  vi: "不及物动词",
+  aux: "助动词",
+  n: "名词",
+  adj: "形容词",
+  adv: "副词",
+  prep: "介词",
+  conj: "连词",
+  pron: "代词",
+  num: "数词",
+  art: "冠词",
+  int: "感叹词",
+  abbr: "缩写",
+  phr: "短语",
 };
 
 /** partLabel speaks the reader's language; unknown labels pass through. */
 export function partLabel(part: string): string {
-  return PART_LABELS[part.toLowerCase()] ?? part;
+  const key = part.trim().toLowerCase().replace(/\.$/, "");
+  return PART_LABELS[key] ?? part;
 }
 
 /** cardText is what the card's copy button puts on the clipboard. */
 export function cardText(card: WordCard): string {
   const lines: string[] = [card.term];
-  if (card.phonetic !== "") lines.push(`/${card.phonetic}/`);
-  else if (card.translit !== "") lines.push(card.translit);
+  if (card.phonetics.length > 0) {
+    lines.push(card.phonetics
+      .map((phonetic) =>
+        `${phonetic.label === "" ? "" : `${phonetic.label} `}/${phonetic.value}/`
+      )
+      .join("  "));
+  } else if (card.translit !== "") {
+    lines.push(card.translit);
+  }
   if (card.translation !== "") lines.push(card.translation);
   for (const entry of card.entries) {
     if (entry.terms.length > 0) {

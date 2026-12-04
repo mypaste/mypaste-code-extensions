@@ -2,9 +2,9 @@
   "manifestVersion": 3,
   "id": "com.mypaste.json",
   "name": "JSON 编辑器",
-  "version": "3.9.1",
+  "version": "3.11.9",
   "kind": "ui",
-  "description": "只在正文是 JSON 对象或数组时出现的 JSON 编辑器：打开先看到可折叠的树，点键展开或折叠，点「原始数据」回到可编辑正文。在页面内用 Prettier 排版 JSON，两侧都是可编辑、带行号与语法高亮的代码面板，右侧实时预览左侧，出错的位置两侧都会标出错误，说明写在面板下方。美化、压缩、折叠、XML、TypeScript 与复制齐全；折叠把嵌套结构收成一行，「保留转义」开关决定结果里 \\uXXXX 与 \\/ 是否还原；粘贴 URL 参数、XML 或 YAML 转换后写在右侧。Prettier 内置于页面，不需要 Node，不联网，复制由宿主执行。",
+  "description": "只在正文是 JSON（含 JSONP）时出现的 JSON 编辑器：打开就是格式化后的正文，可编辑、带行号与语法高亮；「树视图」把结果画成可折叠的树，「原始数据」左右对照原文。Prettier 内置于页面，右侧实时预览左侧，出错的位置两侧都会标出错误，说明写在面板下方。美化、压缩、折叠、XML、TypeScript 与复制齐全；「保留转义」开关决定结果里 \\uXXXX 与 \\/ 是否还原；粘贴 JSON、JSONP、URL 参数、XML 或 YAML 转换后写在右侧。不需要 Node，不联网，复制由宿主执行。",
   "capabilities": [
     "entity.read"
   ],
@@ -20,7 +20,8 @@
         "{",
         "["
       ],
-      "minScore": 2
+      "minScore": 2,
+      "jsonp": true
     }
   },
   "menus": [
@@ -29,7 +30,9 @@
       "title": "JSON",
       "entry": "preview.html",
       "icon": "braces",
-      "order": 61
+      "order": 61,
+      "panelShortcut": "Ctrl+Alt+J",
+      "launcher": true
     }
   ]
 }

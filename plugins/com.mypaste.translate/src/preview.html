@@ -42,7 +42,8 @@
   /*
    * Corner system (host D-1099): one ladder owns every box on this page.
    * --radius-xs for marks inside controls, --radius-sm for controls,
-   * --radius-md for cards and popovers, --radius-pill for markers.
+   * --radius-md for cards and popovers, --radius-lg for a floating dialog,
+   * --radius-pill for markers.
    */
   :root {
     --radius-xs: 4px;
@@ -53,131 +54,363 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
+  /*
+   * The page is one sheet, in the comparison page's language: a head band, the
+   * source band (menu mount only), the reading column and a status line. No
+   * card floats inside the page and the chrome carries no fill of its own, so a
+   * hairline is the only thing that marks where a band ends.
+   */
   body {
+    display: grid;
+    /* One explicit column keeps the page the width of its frame: an implicit
+       auto column would grow to the head's nowrap title and push the action
+       row past the right edge of a narrow surface window. */
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     background: var(--bg);
     color: var(--ink);
-    font-family: var(--font-body);
+    font: 13px/1.5 var(--font-body);
     -webkit-font-smoothing: antialiased;
+    overflow: hidden;
   }
-  button, select { font: inherit; color: inherit; }
+  button, select, textarea { font: inherit; color: inherit; }
   button { cursor: pointer; }
   button:disabled { cursor: default; opacity: 0.5; }
   :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  /*
+   * The workbench owns the middle row and never scrolls: the panes inside it
+   * do. 预览 keeps one pane (the reading column); 编辑 splits it into 原文 and
+   * 译文.
+   */
+  .doc-head { grid-row: 1; }
+  .workbench { grid-row: 2; }
+  .statusbar { grid-row: 3; }
 
-  .shell {
-    display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr);
-    height: 100%;
-  }
-
-  .bar {
+  /* ---- head: the document's name and its one action row (D-1051) ---- */
+  .doc-head {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 12px;
-    min-height: 56px;
-    padding: 8px 16px 8px 12px;
+    height: 46px;
+    padding: 0 10px 0 16px;
     border-bottom: 1px solid var(--line);
-    background: var(--bg);
   }
-  .icon {
+  .doc-id {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    height: 100%;
+    padding-right: 10px;
+  }
+  /* The accent rule beneath the name marks the document, as on the comparison
+     page; the name is the entry the window was opened for, or the page. */
+  .doc-id::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+  .doc-icon { flex: none; width: 15px; height: 15px; color: var(--muted); }
+  .doc-name { display: flex; flex-direction: column; min-width: 0; }
+  .doc-kicker {
+    font-size: 9.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: 0.09em;
+    color: var(--muted);
+  }
+  #doc-title {
+    margin: 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The controls keep their size; the name gives up its width first. */
+  .doc-actions { display: flex; flex: none; align-items: center; gap: 7px; min-width: 0; }
+
+  /* ---- options: one quiet cluster in the head, no second strip ---- */
+  .cluster {
+    display: flex;
+    align-items: center;
+    height: 28px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+  }
+  .slot { position: relative; display: flex; align-items: center; height: 100%; min-width: 0; }
+  .slot[hidden] { display: none; }
+  .slot + .slot::before {
+    content: "";
+    flex: none;
+    width: 1px;
+    height: 13px;
+    background: var(--line);
+  }
+  .slot select {
+    appearance: none;
+    -webkit-appearance: none;
+    height: 100%;
+    max-width: 168px;
+    margin: 0;
+    padding: 0 22px 0 9px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    text-overflow: ellipsis;
+  }
+  .slot:hover select, .slot select:focus-visible { color: var(--ink); }
+  .slot select:focus-visible { outline-offset: -2px; }
+  .chev {
+    position: absolute;
+    right: 6px;
+    width: 11px;
+    height: 11px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .slot:hover .chev, .slot:focus-within .chev { color: var(--ink); }
+
+  .primary,
+  .doc-text {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .primary {
+    border-color: transparent;
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .primary:hover { filter: brightness(1.05); }
+  .primary.is-running { border-color: var(--line); background: transparent; color: var(--danger); }
+  .doc-text { color: var(--muted); font-weight: 500; }
+  .doc-text:hover { background: var(--hover); color: var(--ink); }
+  .doc-text:disabled { opacity: 0.45; }
+  .doc-text:disabled:hover { background: transparent; color: var(--muted); }
+  .doc-sep { flex: none; width: 1px; height: 18px; margin: 0 3px; background: var(--line); }
+  .doc-close {
     display: grid;
     place-items: center;
     flex: none;
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
     padding: 0;
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
   }
-  .icon:hover { background: var(--hover); color: var(--ink); }
-  .icon svg { width: 16px; height: 16px; }
-  .heading { min-width: 0; flex: 1; }
-  .kicker {
+  .doc-close:hover { background: var(--hover); color: var(--ink); }
+  .doc-close svg { width: 15px; height: 15px; }
+
+  /* ---- workbench: 原文 on the left, 译文 on the right, one screen ---- */
+  .workbench {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    overflow: hidden;
+  }
+  body[data-view="edit"] .workbench {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .source-pane {
+    display: none;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 14px 18px 10px;
+    border-right: 1px solid var(--line);
+  }
+  body[data-view="edit"] .source-pane { display: flex; }
+  .source-label {
     display: block;
+    margin-bottom: 6px;
     font-size: 10.5px;
     font-weight: 600;
     letter-spacing: 0.09em;
     color: var(--muted);
   }
-  .heading h1 {
-    margin: 2px 0 0;
-    overflow: hidden;
-    font-size: 14.5px;
-    font-weight: 600;
-    line-height: 1.3;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .actions { display: flex; align-items: center; gap: 10px; flex: none; }
-  .target {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .target select {
-    height: 30px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--ink);
-    font-size: 12px;
-  }
-  .primary {
-    height: 30px;
-    padding: 0 14px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: var(--accent);
-    color: var(--accent-ink);
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .primary:hover { filter: brightness(1.05); }
-  .primary.is-running {
+  #source-input {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
     background: transparent;
-    border-color: var(--line);
     color: var(--ink);
+    font: 15px/1.75 var(--font-body);
+    resize: none;
+    overflow-y: auto;
+    /* The pane is the page's whole left half; a scrollbar track would carve a
+       second margin into it, so scrolling keeps the wheel and hides the bar. */
+    scrollbar-width: none;
   }
-
-  .meta {
+  #source-input::-webkit-scrollbar { display: none; }
+  #source-input::placeholder { color: var(--muted); opacity: 0.85; }
+  #source-input:focus-visible { outline: none; }
+  .source-pane:focus-within .source-label { color: var(--ink); }
+  .source-foot {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 16px;
-    padding: 10px 22px 0;
-    min-height: 30px;
-  }
-  .hint, .progress {
-    margin: 0;
-    font-size: 11.5px;
-    line-height: 1.5;
+    gap: 12px;
+    margin-top: 8px;
+    font-size: 10.5px;
     color: var(--muted);
   }
-  .progress { flex: none; font-variant-numeric: tabular-nums; }
+  .source-foot .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
+  /* ---- reader: a measured column on the sheet, one scrollbar ---- */
   .reader {
-    overflow-y: auto;
-    padding: 16px 22px 72px;
-    scrollbar-gutter: stable;
-  }
-  .blocks {
-    max-width: 740px;
-    margin: 0 auto;
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    overflow-y: auto;
+    padding: 24px 24px 48px;
+    scrollbar-gutter: stable;
+    scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent;
   }
-  .block { margin: 0; }
+  /* The column is measured, not stretched: at 640 px a source line holds
+     roughly 77 Latin or 41 CJK characters, and the eye can follow a line from
+     its left edge back without losing the start. It keeps the left edge even
+     in a window this page fills; the margin it leaves over is the glossary's.
+     A reading column and a keyword margin are two columns; 编辑's panes are
+     the workbench's own grid, so this applies to 预览 only. */
+  body:not([data-view="edit"]) .reader {
+    display: grid;
+    grid-template-columns: minmax(0, 640px) minmax(0, 264px);
+    column-gap: 40px;
+    justify-content: space-between;
+    align-items: start;
+  }
+  body:not([data-view="edit"]) .empty { grid-column: 1 / -1; }
+  .blocks {
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+    width: 100%;
+    max-width: 640px;
+    margin: 0;
+  }
+  /* The glossary is the margin's one owner: a quiet list, hairlines and no
+     fill of its own, so it explains the entry without competing with it. */
+  .glossary {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-self: start;
+    min-width: 0;
+    font-size: 12.5px;
+  }
+  .glossary[hidden] { display: none; }
+  .glossary-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 30px;
+    border-bottom: 1px solid var(--line);
+  }
+  .glossary-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: color-mix(in srgb, var(--ink) 58%, var(--bg));
+  }
+  .glossary-more {
+    padding: 3px 6px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: none;
+    font-size: 11.5px;
+    color: color-mix(in srgb, var(--ink) 52%, var(--bg));
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .glossary-more:hover { background: var(--hover); color: var(--ink); }
+  .glossary-list { display: flex; flex-direction: column; }
+  .glossary-row {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 8px 6px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: none;
+    text-align: left;
+    transition: background-color 120ms ease;
+  }
+  .glossary-row:first-child { border-top: 0; }
+  .glossary-row:hover { background: var(--hover); }
+  .glossary-row-head {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    min-width: 0;
+  }
+  .glossary-term {
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .glossary-phonetic {
+    font-size: 11.5px;
+    color: color-mix(in srgb, var(--ink) 52%, var(--bg));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .glossary-meaning {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: color-mix(in srgb, var(--ink) 72%, var(--bg));
+    overflow-wrap: anywhere;
+  }
+  .glossary-row[data-state="pending"] .glossary-meaning,
+  .glossary-row[data-state="failed"] .glossary-meaning { opacity: 0.45; }
+  /* 预览 is the immersive read: one paragraph of source, its translation on
+     the lines beneath, pair after pair. The two share one left edge — the
+     translation does not indent — and a marginal accent rail marks it aside
+     without narrowing either line. The 10 px inside a pair and the 30 px
+     between pairs make the pairing read before the words do. */
+  .block {
+    display: block;
+    position: relative;
+    margin: 0;
+  }
+  body[data-view="edit"] .block .source { display: none; }
   .source {
     margin: 0;
     font-size: 16.5px;
-    line-height: 1.75;
+    line-height: 1.8;
+    letter-spacing: 0.002em;
+    text-wrap: pretty;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
@@ -189,15 +422,31 @@
   .word:hover { background: var(--hover); }
   .word[data-active="true"] { background: var(--hover); }
   .translation {
-    margin: 7px 0 0;
-    font-size: 15px;
-    line-height: 1.7;
-    color: var(--muted);
+    position: relative;
+    margin: 10px 0 0;
+    font-size: 15.5px;
+    line-height: 1.75;
+    color: color-mix(in srgb, var(--ink) 78%, var(--bg));
+    text-wrap: pretty;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .translation::before {
+    content: "";
+    position: absolute;
+    top: 5px;
+    bottom: 4px;
+    left: -16px;
+    width: 2px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--accent) 36%, transparent);
+  }
+  body[data-view="edit"] .translation { margin-top: 0; }
+  body[data-view="edit"] .translation::before { display: none; }
   .translation.pending { font-size: 12.5px; }
+  .translation.pending::before { background: var(--line); }
   .translation.failed { font-size: 12.5px; color: var(--danger); }
+  .translation.failed::before { background: var(--danger); }
   .retry {
     margin-left: 4px;
     padding: 0;
@@ -208,139 +457,353 @@
     font: inherit;
   }
   .empty {
-    max-width: 420px;
-    margin: 12vh auto 0;
+    max-width: 400px;
+    margin: 8vh auto 0;
+    padding: 0 4px;
     color: var(--muted);
     font-size: 13px;
-    line-height: 1.7;
+    line-height: 1.75;
     text-align: center;
   }
-  .empty strong { display: block; margin-bottom: 6px; color: var(--ink); font-size: 14px; }
+  .empty strong {
+    display: block;
+    margin-bottom: 7px;
+    color: var(--ink);
+    font-size: 14.5px;
+    font-weight: 650;
+  }
 
+  /* The menu mount reads as one pair of columns: the left pane carries the
+     source, so the right pane shows only the译文 beside it. */
+  body[data-mode="menu"] .reader {
+    padding: 22px 32px 40px;
+    scrollbar-gutter: auto;
+    scrollbar-width: none;
+  }
+  .result-label {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    padding: 14px 0 8px;
+    background: var(--bg);
+  }
+  .result-label[hidden] { display: none; }
+  body:not([data-view="edit"]) .result-label { display: none; }
+  body[data-mode="menu"] .reader::-webkit-scrollbar { display: none; }
+
+  /* ---- status line: the hint at the left, the count at the right ---- */
+  .statusbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 34px;
+    padding: 0 16px;
+    border-top: 1px solid var(--line);
+  }
+  .hint, .progress {
+    margin: 0;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.5;
+    color: var(--muted);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .hint { min-width: 0; }
+  .progress { flex: none; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* The card's own quiet controls (the word card below uses them). */
+  .icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+  }
+  .icon:hover { background: var(--hover); color: var(--ink); }
+  .icon svg { width: 15px; height: 15px; }
+
+  /* A menu page (D-1234) is a real window whose title bar closes it: the sheet
+     keeps only its content, and the dock chord's entry arrives as one item. */
+  body[data-mode="menu"] .doc-close,
+  body[data-mode="menu"] .doc-sep { display: none; }
+
+  /* ---- word card: a small dictionary page, not a tooltip ---- */
   .card {
     position: fixed;
     z-index: 20;
-    width: 304px;
-    max-height: 58vh;
+    width: 344px;
+    max-height: 62vh;
     overflow-y: auto;
-    padding: 14px;
+    padding: 17px;
     border: 1px solid var(--line);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-lg);
     background: var(--surface);
-    box-shadow: 0 16px 40px rgba(20, 14, 8, 0.22);
+    box-shadow:
+      0 2px 6px color-mix(in srgb, var(--ink) 8%, transparent),
+      0 24px 56px -20px color-mix(in srgb, var(--ink) 40%, transparent);
   }
-  .card-head { display: flex; align-items: flex-start; gap: 10px; }
+  .card-head { display: flex; align-items: flex-start; gap: 8px; }
   .card-title { min-width: 0; flex: 1; }
   .card-title h2 {
     margin: 0;
-    font-size: 17px;
+    font-size: 20px;
     font-weight: 650;
-    line-height: 1.3;
+    line-height: 1.25;
     overflow-wrap: anywhere;
   }
+  .card-tools { display: flex; flex: none; gap: 2px; }
+  .phonetics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 7px;
+  }
+  .phonetics[hidden] { display: none; }
   .phonetic {
-    margin: 3px 0 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 8px 0 7px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+  }
+  .phonetic:hover { background: var(--hover); color: var(--ink); }
+  .phonetic-label {
+    font-family: var(--font-body);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .phonetic-value {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.01em;
+  }
+  .phonetic.is-speaking { border-color: var(--accent); color: var(--accent); }
+  .translit {
     font-family: var(--font-mono);
     font-size: 11.5px;
     color: var(--muted);
-    overflow-wrap: anywhere;
+  }
+  .icon.is-speaking { color: var(--accent); }
+  .icon.is-speaking svg { animation: listen 900ms ease-in-out infinite; }
+  @keyframes listen {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
   }
   .card-main {
-    margin: 10px 0 0;
-    font-size: 14px;
+    margin: 11px 0 0;
+    font-size: 15px;
     line-height: 1.6;
+    overflow-wrap: anywhere;
   }
   .card-main.pending { color: var(--muted); font-size: 12.5px; }
   .card-main.failed { color: var(--danger); font-size: 12.5px; }
-  .card-entries { display: flex; flex-direction: column; gap: 10px; }
-  .sense-group { margin-top: 10px; }
+  .card-entries { margin-top: 4px; }
+  .entry {
+    display: flex;
+    gap: 10px;
+    padding: 9px 0;
+    border-top: 1px solid var(--line);
+  }
+  .entry:first-child { border-top: 0; }
   .part {
-    display: block;
+    flex: none;
+    width: 46px;
+    padding-top: 2px;
     font-size: 10.5px;
     font-weight: 600;
-    letter-spacing: 0.06em;
+    line-height: 1.4;
     color: var(--muted);
   }
-  .terms { display: block; margin-top: 3px; font-size: 13px; line-height: 1.55; }
+  .entry-body { min-width: 0; flex: 1; }
+  .terms { font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
   .senses { margin: 4px 0 0; padding: 0; list-style: none; }
   .senses li {
     font-size: 11.5px;
-    line-height: 1.6;
+    line-height: 1.65;
     color: var(--muted);
+    overflow-wrap: anywhere;
   }
-  .senses .reverse { color: var(--muted); opacity: 0.82; }
+  .senses .reverse { opacity: 0.82; }
   .card-foot {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-top: 12px;
+    margin-top: 10px;
     padding-top: 10px;
     border-top: 1px solid var(--line);
   }
-  .card-source { font-size: 11px; color: var(--muted); }
+  .card-source {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 10.5px;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .ghost {
-    height: 30px;
+    flex: none;
+    height: 26px;
     padding: 0 10px;
     border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink);
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
     white-space: nowrap;
   }
   .ghost:hover { background: var(--hover); }
 
-  @media (max-width: 560px) {
-    .bar { flex-wrap: wrap; }
-    .actions { width: 100%; justify-content: flex-end; }
-    .meta { flex-direction: column; gap: 2px; }
+  /* Below the width where the name and the controls still share one band, the
+     name takes its own line and the controls fill the next one. */
+  @media (max-width: 900px) {
+    .doc-head {
+      flex-wrap: wrap;
+      height: auto;
+      min-height: 46px;
+      padding: 6px 10px;
+    }
+    .doc-id { flex: 1 1 100%; height: 40px; }
+    .doc-kicker { display: none; }
+    .doc-actions { flex: 1 1 auto; justify-content: flex-end; }
+    .doc-text { display: none; }
+    .view-toggle { display: inline-flex; }
+    .cluster { flex: 1 1 auto; min-width: 0; }
+    .slot { flex: 1 1 0; min-width: 0; }
+    .slot select { width: 100%; max-width: none; padding-right: 20px; }
+    /* A window this narrow belongs to the text: the column takes the width
+       and the margin closes. */
+    body:not([data-view="edit"]) .reader { grid-template-columns: minmax(0, 1fr); }
+    .glossary { display: none; }
+  }
+  @media (max-width: 760px) {
+    body[data-view="edit"] .workbench {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(120px, 0.42fr) minmax(0, 1fr);
+    }
+    .source-pane { padding: 10px 12px 8px; border-right: 0; border-bottom: 1px solid var(--line); }
+    body[data-view="edit"] .reader { padding: 12px 12px 24px; }
+    .reader { padding: 16px 18px 40px; }
+    body[data-mode="menu"] .reader { padding: 18px 20px 32px; }
+    .statusbar { padding: 0 12px; }
+    .hint { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
   }
 </style>
 </head>
 <body>
-  <div class="shell">
-    <header class="bar">
-      <button id="doc-close" class="icon" type="button" aria-label="关闭">
+  <header class="doc-head">
+    <div class="doc-id">
+      <svg class="doc-icon" viewBox="0 0 16 16" aria-hidden="true" fill="none"
+           stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+           stroke-linejoin="round">
+        <path d="M4.6 2.8h4.2l2.8 2.8v6.2a1.4 1.4 0 0 1-1.4 1.4H4.6A1.4 1.4 0 0 1 3.2 11.8V4.2a1.4 1.4 0 0 1 1.4-1.4Z"/>
+        <path d="M8.8 3v2.6h2.6"/>
+        <path d="M5.8 9.1h4.2M5.8 11.4h2.8"/>
+      </svg>
+      <div class="doc-name">
+        <span class="doc-kicker">翻译对照</span>
+        <h1 id="doc-title">翻译对照</h1>
+      </div>
+    </div>
+    <div class="doc-actions">
+      <div class="cluster">
+        <span class="slot" id="provider-field" hidden>
+          <select id="provider-select" aria-label="翻译服务"></select>
+          <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.25L8 9.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="slot" id="model-field" hidden>
+          <select id="model-select" aria-label="翻译模型"></select>
+          <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.25L8 9.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="slot">
+          <select id="target-select" aria-label="目标语言"></select>
+          <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.25L8 9.75l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </div>
+      <button id="view-button" class="doc-text view-toggle" type="button"
+              title="编辑原文，左右对照">编辑</button>
+      <button id="copy-button" class="doc-text" type="button" disabled>复制译文</button>
+      <button id="translate-button" class="primary" type="button">翻译</button>
+      <span class="doc-sep" aria-hidden="true"></span>
+      <button id="doc-close" class="doc-close" type="button" title="关闭页面（Esc）"
+              aria-label="关闭页面">
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor"
                 stroke-width="1.5" stroke-linecap="round"/>
         </svg>
       </button>
-      <div class="heading">
-        <span class="kicker">翻译对照</span>
-        <h1 id="doc-title">正在读取条目…</h1>
-      </div>
-      <div class="actions">
-        <label class="target">
-          <span>译为</span>
-          <select id="target-select" aria-label="目标语言"></select>
-        </label>
-        <button id="translate-button" class="primary" type="button">翻译</button>
-      </div>
-    </header>
-    <div class="meta">
-      <p id="source-hint" class="hint">原文会分段发往 Google 翻译，结果只留在本页。</p>
-      <p id="progress" class="progress" role="status" aria-live="polite"></p>
     </div>
+  </header>
+  <div class="workbench">
+    <section id="source-pane" class="source-pane">
+      <label class="source-label" for="source-input">原文</label>
+      <textarea id="source-input" spellcheck="false"
+                placeholder="粘贴或输入要翻译的文字…"></textarea>
+      <div class="source-foot">
+        <span id="source-count" class="mono">0 字</span>
+        <span class="mono">⌘↩ 开始翻译</span>
+      </div>
+    </section>
     <main id="reader" class="reader" tabindex="0">
+      <span id="result-label" class="source-label result-label">译文</span>
       <div id="empty" class="empty" hidden></div>
       <div id="blocks" class="blocks"></div>
+      <aside id="glossary" class="glossary" aria-label="重点词" hidden>
+        <div class="glossary-head">
+          <span class="glossary-label">重点词</span>
+          <button id="glossary-more" class="glossary-more" type="button"
+                  title="从这条原文里另抽一批词">换一批</button>
+        </div>
+        <div id="glossary-list" class="glossary-list"></div>
+      </aside>
     </main>
   </div>
+  <footer class="statusbar">
+    <p id="source-hint" class="hint">原文按段发往所选服务，结果只留在本页 · Esc 退出</p>
+    <span id="progress" class="progress" role="status" aria-live="polite"></span>
+  </footer>
   <aside id="word-card" class="card" role="dialog" aria-label="单词释义" hidden>
     <header class="card-head">
       <div class="card-title">
         <h2 id="card-term"></h2>
-        <p id="card-phonetic" class="phonetic"></p>
+        <div id="card-phonetics" class="phonetics" hidden></div>
       </div>
-      <button id="card-close" class="icon" type="button" aria-label="关闭释义卡片">
-        <svg viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor"
-                stroke-width="1.5" stroke-linecap="round"/>
-        </svg>
-      </button>
+      <div class="card-tools">
+        <button id="card-speak" class="icon" type="button" title="朗读"
+                aria-label="朗读单词">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.2 6.2h2.1L8 3.8v8.4L5.3 9.8H3.2z" fill="currentColor"
+                  stroke="currentColor" stroke-width="0.6" stroke-linejoin="round"/>
+            <path d="M10.4 5.6a3.5 3.5 0 0 1 0 4.8M12.2 3.9a6 6 0 0 1 0 8.2"
+                  fill="none" stroke="currentColor" stroke-width="1.4"
+                  stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button id="card-close" class="icon" type="button" title="关闭（Esc）"
+                aria-label="关闭释义卡片">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor"
+                  stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
     </header>
     <p id="card-main" class="card-main"></p>
     <div id="card-entries" class="card-entries"></div>

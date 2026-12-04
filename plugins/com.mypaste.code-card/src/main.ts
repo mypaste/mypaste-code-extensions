@@ -16,6 +16,7 @@
  */
 
 import { connectSurface } from "./bridge";
+import { readDraft } from "./draft";
 import {
   CARD_FONT_STACK,
   CODE_CARD_THEMES,
@@ -119,6 +120,8 @@ const lineHeightValue = one<HTMLOutputElement>("#line-height-value");
 const lineNumbers = one<HTMLInputElement>("#line-numbers");
 
 let options: CodeCardOptions = { ...DEFAULT_CODE_CARD_OPTIONS };
+/** Every card option, so "did the reader change anything?" needs no list. */
+const OPTION_KEYS = Object.keys(DEFAULT_CODE_CARD_OPTIONS) as (keyof CodeCardOptions)[];
 let hostTheme: HostTheme | null = null;
 let itemText = "";
 let itemTitle = "";
@@ -653,6 +656,28 @@ function wire(): void {
     document.body.dataset.mode = "menu";
     stageEmpty.textContent = "粘贴或输入代码；复制会记成一条新记录";
     setEditing(true);
+  });
+  // D-1252: the text, title and card options are this page's working state, so
+  // a detach (Cmd+D) carries them and a window opened with them gets them back.
+  // A surface opened on an item carries nothing — that item belongs to the
+  // host, and detaching only happens on the settings page. The provider runs
+  // inside the bridge's message handler, so it must stay synchronous.
+  bridge.setDraftProvider(() => {
+    if (!bridge.menu) return null;
+    const untouched = itemText === "" && itemTitle === "" &&
+      OPTION_KEYS.every((key) => options[key] === DEFAULT_CODE_CARD_OPTIONS[key]);
+    if (untouched) return null;
+    return { v: 1, text: itemText, title: itemTitle, options: { ...options } };
+  });
+  bridge.onDraft((draft) => {
+    const carried = readDraft(draft);
+    if (!carried) return;
+    // Re-render from the carried state; nothing here asks the runtime or the
+    // host for the code again.
+    itemText = carried.text;
+    itemTitle = carried.title;
+    options = carried.options;
+    update();
   });
   bridge.onTheme((next) => {
     hostTheme = next;

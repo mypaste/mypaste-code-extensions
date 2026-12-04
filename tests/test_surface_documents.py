@@ -9,8 +9,11 @@ listened. A missing element is a startup failure, not a missing feature, so the
 build output is checked rather than trusted.
 
 Only the selector forms the documents actually use are understood: `#id`,
-`[attr]`, `[attr=value]` and a bare tag name. Anything else fails the test
-instead of being skipped, so a new shape has to be taught here deliberately.
+`[attr]`, `[attr=value]`, a `.class` and a bare tag name. A class selector may
+name a row the script paints itself, so its test is whether the document either
+carries the class in markup or assigns it (`className = "…"`); anything else
+fails the test instead of being skipped, so a new shape has to be taught here
+deliberately.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ ID_SELECTOR = re.compile(r"^#([A-Za-z_][\w-]*)$")
 ATTR_SELECTOR = re.compile(
     r"""^\[\s*([A-Za-z_:][\w:.-]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\s*)?\]$"""
 )
+CLASS_SELECTOR = re.compile(r"^\.([A-Za-z_][\w-]*)$")
 TAG_SELECTOR = re.compile(r"^[A-Za-z][A-Za-z0-9-]*$")
 
 
@@ -70,7 +74,7 @@ def elements_in(document: str) -> list[Element]:
     return collector.elements
 
 
-def matches(selector: str, elements: list[Element]) -> bool:
+def matches(selector: str, elements: list[Element], document: str = "") -> bool:
     by_id = ID_SELECTOR.match(selector)
     if by_id:
         return any(element.attrs.get("id") == by_id.group(1) for element in elements)
@@ -82,10 +86,21 @@ def matches(selector: str, elements: list[Element]) -> bool:
         if value is None:
             return any(name in element.attrs for element in elements)
         return any(element.attrs.get(name) == value for element in elements)
+    by_class = CLASS_SELECTOR.match(selector)
+    if by_class:
+        name = by_class.group(1)
+        if any(name in (element.attrs.get("class") or "").split()
+               for element in elements):
+            return True
+        # Rows the script builds carry their class only in the code that
+        # creates them; the document is still the one that paints them.
+        return re.search(
+            rf'className\s*=\s*"[^"]*\b{re.escape(name)}\b', document) is not None
     if TAG_SELECTOR.match(selector):
         return any(element.tag == selector.lower() for element in elements)
     raise ValueError(
-        f"selector {selector!r} is not one of #id, [attr], [attr=value] or a tag name")
+        f"selector {selector!r} is not one of #id, .class, [attr], "
+        "[attr=value] or a tag name")
 
 
 class SurfaceDocumentTests(unittest.TestCase):
@@ -147,7 +162,7 @@ class SurfaceDocumentTests(unittest.TestCase):
                 elements = elements_in(document)
                 missing = [
                     selector for selector in selectors
-                    if not matches(selector, elements)
+                    if not matches(selector, elements, document)
                 ]
                 self.assertEqual(
                     missing, [],

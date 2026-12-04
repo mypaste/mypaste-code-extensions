@@ -3,10 +3,11 @@
  * （D-1040）。两份文本的逐行对齐与词级标记由本包自带的 diff 引擎完成；
  * 文档不联网、不读取其它条目，也不调用宿主的扩展。
  *
- * 单击任一侧的面板即进入该侧编辑，光标落在点击处：该侧换成整列一个
- * textarea，另一侧继续显示高亮行并随输入重算。点标题、行号或最后一行以下
- * 的空白同样算作这一侧的编辑，只把光标放到该侧末尾；编辑中单击另一侧即
- * 切换编辑对象。Esc 先退出编辑，再按一次才关闭文档。页面自己画卡片的
+ * 单击任一侧的面板即进入该侧编辑，光标落在点击处：该侧在高亮列原来的位置
+ * 换成同字号、同行距、同行号槽的透明 textarea，另一侧继续显示高亮行并随
+ * 输入重算。页面不因此换底色，也不改版式，始终只有一条滚动条。点标题、行号
+ * 或最后一行以下的空白同样算作这一侧的编辑，只把光标放到该侧末尾；编辑中
+ * 单击另一侧即切换编辑对象。Esc 先退出编辑，再按一次才关闭文档。页面自己画卡片的
  * 外框（manifest 的 surface.chrome: "page"），所以关闭按钮在标签条右端，
  * 经桥的 close 请求交回宿主。
  */
@@ -47,6 +48,13 @@ let afterText = "";
 let currentName = "";
 let editing: Side | null = null;
 let busy = false;
+/**
+ * A settings menu page has no entry of its own (D-1234): save and close are
+ * the host's and copy is what writes the record. The dock's chord can open
+ * this same page with the record it was pressed on (D-1255); that record is
+ * the current text and the reader supplies the baseline.
+ */
+let menuMode = false;
 
 type DiffResult = ReturnType<typeof diffText>;
 
@@ -63,6 +71,12 @@ const REPAINT_INTERVAL_MAX = 600;
 let repaintInterval = REPAINT_INTERVAL;
 let repaintTimer = 0;
 let lastRepaintAt = 0;
+/**
+ * The editor's own shade, held from the moment it is drawn: it is rebuilt with
+ * every editor, so the repaint reads the element it was given instead of
+ * searching the rows for it.
+ */
+let shadeElement: HTMLElement | null = null;
 
 function setStatus(text: string, failed = false): void {
   status.textContent = text;
@@ -74,6 +88,11 @@ function cell(className: string): HTMLElement {
   const element = document.createElement("div");
   element.className = className;
   return element;
+}
+
+/** One painted line of a row, on the side it was drawn for. */
+function isSideLine(node: Element, side: Side): node is HTMLElement {
+  return node instanceof HTMLElement && node.dataset.side === side;
 }
 
 function appendSegments(target: HTMLElement, segments: DiffRow["before"]): void {
@@ -128,8 +147,53 @@ function columnFragment(rowsIn: readonly DiffRow[], side: Side): DocumentFragmen
   return fragment;
 }
 
+/**
+ * The same side, one row per line that side actually has — the counterpart's
+ * insertions and deletions leave no line box here, so this lines up with the
+ * text the editor holds. Used as the editor's background.
+ */
+function sideFragment(rowsIn: readonly DiffRow[], side: Side): DocumentFragment {
+  const fragment = document.createDocumentFragment();
+  for (const row of rowsIn) {
+    if ((side === "before" ? row.beforeLine : row.afterLine) === null) continue;
+    const element = cell("diff-row");
+    element.dataset.kind = row.kind;
+    element.append(sideCell(row, side));
+    fragment.append(element);
+  }
+  return fragment;
+}
+
 function summaryText(): string {
   return `文本 · ${languageLabel(detectLanguage(afterText))}`;
+}
+
+/** The menu page before the reader has given it anything to compare. */
+function untouched(): boolean {
+  return menuMode && beforeText.trim() === "" && afterText.trim() === "";
+}
+
+/** The status line's right side: the comparison's own count. */
+function updateStats(result: DiffResult): void {
+  stats.textContent = untouched() ? "尚未输入" : diffSummary(result);
+}
+
+/**
+ * The standalone page starts with nothing to compare: both panes offer their
+ * own prompt until the reader supplies a text or opens an editor. A menu
+ * window that carried a record (D-1255) already holds the current side, so
+ * only the empty side keeps its prompt.
+ */
+function syncEmpty(): void {
+  const beforeEmpty = beforeText.trim() === "";
+  const afterEmpty = afterText.trim() === "";
+  const show = menuMode && (beforeEmpty || afterEmpty);
+  emptyState.hidden = !show;
+  emptyState.dataset.filled =
+    !show ? "" : !beforeEmpty ? "before" : !afterEmpty ? "after" : "";
+  // The side being edited keeps its column but gives the pointer back to the
+  // editor underneath it; the other prompt is still there to switch sides.
+  emptyState.dataset.editing = show && editing !== null ? editing : "";
 }
 
 /**
@@ -138,6 +202,35 @@ function summaryText(): string {
  * the result's own limits are reported.
  */
 function showStatus(result: DiffResult): void {
+  if (menuMode) {
+    if (editing !== null) {
+      setStatus(
+        editing === "before"
+          ? "正在编辑对比基准 · Esc 退出"
+          : "正在编辑当前文本 · Esc 退出",
+      );
+      return;
+    }
+    if (afterText.trim() === "" && beforeText.trim() === "") {
+      setStatus("复制会把右侧记成一条新记录");
+      return;
+    }
+    if (afterText.trim() === "") {
+      setStatus("右侧还没有文本，先输入或粘贴当前文本");
+      return;
+    }
+    if (beforeText.trim() === "") {
+      // The dock's chord carried the record in (D-1255); the other side is
+      // the reader's to supply, so say where it goes instead of leaving the
+      // page silent with half a comparison on screen.
+      setStatus("已带入当前记录 · 点左侧输入对照文本");
+      return;
+    }
+    if (result.truncated) setStatus("文本过长，只比较了前面一部分");
+    else if (result.coarse) setStatus("改动过多，按位置配对而不是逐词对齐");
+    else setStatus("");
+    return;
+  }
   if (afterText.trim() === "") {
     setStatus("当前文本为空，无法保存或复制");
     return;
@@ -161,18 +254,35 @@ function updateActions(): void {
   copyButton.disabled = !enabled;
 }
 
+/**
+ * The header's two halves must meet on the panes' own vertical line. The
+ * panes sit inside the scroller, whose bar takes width away from them, so the
+ * header gives up exactly that measured width. It is measured rather than
+ * assumed because the engine decides whether a short document reserves the
+ * bar at all.
+ */
+function syncPaneGutter(): void {
+  const gutter = scroller.offsetWidth - scroller.clientWidth;
+  document.documentElement.style.setProperty("--pane-gutter", `${gutter}px`);
+}
+
 /** The read-only comparison. */
 function renderView(): void {
   editing = null;
-  document.body.classList.remove("editing");
+  shadeElement = null;
   rows.classList.remove("editing");
-  scroller.classList.remove("editing");
   const result = diffText(beforeText, afterText);
   cachedResult = result;
-  stats.textContent = diffSummary(result);
+  updateStats(result);
   const fragment = document.createDocumentFragment();
-  for (const row of result.rows) fragment.append(rowElement(row));
+  // With nothing typed yet the page is still its idle state: a row of two
+  // empty lines would paint two gutters reading "1" beside no text at all.
+  if (!untouched()) {
+    for (const row of result.rows) fragment.append(rowElement(row));
+  }
   rows.replaceChildren(fragment);
+  syncPaneGutter();
+  syncEmpty();
   showStatus(result);
   updateActions();
 }
@@ -187,17 +297,18 @@ function repaintEdit(): void {
   if (side === null) return;
   const result = diffText(beforeText, afterText);
   cachedResult = result;
-  stats.textContent = diffSummary(result);
+  updateStats(result);
   const column = rows.querySelector<HTMLElement>('[data-column="other"]');
   if (column) {
-    // Replacing the column's children resets its scroll; a reader who had
-    // scrolled down should stay where they were.
-    const savedScroll = column.scrollTop;
     column.replaceChildren(
       columnFragment(result.rows, side === "before" ? "after" : "before"),
     );
-    column.scrollTop = savedScroll;
   }
+  shadeElement?.replaceChildren(
+    sideFragment(untouched() ? [] : result.rows, side),
+  );
+  syncPaneGutter();
+  syncEmpty();
   showStatus(result);
   updateActions();
 }
@@ -221,9 +332,21 @@ function scheduleRepaint(): void {
 }
 
 /**
- * One side in edit mode: a plain textarea held across keystrokes. Rebuilding
- * it on every input would move the caret and drop the undo stack, so only the
- * other column is replaced while the user types.
+ * The editor grows with its text so nothing inside it scrolls of its own:
+ * the page keeps the single scrollbar it had before the click.
+ */
+function fitEditor(editor: HTMLTextAreaElement): void {
+  editor.style.height = "auto";
+  editor.style.height = `${editor.scrollHeight}px`;
+}
+
+/**
+ * One side in edit mode: a plain, transparent textarea held across
+ * keystrokes. Rebuilding it on every input would move the caret and drop the
+ * undo stack, so only the other column is replaced while the user types. The
+ * editor takes the place the highlighted column had — same padding, gutter,
+ * numbers and line rhythm — so the page does not move or change colour when
+ * it is clicked.
  */
 function renderEdit(caret?: number): void {
   const side = editing;
@@ -232,10 +355,21 @@ function renderEdit(caret?: number): void {
   const result = cachedResult ?? diffText(beforeText, afterText);
   cachedResult = result;
   repaintInterval = REPAINT_INTERVAL;
-  stats.textContent = diffSummary(result);
+  updateStats(result);
 
   const editorPane = cell("edit-side");
   editorPane.dataset.side = side;
+  // The comparison's own colour stays under the editor: the shades are the
+  // rows this side had a moment ago, with their glyphs left to the textarea.
+  const shade = cell("edit-shade");
+  shade.setAttribute("aria-hidden", "true");
+  const rowsToPaint = untouched() ? [] : result.rows;
+  shade.append(sideFragment(rowsToPaint, side));
+  shadeElement = shade;
+  // Only the number column's width: the digits are the shade's rows, so they
+  // share the text's wrapping.
+  const gutter = cell("edit-gutter");
+  gutter.dataset.role = "gutter";
   const textarea = document.createElement("textarea");
   textarea.className = "edit-input";
   textarea.dataset.role = "editor";
@@ -250,59 +384,76 @@ function renderEdit(caret?: number): void {
     else afterText = textarea.value;
     cachedResult = null;
     languageLabelElement.textContent = summaryText();
-    if (afterText.trim() === "") setStatus("当前文本为空，无法保存或复制");
+    if (afterText.trim() === "") {
+      setStatus(
+        menuMode ? "右侧还没有文本，先输入或粘贴当前文本" : "当前文本为空，无法保存或复制",
+      );
+    }
     updateActions();
+    fitEditor(textarea);
     scheduleRepaint();
   });
-  editorPane.append(textarea);
+  editorPane.append(shade, gutter, textarea);
 
   const otherSide: Side = side === "before" ? "after" : "before";
   const other = cell("diff-column");
   other.dataset.side = otherSide;
   other.dataset.column = "other";
-  other.append(columnFragment(result.rows, otherSide));
+  if (rows.classList.contains("editing")) {
+    // Switching sides: the column kept from the first click is missing the
+    // side the editor held, so it is drawn again from the comparison on screen.
+    other.append(columnFragment(rowsToPaint, otherSide));
+  } else {
+    // Entering edit: the read-only column keeps the exact rows it was painted
+    // with. Moving them changes no colour, no mark and no line box, so the
+    // click hands one column to the editor and leaves the other as it was.
+    for (const rowNode of [...rows.children]) {
+      // A row is its pair of lines; the side that went to the editor leaves
+      // with it, and the other side is what stays, identified by its own
+      // `data-side` rather than by a class the stylesheet also owns.
+      const lines = Array.from(rowNode.children);
+      lines.find((node) => isSideLine(node, side))?.remove();
+      const kept = lines.find((node): node is HTMLElement => isSideLine(node, otherSide));
+      // A side with no line of its own on this row would leave a groove in the
+      // read-only column, so the row is dropped rather than half drawn.
+      const gutter = kept?.firstElementChild;
+      if (kept && gutter && !gutter.classList.contains("empty")) {
+        other.append(rowNode);
+      } else {
+        rowNode.remove();
+      }
+    }
+  }
 
-  // The two-pane view may have been scrolled before the click; carry that
-  // position into the read-only column so the click does not jump the reader.
-  const savedScroll = scroller.scrollTop;
-  document.body.classList.add("editing");
   rows.classList.add("editing");
-  scroller.classList.add("editing");
   rows.replaceChildren(
     ...(side === "before" ? [editorPane, other] : [other, editorPane]),
   );
-  other.scrollTop = savedScroll;
+  syncPaneGutter();
   showStatus(result);
   updateActions();
 
-  // The caret goes where the reader clicked; without one, to the end of the
-  // text, where someone arriving from the comparison most often wants to
-  // append.
+  // The editor occupies the column the click landed in, with the same line
+  // metrics, so the caret goes where the pointer was; without one, to the end
+  // of the text, where someone arriving from the comparison usually appends.
+  // preventScroll keeps focus from moving the page to the element's top.
+  fitEditor(textarea);
   const position = caret ?? textarea.value.length;
-  textarea.focus();
+  textarea.focus({ preventScroll: true });
   textarea.setSelectionRange(position, position);
-  // A freshly focused textarea is left scrolled to its end, which drops the
-  // reader somewhere else entirely; bring the clicked line back into view.
-  const style = getComputedStyle(textarea);
-  const lineHeight = Number.parseFloat(style.lineHeight) || 20;
-  const paddingTop = Number.parseFloat(style.paddingTop) || 0;
-  const clickedLine = textarea.value.slice(0, position).split("\n").length - 1;
-  textarea.scrollTop = Math.max(
-    0,
-    paddingTop + clickedLine * lineHeight - textarea.clientHeight / 3,
-  );
 }
 
 function beginEdit(side: Side, caret?: number): void {
   if (editing === side) {
     const editor = rows.querySelector<HTMLTextAreaElement>('[data-role="editor"]');
     if (!editor) return;
-    editor.focus();
+    editor.focus({ preventScroll: true });
     if (caret !== undefined) editor.setSelectionRange(caret, caret);
     return;
   }
   editing = side;
   renderEdit(caret);
+  syncEmpty();
 }
 
 /** Character offset at which each line of a text starts. */
@@ -384,19 +535,23 @@ function exitEdit(): void {
 
 function render(delivery: SurfaceDelivery): void {
   const companion = delivery.companion;
-  if (!companion) {
+  if (!companion && !menuMode) {
     // The host refuses before opening a document whose manifest asked for a
     // comparison; this guard covers a delivery that lost its pair.
     setStatus("历史里还需要另一条文本才能对比", true);
     updateActions();
     return;
   }
-  beforeText = companion.text;
+  // A menu window opened by the dock's chord carries the record it was pressed
+  // on and nothing else (D-1255): that record is the current text, and the
+  // reader supplies the comparison baseline, as on an untouched menu page.
+  beforeText = companion?.text ?? "";
   afterText = delivery.item.text;
   currentName = delivery.item.title;
-  emptyState.hidden = true;
   currentTitle.textContent = currentName || "当前条目";
-  companionTitle.textContent = companion.title || "相邻条目";
+  companionTitle.textContent = companion
+    ? companion.title || "相邻条目"
+    : "对比基准";
   languageLabelElement.textContent = summaryText();
   renderView();
 }
@@ -415,6 +570,8 @@ async function run(action: () => Promise<void>): Promise<void> {
 
 function save(): Promise<void> {
   return run(async () => {
+    // The menu channel has no save (D-1234); copy is the only way out there.
+    if (menuMode) return;
     if (afterText.trim() === "") {
       showStatus(diffText(beforeText, afterText));
       return;
@@ -440,7 +597,10 @@ function copy(): Promise<void> {
     }
     setStatus("正在复制…");
     const result = await bridge.copy(afterText);
-    setStatus(result.ok ? "已复制当前文本" : (result.message || "复制失败"), !result.ok);
+    // A menu page's copy is also the record (D-1234): it is the only way a
+    // standalone comparison enters the clipboard history.
+    const done = menuMode ? "已复制当前文本，并记成一条新记录" : "已复制当前文本";
+    setStatus(result.ok ? done : (result.message || "复制失败"), !result.ok);
   });
 }
 
@@ -449,6 +609,13 @@ function sideAt(x: number): Side {
   const bounds = rows.getBoundingClientRect();
   return x < bounds.left + bounds.width / 2 ? "before" : "after";
 }
+
+/**
+ * The page's scrollbar, as the stylesheet draws it: a thin 8px bar sitting in
+ * the scroller's right edge. A press there is a scrollbar drag, not a click
+ * into the text.
+ */
+const SCROLLBAR_EDGE = 10;
 
 /**
  * What a click asks for: the side it lands on and, when it lands on a rendered
@@ -469,6 +636,13 @@ function editRequest(
   ) {
     return null;
   }
+  // The standalone page's two prompts are buttons, so a keyboard activation
+  // (which carries no pointer position) still opens the side it names.
+  const prompt = target.closest<HTMLElement>(".empty-side");
+  if (prompt) {
+    const side = prompt.dataset.side;
+    return side === "before" || side === "after" ? { side } : null;
+  }
   const head = target.closest<HTMLElement>(".pane-head");
   if (head) {
     const side = head.dataset.side;
@@ -481,19 +655,12 @@ function editRequest(
       return { side, caret: caretOffsetFor(side, line, event) };
     }
   }
-  if (editing !== null) {
-    // In edit mode the read-only column scrolls on its own; its scrollbar is
-    // not an edit request either.
-    const column = target.closest<HTMLElement>(".diff-column");
-    if (column) {
-      const bounds = column.getBoundingClientRect();
-      if (event.clientX > bounds.right - 14) return null;
-    }
-    return { side: sideAt(event.clientX) };
-  }
+  // Both panes scroll as one page in edit mode, so anything below a line is
+  // an edit request for the side it landed on.
+  if (editing !== null) return { side: sideAt(event.clientX) };
   // The vertical scrollbar belongs to the scroller; pressing it scrolls.
   const bounds = scroller.getBoundingClientRect();
-  if (event.clientX > bounds.right - 14) return null;
+  if (event.clientX > bounds.right - SCROLLBAR_EDGE) return null;
   return { side: sideAt(event.clientX) };
 }
 
@@ -529,11 +696,20 @@ saveButton.addEventListener("click", () => void save());
 closeButton.addEventListener("click", () => bridge.close());
 copyButton.addEventListener("click", () => void copy());
 
+// The editor grows with its wrapped text; a narrower or wider window rewraps
+// it, so the height is measured again or the page keeps the old line's space.
+window.addEventListener("resize", () => {
+  const editor = rows.querySelector<HTMLTextAreaElement>('[data-role="editor"]');
+  if (editor) fitEditor(editor);
+  syncPaneGutter();
+});
+
 document.addEventListener("keydown", (event) => {
   const modifier = event.metaKey || event.ctrlKey;
   if (modifier && (event.key === "Enter" || event.key === "s")) {
     event.preventDefault();
-    if (!saveButton.disabled) void save();
+    // A menu page has no save; only the surface owns that chord.
+    if (!menuMode && !saveButton.disabled) void save();
     return;
   }
   if (event.key === "Escape") {
@@ -543,8 +719,47 @@ document.addEventListener("keydown", (event) => {
       exitEdit();
       return;
     }
-    bridge.close();
+    // The host's tab closes a settings page (D-1234); the page owns no X.
+    if (!menuMode) bridge.close();
   }
 });
 
 bridge.onItem(render);
+
+/**
+ * A menu page has no entry (D-1234): the reader supplies both texts, the head
+ * names the tool instead of an item, and the two prompts stand in for the
+ * missing delivery. The status line says what copy will do.
+ */
+bridge.onMenu(() => {
+  menuMode = true;
+  document.body.dataset.mode = "menu";
+  currentTitle.textContent = "高亮对比";
+  companionTitle.textContent = "对比基准";
+  languageLabelElement.textContent = "独立对比";
+  renderView();
+});
+
+/**
+ * D-1252: the two texts are this page's working state, so a detach (Cmd+D)
+ * asks for them and a window opened with them hands them back. The page
+ * answers from its own state and applies a delivered draft exactly as it
+ * applies its own typing, so the second view of the menu starts with what the
+ * first one already had.
+ */
+bridge.setDraftProvider(() => ({ before: beforeText, after: afterText }));
+
+bridge.onDraft((draft) => {
+  const carried = draft as { before?: unknown; after?: unknown } | null;
+  // The host carries the draft, it does not interpret it: a value with no two
+  // texts on it is nothing to render.
+  if (
+    carried === null || typeof carried !== "object" ||
+    typeof carried.before !== "string" || typeof carried.after !== "string"
+  ) {
+    return;
+  }
+  beforeText = carried.before;
+  afterText = carried.after;
+  renderView();
+});

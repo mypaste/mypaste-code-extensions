@@ -71,8 +71,10 @@ const CHINESE_DATE =
 const RFC_2822 =
   /^(?:[A-Za-z]{3},\s*)?(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?\s+([+-]\d{4}|[A-Za-z]{1,5})$/;
 
-/** The scan is bounded: a long entry cannot make the page walk it repeatedly. */
-const SCAN_LIMIT = 4096;
+/** The scan is bounded: a long entry cannot make the page walk it repeatedly.
+ * The page's one input field shares this bound, so a carried draft is held to
+ * the same length the parser will actually read (D-1252). */
+export const SCAN_LIMIT = 4096;
 const EMBEDDED_ISO =
   /(\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}(?::\d{2})?(?:\.\d{1,3})?(?:[Zz]|[+-]\d{2}:?\d{2})?)/;
 const EMBEDDED_UNIX = /(?:^|[^\d])(\d{13}|\d{10})(?!\d)/;

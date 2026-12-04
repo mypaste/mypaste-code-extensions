@@ -17,7 +17,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.translate/src/internal/host"
@@ -32,12 +31,14 @@ const (
 )
 
 // invocation is the plugin v2 request line, reduced to the fields these
-// commands read. Unknown fields are ignored by design.
+// commands read. Unknown fields are ignored by design. Settings carries the
+// manifest's declared non-secret values; a secret is never in here (D-1177).
 type invocation struct {
-	ID             string `json:"id"`
-	Method         string `json:"method"`
-	CommandID      string `json:"commandId"`
-	DeadlineUnixMs int64  `json:"deadlineUnixMs"`
+	ID             string         `json:"id"`
+	Method         string         `json:"method"`
+	CommandID      string         `json:"commandId"`
+	DeadlineUnixMs int64          `json:"deadlineUnixMs"`
+	Settings       map[string]any `json:"settings,omitempty"`
 	Input          *struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
@@ -63,26 +64,31 @@ type errorShape struct {
 
 // paragraphRequest is the page's payload for translate.paragraph.
 type paragraphRequest struct {
-	Text   string `json:"text"`
-	Target string `json:"target"`
+	Text     string `json:"text"`
+	Provider string `json:"provider"`
+	Target   string `json:"target"`
+	Model    string `json:"model"`
 }
 
 // wordRequest is the page's payload for translate.word.
 type wordRequest struct {
-	Word   string `json:"word"`
-	Target string `json:"target"`
+	Word     string `json:"word"`
+	Provider string `json:"provider"`
+	Target   string `json:"target"`
+	Model    string `json:"model"`
 }
 
 // settingsRequest is the page's payload for translate.settings.
 type settingsRequest struct {
-	Op       string    `json:"op"`
-	Settings *settings `json:"settings,omitempty"`
+	Op       string             `json:"op"`
+	Settings *provider.Settings `json:"settings,omitempty"`
 }
 
-// settings is the one preference this package keeps between visits. It holds
-// a language code and nothing about the entries that were translated.
-type settings struct {
-	Target string `json:"target"`
+// settingsView is what the page receives: the stored choice plus the closed
+// list of services, directions and models it may draw.
+type settingsView struct {
+	Settings  provider.Settings       `json:"settings"`
+	Providers []provider.ProviderInfo `json:"providers"`
 }
 
 func main() {
@@ -124,11 +130,11 @@ func main() {
 	var output any
 	switch call.CommandID {
 	case "translate.paragraph":
-		output, err = translateParagraph(ctx, client, text)
+		output, err = translateParagraph(ctx, client, text, call.Settings)
 	case "translate.word":
-		output, err = lookupWord(ctx, client, text)
+		output, err = lookupWord(ctx, client, text, call.Settings)
 	case "translate.settings":
-		output, err = readOrWriteSettings(ctx, client, text)
+		output, err = readOrWriteSettings(ctx, client, text, call.Settings)
 	default:
 		err = errors.New("不支持的翻译操作")
 	}
@@ -148,29 +154,41 @@ func main() {
 	})
 }
 
-func translateParagraph(ctx context.Context, client *host.Client, text string) (any, error) {
+func translateParagraph(
+	ctx context.Context, client *host.Client, text string, settings map[string]any,
+) (any, error) {
 	var request paragraphRequest
 	if err := json.Unmarshal([]byte(text), &request); err != nil {
 		return nil, errors.New("翻译参数无效")
 	}
-	if !provider.ValidTarget(strings.TrimSpace(request.Target)) {
-		return nil, errors.New("目标语言无效")
-	}
-	return provider.Translate(ctx, client, request.Text, request.Target)
+	return provider.Translate(ctx, client, provider.Request{
+		Text:     request.Text,
+		Provider: request.Provider,
+		Target:   request.Target,
+		Model:    request.Model,
+		Settings: settings,
+	})
 }
 
-func lookupWord(ctx context.Context, client *host.Client, text string) (any, error) {
+func lookupWord(
+	ctx context.Context, client *host.Client, text string, settings map[string]any,
+) (any, error) {
 	var request wordRequest
 	if err := json.Unmarshal([]byte(text), &request); err != nil {
 		return nil, errors.New("查询参数无效")
 	}
-	if !provider.ValidTarget(strings.TrimSpace(request.Target)) {
-		return nil, errors.New("目标语言无效")
-	}
-	return provider.Lookup(ctx, client, request.Word, request.Target)
+	return provider.Lookup(ctx, client, provider.Request{
+		Text:     request.Word,
+		Provider: request.Provider,
+		Target:   request.Target,
+		Model:    request.Model,
+		Settings: settings,
+	})
 }
 
-func readOrWriteSettings(ctx context.Context, client *host.Client, text string) (any, error) {
+func readOrWriteSettings(
+	ctx context.Context, client *host.Client, text string, settings map[string]any,
+) (any, error) {
 	var request settingsRequest
 	if err := json.Unmarshal([]byte(text), &request); err != nil {
 		return nil, errors.New("偏好参数无效")
@@ -181,30 +199,34 @@ func readOrWriteSettings(ctx context.Context, client *host.Client, text string) 
 		if err != nil {
 			return nil, err
 		}
-		return current, nil
+		return view(current, settings), nil
 	case "write":
 		if request.Settings == nil {
 			return nil, errors.New("偏好内容缺失")
 		}
-		target := strings.TrimSpace(request.Settings.Target)
-		if !provider.ValidTarget(target) {
-			return nil, errors.New("目标语言无效")
+		clean, err := provider.NormalizeSettings(*request.Settings)
+		if err != nil {
+			return nil, err
 		}
-		encoded, err := json.Marshal(settings{Target: target})
+		encoded, err := json.Marshal(clean)
 		if err != nil {
 			return nil, errors.New("无法保存偏好")
 		}
 		if err := client.StorageWrite(ctx, settingsKey, encoded); err != nil {
 			return nil, fmt.Errorf("无法保存偏好：%w", err)
 		}
-		return settings{Target: target}, nil
+		return view(clean, settings), nil
 	default:
 		return nil, errors.New("不支持的偏好操作")
 	}
 }
 
-func loadSettings(ctx context.Context, client *host.Client) (settings, error) {
-	current := settings{Target: provider.AutoTarget}
+func view(current provider.Settings, settings map[string]any) settingsView {
+	return settingsView{Settings: current, Providers: provider.Providers(settings)}
+}
+
+func loadSettings(ctx context.Context, client *host.Client) (provider.Settings, error) {
+	current := provider.DefaultSettings()
 	data, err := client.StorageRead(ctx, settingsKey)
 	if err != nil {
 		if errors.Is(err, host.ErrMissingKey) {
@@ -212,14 +234,15 @@ func loadSettings(ctx context.Context, client *host.Client) (settings, error) {
 		}
 		return current, fmt.Errorf("无法读取偏好：%w", err)
 	}
-	var stored settings
+	var stored provider.Settings
 	if err := json.Unmarshal(data, &stored); err != nil {
 		return current, nil
 	}
-	if provider.ValidTarget(strings.TrimSpace(stored.Target)) {
-		current.Target = strings.TrimSpace(stored.Target)
+	clean, err := provider.NormalizeSettings(stored)
+	if err != nil {
+		return current, nil
 	}
-	return current, nil
+	return clean, nil
 }
 
 // invocationContext bounds one request by the host's deadline, leaving room

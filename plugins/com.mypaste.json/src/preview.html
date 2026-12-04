@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-view="data">
+<html lang="zh-CN" data-view="code" data-wrap="on">
 <head>
 <meta charset="utf-8">
 <meta name="color-scheme" content="light dark">
@@ -39,7 +39,6 @@
      */
     --bg: var(--mp-surface-solid, #f6f2ea);
     --solid: var(--mp-surface-solid, #f6f2ea);
-    --surface: var(--mp-surface-raised, #fbf8f2);
     --ink: var(--mp-ink, #241f19);
     --muted: var(--mp-ink-soft, #776b5c);
     --line: var(--mp-line, rgba(60, 45, 25, 0.16));
@@ -69,7 +68,6 @@
     color-scheme: dark;
     --bg: var(--mp-surface-solid, #171412);
     --solid: var(--mp-surface-solid, #171412);
-    --surface: var(--mp-surface-raised, #201c18);
     --ink: var(--mp-ink, #f0e6d9);
     --muted: var(--mp-ink-soft, #9a8c7b);
     --line: var(--mp-line, rgba(255, 236, 214, 0.14));
@@ -93,7 +91,17 @@
   html, body { margin: 0; height: 100%; }
   body {
     display: grid;
+    /*
+     * The sheet is the window: its one column is bounded by the page, never
+     * sized by the head's content. An auto column takes the head's max-content
+     * width, so a long title or metadata line used to widen the whole document
+     * and give it a horizontal scrollbar with an unpainted strip beside it.
+     * Bounded here, the title and the metadata line ellipsize instead, and the
+     * page itself never scrolls — the panes own their scrollers.
+     */
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
+    overflow: hidden;
     background: var(--bg);
     color: var(--ink);
     font: 13px/1.5 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
@@ -104,21 +112,37 @@
   }
 
   /*
-   * The document header. The page owns the whole card now (D-1097), so this is
-   * one 44px band: the document's name sits at the left with an accent rule
-   * beneath it (D-1045), and every tool is one flat icon at the right, all of
-   * them 28px (D-1051). There is no dropdown: the five conversions used to hide
-   * behind a "格式化" trigger, which cost a click to discover and a click to
-   * repeat. Each one is now visible at once. Closing is set apart by a hairline.
+   * The page is one sheet: one header, then the document, then the status
+   * line, with no card floating inside the page. The header carries what the
+   * reader needs before the content — the entry's name, what the result is,
+   * and every tool — and the content starts directly under its hairline. The
+   * second band the result pane used to draw is gone; in the comparison view
+   * each pane keeps a slim label so the two columns stay named.
+   *
+   * The chrome is the sheet: the head, the pane labels and the status line
+   * carry no fill of their own, so a hairline is the only thing that marks
+   * where they end. A raised ground here would put a bright plate across the
+   * top and bottom of every document.
    */
   .doc-head {
     display: flex;
     align-items: center;
-    gap: 12px;
-    height: 44px;
-    padding: 0 12px 0 16px;
+    gap: 10px;
+    height: 46px;
+    padding: 0 14px 0 16px;
     border-bottom: 1px solid var(--line);
-    background: var(--surface);
+  }
+  /* What the result is, in the head: it fills the band between the name and
+     the tools instead of leaving an empty middle. */
+  .doc-meta {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font: 11px/1.4 var(--mono);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .doc-id {
     position: relative;
@@ -128,15 +152,6 @@
     min-width: 0;
     height: 100%;
     padding-right: 8px;
-  }
-  .doc-id::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 2px;
-    background: var(--accent);
   }
   .doc-icon { width: 15px; height: 15px; flex: none; color: var(--muted); }
   #summary {
@@ -150,10 +165,17 @@
   .doc-actions {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
     gap: 4px;
-    flex: 1;
+    flex: none;
+    margin-left: auto;
     min-width: 0;
+  }
+  .doc-options {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: none;
+    margin-left: auto;
   }
   /*
    * The one labeled control in the row: a switch that says what the document's
@@ -176,8 +198,8 @@
   .doc-toggle:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
   .doc-toggle .check { width: 14px; height: 14px; flex: none; }
   .doc-toggle[aria-pressed="true"] {
-    background: var(--accent);
-    color: var(--accent-ink);
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    color: var(--ink);
   }
   /*
    * The view switch is the one control that says where the page is: the tree
@@ -204,18 +226,23 @@
     box-shadow: 0 0 0 2px var(--focus);
   }
   .doc-mode .icon { width: 14px; height: 14px; flex: none; }
-  /* One button, two destinations: the icon shows what the click opens. */
-  :root[data-view="data"] .icon-raw,
-  :root[data-view="preview"] .icon-tree { display: none; }
-  /* Editing tools belong to the raw panes; the preview keeps copy and close. */
-  :root[data-view="preview"] .doc-data-only { display: none; }
-  .doc-toggle[aria-pressed="true"]:hover { background: var(--accent); color: var(--accent-ink); }
+  /* Two readings, two switches: the pressed one is what the page is showing,
+     and pressing it again returns to the formatted result. */
+  .doc-mode[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--ink) 9%, transparent);
+  }
+  /* Editing tools belong to the raw panes; a single reading keeps copy and close. */
+  :root:not([data-view="data"]) .doc-data-only { display: none; }
+  .doc-toggle[aria-pressed="true"]:hover {
+    background: color-mix(in srgb, var(--ink) 14%, transparent);
+    color: var(--ink);
+  }
   .doc-toggle:focus-visible {
     outline: none;
     box-shadow: inset 0 0 0 1px var(--accent);
   }
   .doc-toggle[aria-pressed="true"]:focus-visible {
-    box-shadow: inset 0 0 0 1px var(--accent-ink);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .doc-action {
     display: inline-flex;
@@ -260,9 +287,13 @@
   }
   .doc-close .icon { width: 14px; height: 14px; }
   /* A menu page sits inside the host's tab and canvas (D-1234): closing the
-     window is the host's own control, and a second X would do the same thing
-     from inside the page. */
+     window is the host's own control, so the page keeps no close button. Its
+     own named document stays in the head, like the code editor's unnamed
+     sheet, so the band is never a row of glyphs floating at the right edge. */
   body[data-mode="menu"] .doc-close { display: none; }
+  /* The band keeps only the tools the menu page offers; a rule with nothing
+     after it would read as a stray tick at the far edge. */
+  body[data-mode="menu"] .doc-options .doc-sep { display: none; }
   .doc-close:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
   .doc-close:focus-visible {
     outline: none;
@@ -275,7 +306,7 @@
    * with its tooltip and accessible name intact, and the hairline separators
    * give their width back to the buttons.
    */
-  @media (max-width: 720px) {
+  @media (max-width: 860px) {
     #summary { max-width: 30vw; }
     .doc-toggle {
       width: 28px;
@@ -284,10 +315,35 @@
     }
     .doc-toggle span { display: none; }
     .doc-sep { display: none; }
-    /* The view switch keeps its glyph; the head has no room for two labels. */
+    /* The two view switches keep their glyphs; the head has no room to name
+       both readings and every tool in one row. */
     .doc-mode { padding: 0 7px; }
     .doc-mode span { display: none; }
-    .tree-hint { display: none; }
+  }
+  /*
+   * A panel narrower than the toolbar's one-row floor wraps instead of
+   * scrolling: the tools drop to their own band and wrap among themselves, so
+   * the page never grows a horizontal scrollbar and the two margins stay the
+   * same. The metadata line gives its room to the title and the tools; the
+   * title truncates, and every tool keeps its place in the row.
+   */
+  @media (max-width: 620px) {
+    .doc-head {
+      flex-wrap: wrap;
+      height: auto;
+      min-height: 46px;
+      padding: 8px 10px;
+      row-gap: 6px;
+    }
+    .doc-meta { display: none; }
+    .doc-id { flex: 1 1 60px; min-width: 60px; padding-right: 0; }
+    .doc-actions {
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      row-gap: 6px;
+      margin-left: 0;
+    }
   }
 
   .filter-root {
@@ -395,7 +451,7 @@
     font: 12.5px/1.65 var(--mono);
     /* Wrapping is the default; the head's toggle turns it off (§ wrap). */
     white-space: pre-wrap;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
     tab-size: 2;
   }
   :root[data-wrap="off"] .highlight,
@@ -416,8 +472,16 @@
     caret-color: var(--editor-ink);
     resize: none;
     outline: none;
-    overflow: auto;
+    /*
+     * A wrapped document never travels sideways: long tokens break, so the
+     * pane must not grow a horizontal scrollbar. Turning wrapping off is the
+     * one mode that scrolls horizontally, and then it is what the reader
+     * asked for.
+     */
+    overflow-x: hidden;
+    overflow-y: auto;
   }
+  :root[data-wrap="off"] .code-input { overflow-x: auto; }
   .code-input::selection { background: var(--selection); }
   /* While an IME is composing, the candidate text is drawn inside the
      textarea, so the textarea shows its own ink and the copy steps aside. */
@@ -447,16 +511,19 @@
   .gutter-line.is-error { color: var(--danger-ink); font-weight: 600; }
 
   /*
-   * The workbench is the entry on the left and the derived document on the
-   * right, each side its own card so the two documents stay legible side by
-   * side and each can be edited on its own.
+   * The workbench is the derived document. The comparison is the only view
+   * that also shows the entry beside it; it is not two cards on a page but the
+   * pair the page divides with the one hairline the grid's 1px gap paints.
    */
   .workbench {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
     min-height: 0;
-    padding: 10px;
+    background: var(--line);
+  }
+  :root[data-view="data"] .workbench {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
   .pane {
     display: grid;
@@ -465,34 +532,34 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border: 1px solid var(--line);
     background: var(--solid);
   }
+  /* The entry is a comparison's left column, never a reading of its own. */
+  .pane-editor { display: none; }
+  :root[data-view="data"] .pane-editor { display: grid; }
   .pane-head {
     display: flex;
     align-items: center;
     gap: 10px;
     min-height: 34px;
-    padding: 6px 10px 6px 12px;
+    padding: 4px 8px 4px 16px;
     border-bottom: 1px solid var(--line);
-    background: var(--surface);
   }
+  /* A single reading has no second title: the entry's name and the result's
+     shape are already in the head, and the status line names what happened.
+     Only the comparison names its two columns. Rows are named explicitly so a
+     hidden head leaves the body the whole pane instead of letting it take the
+     head's auto row. */
+  :root:not([data-view="data"]) .pane-output > .pane-head { display: none; }
+  .pane > .pane-head { grid-row: 1; }
+  .pane > .pane-body { grid-row: 2; }
+  .pane > .lint { grid-row: 3; }
   .pane-title {
     flex: none;
     margin: 0;
     color: var(--ink);
     font-size: 12px;
     font-weight: 600;
-  }
-  .pane-meta {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    color: var(--muted);
-    font: 11px/1.4 var(--mono);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .pane-body {
     display: grid;
@@ -501,11 +568,31 @@
     overflow: hidden;
   }
   .pane-empty {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 4px;
     margin: 0;
-    padding: 16px 14px;
+    padding: 24px;
     color: var(--muted);
+    text-align: center;
+  }
+  .pane-empty .empty-icon {
+    width: 24px;
+    height: 24px;
+    margin-bottom: 6px;
+    color: var(--muted);
+  }
+  .pane-empty-title {
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .pane-empty-note {
+    max-width: 30em;
     font-size: 12px;
     line-height: 1.6;
+    text-wrap: balance;
   }
   .pane-output[data-state="filled"] .pane-empty { display: none; }
   /* The result pane starts empty: its surface appears once a conversion has
@@ -536,10 +623,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    /* The line is advice, not content: it may ellipsize, never widen the page. */
+    min-width: 0;
+    overflow: hidden;
     min-height: 26px;
-    padding: 4px 12px;
+    padding: 4px 16px;
     border-top: 1px solid var(--line);
-    background: var(--surface);
     color: var(--muted);
     font: 11px/1.4 var(--mono);
   }
@@ -563,28 +652,21 @@
   }
 
   /*
-   * The preview is the entry read as structure, not as text: one card where
-   * the workbench sits, a native disclosure tree inside its own scroller.
-   * Detail state belongs to the browser (`<details>`), so folding a node is
-   * a platform interaction, not a script of ours.
+   * The tree reading is the entry read as structure, not as text: one card
+   * where the workbench sits, a native disclosure tree inside its own
+   * scroller. Detail state belongs to the browser (`<details>`), so folding a
+   * node is a platform interaction, not a script of ours.
    */
-  .tree-pane {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    min-height: 0;
-    margin: 10px;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    background: var(--solid);
-  }
-  .workbench[hidden],
-  .tree-pane[hidden] { display: none; }
+  /* The tree is another rendering of the same result, inside its own pane
+     (D-1236): the pane's editor layer steps aside while it is painted. */
   .tree-scroll {
     min-height: 0;
-    padding: 12px 16px 18px;
+    padding: 10px 16px 20px;
     overflow: auto;
     font: 12.5px/1.7 var(--mono);
   }
+  .tree-scroll[hidden] { display: none; }
+  .pane-output[data-tree="true"] .editor { display: none; }
   .tree-leaf,
   .tree-summary {
     display: flex;
@@ -622,19 +704,15 @@
   .tree-key { color: var(--tok-property); }
   .tree-index,
   .tree-brace,
-  .tree-count,
-  .tree-empty { color: var(--muted); }
+  .tree-count { color: var(--muted); }
   .tree-count { font-size: 11px; }
   .tree-value {
     min-width: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .tree-hint {
-    flex: none;
-    color: var(--muted);
-    font-size: 11px;
-  }
+  /* A bare scalar is the whole document, so its one row starts at the edge. */
+  .tree-leaf.tree-root { padding-left: 0; }
   .tree-note {
     margin: 10px 0 0;
     color: var(--muted);
@@ -669,13 +747,6 @@
   input {
     border-radius: var(--radius-sm);
   }
-  .pane,
-  .tree-pane {
-    border-radius: var(--radius-md);
-  }
-  .doc-id::after {
-    border-radius: var(--radius-pill);
-  }
 </style>
 </head>
 <body>
@@ -687,23 +758,28 @@
       </svg>
       <span id="summary">等待条目…</span>
     </div>
+    <p class="doc-meta" id="output-meta"></p>
     <div class="doc-actions">
-      <button type="button" class="doc-mode" id="view-toggle" title="查看可折叠的预览"
-        aria-label="查看可折叠的预览" aria-pressed="true">
-        <svg class="icon icon-tree" viewBox="0 0 16 16" aria-hidden="true">
+      <button type="button" class="doc-mode" id="tree-toggle" title="只看结构 · 树视图"
+        aria-label="只看结构 · 树视图" aria-pressed="false">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M3.2 3.6h.01M3.2 8h.01M3.2 12.4h.01" fill="none" stroke="currentColor"
             stroke-width="1.7" stroke-linecap="round"/>
           <path d="M6.2 3.6h6.6M6.2 8h6.6M6.2 12.4h6.6" fill="none" stroke="currentColor"
             stroke-width="1.4" stroke-linecap="round"/>
         </svg>
-        <svg class="icon icon-raw" viewBox="0 0 16 16" aria-hidden="true">
+        <span>树视图</span>
+      </button>
+      <button type="button" class="doc-mode" id="view-toggle" title="左右对照原始数据"
+        aria-label="左右对照原始数据" aria-pressed="false">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M5.6 4 2.6 8l3 4M10.4 4l3 4-3 4" fill="none" stroke="currentColor"
             stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <span id="view-toggle-label">原始数据</span>
+        <span>原始数据</span>
       </button>
-      <span class="doc-sep doc-data-only" aria-hidden="true"></span>
-      <button type="button" class="doc-action doc-data-only" id="format" title="美化 · Prettier" aria-label="美化">
+      <span class="doc-sep" aria-hidden="true"></span>
+      <button type="button" class="doc-action" id="format" title="美化 · Prettier" aria-label="美化">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M7.2 2.6 8.3 6l3.4 1.1-3.4 1.1-1.1 3.4-1.1-3.4L2.7 7.1 6.1 6z"
             fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
@@ -711,84 +787,88 @@
             stroke-width="1.3" stroke-linecap="round"/>
         </svg>
       </button>
-      <button type="button" class="doc-action doc-data-only" id="minify" title="压缩为单行" aria-label="压缩为单行">
+      <button type="button" class="doc-action" id="minify" title="压缩为单行" aria-label="压缩为单行">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M2.8 2.8 6.3 6.3M6.3 2.8v3.5M2.8 6.3h3.5" fill="none" stroke="currentColor"
-            stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M13.2 13.2 9.7 9.7M9.7 13.2v-3.5M13.2 9.7h-3.5" fill="none" stroke="currentColor"
-            stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M3 4.4h10M3 11.6h10M8 6.4v3.2M6.4 8h3.2" fill="none" stroke="currentColor"
+            stroke-width="1.4" stroke-linecap="round"/>
         </svg>
       </button>
-      <span class="doc-sep doc-data-only" aria-hidden="true"></span>
       <button type="button" class="doc-action doc-data-only" id="fold" title="折叠全部" aria-label="折叠全部"
-        aria-pressed="false" disabled>
+        aria-pressed="false">
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
           <g class="fold-in">
-            <rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.4" fill="none"
-              stroke="currentColor" stroke-width="1.3"/>
-            <path d="M5.2 8h5.6" fill="none" stroke="currentColor" stroke-width="1.5"
-              stroke-linecap="round"/>
+            <path d="M4.6 3.4 8 6.8l3.4-3.4M4.6 12.6 8 9.2l3.4 3.4" fill="none" stroke="currentColor"
+              stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
           </g>
           <g class="fold-out">
-            <rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.4" fill="none"
-              stroke="currentColor" stroke-width="1.3"/>
-            <path d="M5.2 8h5.6M8 5.2v5.6" fill="none" stroke="currentColor" stroke-width="1.5"
-              stroke-linecap="round"/>
+            <path d="M4.6 6.8 8 3.4l3.4 3.4M4.6 9.2 8 12.6l3.4-3.4" fill="none" stroke="currentColor"
+              stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
           </g>
-        </svg>
-      </button>
-      <button type="button" class="doc-action doc-data-only" id="to-xml" title="转为 XML" aria-label="转为 XML">
-        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M6 4.8 2.8 8 6 11.2M10 4.8 13.2 8 10 11.2" fill="none" stroke="currentColor"
-            stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </button>
-      <button type="button" class="doc-action doc-data-only" id="to-ts" title="转为 TypeScript" aria-label="转为 TypeScript">
-        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M2.6 4.2h4.6M4.9 4.2v7.6" fill="none" stroke="currentColor"
-            stroke-width="1.6" stroke-linecap="round"/>
-          <path d="M13 5.8C12.6 4.6 11.3 4.1 10.3 4.5 9.3 4.9 9.1 6 10 6.6 10.7 7 11.7 7 12.3 7.5 13.4 8.2 13.3 10.2 12 11.1 10.8 11.9 9.5 11.5 9 10.4"
-            fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
         </svg>
       </button>
       <span class="doc-sep" aria-hidden="true"></span>
-      <button type="button" class="doc-action" id="copy-json" title="复制 JSON" aria-label="复制 JSON">
+      <button type="button" class="doc-action" id="to-xml" title="转为 XML" aria-label="转为 XML">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M5.5 5.2 3 8l2.5 2.8M10.5 5.2 13 8l-2.5 2.8" fill="none" stroke="currentColor"
+            stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <button type="button" class="doc-action" id="to-ts" title="转为 TypeScript" aria-label="转为 TypeScript">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2.6 4.6h6.8M6 4.6v7.2" fill="none" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round"/>
+          <path d="M12.6 6.2c-1.6-.6-2.6.2-2.6 1.1 0 1.5 2.6 1.1 2.6 2.7 0 .9-1 1.6-2.6 1.1"
+            fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <span class="doc-sep" aria-hidden="true"></span>
+      <button type="button" class="doc-action" id="copy-output" title="复制结果" aria-label="复制结果"
+        disabled>
         <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
           <rect x="5.5" y="5.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
           <path d="M3.5 10.5v-7h7" fill="none" stroke="currentColor" stroke-width="1.4"/>
         </svg>
       </button>
-      <button type="button" class="doc-toggle doc-data-only" id="wrap-toggle" aria-pressed="true"
-        title="长行在面板内自动换行；关闭后横向滚动" aria-label="自动换行">
-        <svg class="check" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M2.8 3.8h10.4M2.8 8h7.4a2.1 2.1 0 0 1 0 4.2H7.6" fill="none"
-            stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          <path d="M9.2 10.4 7.4 12.2l1.8 1.8" fill="none" stroke="currentColor"
-            stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span>自动换行</span>
-      </button>
-      <button type="button" class="doc-toggle doc-data-only" id="preserve-escapes" aria-pressed="false"
-        title="非 ASCII 字符保持 \uXXXX 写法，不还原为字符" aria-label="保留转义">
-        <svg class="check" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M3.6 8.4 6.3 11 12.4 4.9" fill="none" stroke="currentColor"
-            stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span>保留转义</span>
-      </button>
-      <span class="doc-sep" aria-hidden="true"></span>
-      <button type="button" class="doc-close" id="doc-close" title="关闭" aria-label="关闭">
-        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-          <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor"
-            stroke-width="1.5" stroke-linecap="round"/>
-        </svg>
-      </button>
+      <div class="doc-options">
+        <button type="button" class="doc-toggle doc-data-only" id="wrap-toggle" aria-pressed="true"
+          title="长行在面板内自动换行；关闭后横向滚动" aria-label="自动换行">
+          <svg class="check" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2.8 3.8h10.4M2.8 8h7.4a2.1 2.1 0 0 1 0 4.2H7.6" fill="none"
+              stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M9.2 10.4 7.4 12.2l1.8 1.8" fill="none" stroke="currentColor"
+              stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>自动换行</span>
+        </button>
+        <button type="button" class="doc-toggle doc-data-only" id="preserve-escapes" aria-pressed="false"
+          title="非 ASCII 字符保持 \uXXXX 写法，不还原为字符" aria-label="保留转义">
+          <svg class="check" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.6 8.4 6.3 11 12.4 4.9" fill="none" stroke="currentColor"
+              stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>保留转义</span>
+        </button>
+        <span class="doc-sep" aria-hidden="true"></span>
+        <button type="button" class="doc-close" id="doc-close" title="关闭" aria-label="关闭">
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor"
+              stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
     </div>
   </header>
   <div class="workbench" id="workbench">
     <section class="pane pane-editor" aria-label="原始 JSON">
       <div class="pane-head">
         <h2 class="pane-title">原始</h2>
+        <button type="button" class="icon-button" id="copy-json" title="复制原始内容"
+          aria-label="复制原始内容" disabled>
+          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="5.5" y="5.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M3.5 10.5v-7h7" fill="none" stroke="currentColor" stroke-width="1.4"/>
+          </svg>
+        </button>
         <div class="filter-root">
           <input id="filter" type="text" spellcheck="false" autocomplete="off"
             placeholder="JavaScript 表达式" title="例：data.items[0].id"
@@ -807,20 +887,19 @@
       </div>
       <p class="lint" id="editor-lint" hidden></p>
     </section>
-    <section class="pane pane-output" id="output" data-state="empty" aria-label="转换结果">
+    <section class="pane pane-output" id="output" data-state="empty" data-tree="false" aria-label="转换结果">
       <div class="pane-head">
         <h2 class="pane-title" id="output-title">结果</h2>
-        <p class="pane-meta" id="output-meta"></p>
-        <button type="button" class="icon-button" id="copy-output" title="复制结果"
-          aria-label="复制结果" disabled>
-          <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
-            <rect x="5.5" y="5.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.4"/>
-            <path d="M3.5 10.5v-7h7" fill="none" stroke="currentColor" stroke-width="1.4"/>
-          </svg>
-        </button>
       </div>
       <div class="pane-body">
-        <p class="pane-empty" id="output-empty">美化、压缩或选择一种转换后，结果显示在这里；左边改一个字，这里立刻跟着变。</p>
+        <p class="pane-empty" id="output-empty">
+          <svg class="empty-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M5.6 4 2.6 8l3 4M10.4 4l3 4-3 4" fill="none" stroke="currentColor"
+              stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="pane-empty-title">粘贴 JSON、JSONP、URL 参数、XML 或 YAML</span>
+          <span class="pane-empty-note">结果会显示在这里。点「树视图」只看结构，点「原始数据」左右对照。</span>
+        </p>
         <div class="editor">
           <pre class="gutter" id="output-gutter" aria-hidden="true"></pre>
           <div class="code-surface">
@@ -830,18 +909,11 @@
               aria-describedby="output-lint"></textarea>
           </div>
         </div>
+        <div class="tree-scroll" id="tree" hidden></div>
       </div>
       <p class="lint" id="output-lint" hidden></p>
     </section>
   </div>
-  <section class="tree-pane" id="tree-pane" hidden aria-label="JSON 预览">
-    <div class="pane-head">
-      <h2 class="pane-title">预览</h2>
-      <p class="pane-meta" id="tree-meta"></p>
-      <span class="tree-hint">点击展开或折叠</span>
-    </div>
-    <div class="tree-scroll" id="tree"></div>
-  </section>
   <footer class="statusbar">
     <span id="status" role="status" aria-live="polite"></span>
     <div class="statusbar-right">

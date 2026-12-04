@@ -71,6 +71,17 @@ function keySpan(key: string | number): HTMLSpanElement {
     : span("tree-key", JSON.stringify(key));
 }
 
+/** The key and its colon as one unit, so the value keeps one gap from both. */
+function keyWithColon(key: string | number): HTMLSpanElement {
+  const element = keySpan(key);
+  element.append(":");
+  return element;
+}
+
+function braceOf(value: JsonValue[] | { [key: string]: JsonValue }): string {
+  return Array.isArray(value) ? "[]" : "{}";
+}
+
 function valueSpan(value: Exclude<JsonValue, object>, limit: number): HTMLSpanElement {
   if (value === null) return span("tree-value tok-keyword", "null");
   switch (typeof value) {
@@ -116,7 +127,16 @@ function node(
   if (!isBranch(value) || depth > limits.depth) {
     const row = document.createElement("div");
     row.className = "tree-leaf";
-    row.append(keySpan(key), valueSpan(value as Exclude<JsonValue, object>, limits.value));
+    row.append(keyWithColon(key), valueSpan(value as Exclude<JsonValue, object>, limits.value));
+    return row;
+  }
+  const entries = entriesOf(value);
+  // An empty object or array has nothing to unfold, so it stays one row:
+  // `"data": []` reads as a value, not as a branch that opens onto nothing.
+  if (entries.length === 0) {
+    const row = document.createElement("div");
+    row.className = "tree-leaf";
+    row.append(keyWithColon(key), span("tree-brace", braceOf(value)));
     return row;
   }
 
@@ -128,26 +148,21 @@ function node(
 
   const summary = document.createElement("summary");
   summary.className = "tree-summary";
+  const braces = Array.isArray(value) ? ["[", "]"] : ["{", "}"];
   summary.append(
     chevron(),
-    keySpan(key),
-    span("tree-brace", Array.isArray(value) ? "[" : "{"),
-    span("tree-count", countWords(value)),
+    keyWithColon(key),
+    span("tree-count", `${braces[0]} ${countWords(value)} ${braces[1]}`),
   );
 
   const children = document.createElement("div");
   children.className = "tree-children";
-  const entries = entriesOf(value);
-  if (entries.length === 0) {
-    children.append(span("tree-empty", Array.isArray(value) ? "[]" : "{}"));
-  } else {
-    for (const [childKey, childValue] of entries) {
-      if (budget.left <= 0) {
-        budget.truncated = true;
-        break;
-      }
-      children.append(node(childKey, childValue, depth + 1, budget, limits));
+  for (const [childKey, childValue] of entries) {
+    if (budget.left <= 0) {
+      budget.truncated = true;
+      break;
     }
+    children.append(node(childKey, childValue, depth + 1, budget, limits));
   }
 
   details.append(summary, children);
@@ -187,8 +202,12 @@ export function renderTree(
       fragment.append(note("空文档：没有任何键或项。"));
     }
   } else {
-    // A bare scalar parses but has no structure to fold; one row is the tree.
-    fragment.append(node("值", root, 1, budget, limits));
+    // A bare scalar parses but has no key and nothing to fold; the value is
+    // the whole row, so it does not invent a name for itself.
+    const row = document.createElement("div");
+    row.className = "tree-leaf tree-root";
+    row.append(valueSpan(root, limits.value));
+    fragment.append(row);
   }
 
   if (budget.truncated) {

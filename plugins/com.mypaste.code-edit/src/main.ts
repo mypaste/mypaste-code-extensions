@@ -698,5 +698,63 @@ bridge.onMenu(() => {
   input.focus();
 });
 
+/**
+ * D-1252: a detach (Cmd+D) asks this page for its working state and hands it
+ * to the window it opens. Only what the reader typed crosses — the buffer,
+ * the title and the chosen language — never the host's item, the theme or
+ * stored settings. Nothing typed means nothing to carry.
+ */
+bridge.setDraftProvider(() => {
+  const text = input.value;
+  const title = titleInput.value;
+  if (text === "" && title.trim() === "") return null;
+  return { v: 1, text, title, language: choice };
+});
+
+type DraftLanguage = CodeLanguage | "auto" | "text";
+
+export interface CarriedDraft {
+  text: string;
+  title: string;
+  language: DraftLanguage;
+}
+
+/**
+ * D-1252: validates the draft a detach carried into this window. The host
+ * only moved the value between two of this page's own windows, so it is still
+ * untrusted input: the version, every field type, the title cap, the buffer's
+ * own 1 MiB / UTF-8 rules and the closed language list are checked again. A
+ * value that fails any check yields null, and the page stays as it was.
+ */
+export function readDraft(value: unknown): CarriedDraft | null {
+  if (value === null || typeof value !== "object") return null;
+  const carried = value as Record<string, unknown>;
+  if (carried.v !== 1) return null;
+  if (typeof carried.text !== "string" || typeof carried.title !== "string" ||
+    typeof carried.language !== "string") {
+    return null;
+  }
+  if (carried.title.length > SAVE_TITLE_LIMIT) return null;
+  if (textRefusal(carried.text) !== "") return null;
+  const language = LANGUAGE_CHOICES.find(
+    (entry) => entry.value === carried.language,
+  )?.value;
+  if (!language) return null;
+  return { text: carried.text, title: carried.title, language };
+}
+
+bridge.onDraft((draft) => {
+  const carried = readDraft(draft);
+  if (!carried) return;
+  input.value = carried.text;
+  titleInput.value = carried.title;
+  choice = carried.language;
+  fitTitle();
+  render();
+  updateButtons();
+  input.setSelectionRange(0, 0);
+  renderCaret();
+});
+
 updateButtons();
 void loadCommandActions();

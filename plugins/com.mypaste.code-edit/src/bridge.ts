@@ -18,6 +18,12 @@
  * D-1042/D-1043: the host also sends the application's resolved colour scheme
  * and the design tokens that scheme resolved to; the page paints by them
  * instead of by the system's appearance or a palette of its own.
+ *
+ * D-1252: the page's working state crosses a detach through the host. A
+ * detach asks this document for it with one message, answered synchronously in
+ * the same turn from memory (the host waits only 150 ms); a window opened with
+ * a draft receives it right after the menu notice. The bridge carries the
+ * value and nothing else; the document decides what it means and what to keep.
  */
 
 export type SurfaceTextItem = { kind: "text"; title: string; text: string };
@@ -91,6 +97,19 @@ export interface SurfaceBridge {
   readonly menu: boolean;
   /** Registers the one receiver for the menu notice; at most once. */
   onMenu(listener: () => void): void;
+  /**
+   * Registers where this page's working state comes from (D-1252): a detach
+   * asks for it through one draft message, and the page answers in the same
+   * turn with the channel's standard result carrying the value. The bridge
+   * carries the value; what it means is the page's business.
+   */
+  setDraftProvider(provider: (() => unknown) | null): void;
+  /**
+   * Registers the one receiver for the draft a detach carried into this
+   * window (D-1252). The host delivers it once, right after the menu notice;
+   * a late receiver still learns what was carried.
+   */
+  onDraft(listener: (draft: unknown) => void): void;
   save(text: string, title: string): Promise<BridgeResult>;
   copy(text: string): Promise<BridgeResult>;
   close(): void;
@@ -190,6 +209,27 @@ function isMenuMode(data: unknown): boolean {
   return isRecord(data) && data.v === 1 && data.type === "menu";
 }
 
+/**
+ * The host asks a mounted page for its working state before a detach opens
+ * the menu's window (D-1252). The answer is the channel's standard result, so
+ * an ask and every other request share one reply shape.
+ */
+function isDraftAsk(data: unknown): data is { v: 1; type: "draft"; requestId: number } {
+  return isRecord(data) && data.v === 1 && data.type === "draft" &&
+    typeof data.requestId === "number";
+}
+
+/**
+ * The host hands a window's page the draft a detach carried in, right after
+ * the menu notice (D-1252): the page knows it is a menu page before it applies
+ * the state that is being handed to it.
+ */
+function isDraftDelivery(data: unknown): data is {
+  v: 1; type: "draft"; value: unknown;
+} {
+  return isRecord(data) && data.v === 1 && data.type === "draft" && "value" in data;
+}
+
 function parseItem(data: unknown): SurfaceTextItem | null {
   if (!isRecord(data) || data.v !== 1 || data.type !== "item") return null;
   const item = data.item;
@@ -277,6 +317,12 @@ export function connectSurface(): SurfaceBridge {
   const pending = new Map<number, (result: ResultMessage) => void>();
   let nextRequest = 1;
   let menu = false;
+  // Draft carries (D-1252): where the page's working state comes from, the
+  // receivers for a draft a detach carried in, and whether one already landed.
+  let draftProvider: (() => unknown) | null = null;
+  const draftListeners: ((draft: unknown) => void)[] = [];
+  let carriedDraft: unknown = null;
+  let draftDelivered = false;
 
   function post(message: unknown): void {
     parent.postMessage(message, "*");
@@ -301,6 +347,25 @@ export function connectSurface(): SurfaceBridge {
     if (isMenuMode(data)) {
       menu = true;
       for (const listener of menuListeners.splice(0)) listener();
+      return;
+    }
+    // A detach ask is answered synchronously, in this same turn (D-1252): the
+    // host waits 150 ms, and the value is only ever the page's own state.
+    if (isDraftAsk(data)) {
+      post({
+        v: 1,
+        type: "result",
+        requestId: data.requestId,
+        ok: true,
+        value: draftProvider ? draftProvider() : null,
+      });
+      return;
+    }
+    if (isDraftDelivery(data)) {
+      if (draftDelivered) return;
+      draftDelivered = true;
+      carriedDraft = data.value;
+      for (const listener of draftListeners.splice(0)) listener(data.value);
       return;
     }
     const delivered = parseItem(data);
@@ -341,6 +406,13 @@ export function connectSurface(): SurfaceBridge {
     onMenu(listener) {
       if (menu) listener();
       else menuListeners.push(listener);
+    },
+    setDraftProvider(provider) {
+      draftProvider = provider;
+    },
+    onDraft(listener) {
+      if (draftDelivered) listener(carriedDraft);
+      else draftListeners.push(listener);
     },
     async save(text, title) {
       const result = await request({ type: "save", text, title });

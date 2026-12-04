@@ -10,10 +10,11 @@
 
 import { formatJson } from "./format";
 import { parseJson, type JsonValue } from "./json";
+import { readJsonp } from "./jsonp";
 import { xmlToJson } from "./xml";
 import { yamlToJson } from "./yaml";
 
-export type PasteKind = "json" | "url-params" | "xml" | "yaml";
+export type PasteKind = "json" | "jsonp" | "url-params" | "xml" | "yaml";
 
 export type PasteAttempt =
   | { status: "converted"; kind: PasteKind; text: string }
@@ -76,6 +77,24 @@ export async function convertPaste(source: string): Promise<PasteAttempt> {
     return { status: "converted", kind: "json", text: await formatJson(text) };
   } catch {
     // Not a complete JSON document; try the other shapes.
+  }
+
+  // A JSONP call is the same document with a transport wrapper: the value
+  // inside the call is what the other pane compares, so it converts exactly
+  // as a bare JSON document does (main.ts keeps the call on the left).
+  const call = readJsonp(text);
+  if (call !== null) {
+    try {
+      return {
+        status: "converted", kind: "jsonp",
+        text: await formatJson(text.slice(call.start, call.end)),
+      };
+    } catch (error) {
+      return {
+        status: "failed", kind: "jsonp",
+        message: error instanceof Error ? error.message : "JSONP 调用中的 JSON 无法解析",
+      };
+    }
   }
 
   if (looksLikeUrlParams(text)) {

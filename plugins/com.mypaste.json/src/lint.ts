@@ -15,6 +15,7 @@
  */
 
 import type { Language } from "./highlight";
+import { readJsonDocument } from "./json";
 
 export interface Diagnostic {
   /** Offset of the first character to mark. */
@@ -252,11 +253,21 @@ class JsonScan {
 }
 
 function lintJson(source: string): Problem | null {
+  // A JSONP entry is checked inside its call, with the finding moved back to
+  // the reader's own text: the wrapper is transport, not a syntax error.
+  const document = readJsonDocument(source);
   try {
-    new JsonScan(source).document();
+    new JsonScan(document.text).document();
     return null;
   } catch (error) {
-    if (error instanceof Problem) return error;
+    if (error instanceof Problem) {
+      if (document.offset === 0) return error;
+      return new Problem(
+        error.start + document.offset,
+        error.end + document.offset,
+        error.message,
+      );
+    }
     throw error;
   }
 }

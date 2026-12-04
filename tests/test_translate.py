@@ -35,7 +35,7 @@ import { pathToFileURL } from "node:url";
 const work = process.argv[2];
 const {
   TARGETS, WORD_WRAP_LIMIT, isTarget, lookupable, splitBlocks,
-  tokenize, tokenizeFallback, parseParagraph, parseWord, parseSettings,
+  tokenize, tokenizeFallback, parseParagraph, parseWord, parseSettingsAnswer,
   partLabel, cardText,
 } = await import(pathToFileURL(path.join(work, "text.mjs")).href);
 
@@ -87,7 +87,7 @@ const word = parseWord(JSON.stringify({
   target: "zh-CN",
   word: {
     term: "run",
-    phonetic: "rən",
+    phonetics: [{ label: "", value: "rən" }],
     translation: "跑",
     entries: [{
       part: "verb",
@@ -97,18 +97,34 @@ const word = parseWord(JSON.stringify({
   },
 }));
 assert.equal(word.term, "run");
-assert.equal(word.phonetic, "rən");
+assert.deepEqual(word.phonetics, [{ label: "", value: "rən" }]);
 assert.equal(word.entries[0].part, "verb");
 assert.deepEqual(word.entries[0].terms, ["跑", "运行"]);
 assert.deepEqual(word.entries[0].senses[0].reverse, ["move fast"]);
 assert.equal(parseWord(JSON.stringify({ word: { term: "run" } })).entries.length, 0);
-assert.equal(parseWord(JSON.stringify({ word: { phonetic: "x" } })), null);
+assert.equal(
+  parseWord(JSON.stringify({
+    word: { term: "run", phonetics: [{ label: "US", value: "  " }] },
+  })).phonetics.length,
+  0,
+);
 assert.equal(parseWord("{}"), null);
 
-assert.equal(parseSettings(JSON.stringify({ target: "en" })).target, "en");
-assert.equal(parseSettings(JSON.stringify({ target: "auto" })).target, "auto");
-assert.equal(parseSettings(JSON.stringify({ target: "zh_CN" })), null);
-assert.equal(parseSettings(""), null);
+const settingsAnswer = parseSettingsAnswer(JSON.stringify({
+  settings: { provider: "google", target: "en", model: "" },
+  providers: [{ id: "google", name: "Google", targets: ["en", "zh-CN"] }],
+}));
+assert.equal(settingsAnswer.settings.target, "en");
+assert.equal(settingsAnswer.settings.provider, "google");
+assert.equal(settingsAnswer.providers[0].id, "google");
+assert.equal(
+  parseSettingsAnswer(JSON.stringify({
+    settings: { provider: "google", target: "zh_CN" },
+    providers: [],
+  })),
+  null,
+);
+assert.equal(parseSettingsAnswer(""), null);
 
 assert.equal(isTarget("zh-CN"), true);
 assert.equal(isTarget("auto"), true);
@@ -147,12 +163,21 @@ class TranslateManifestTests(unittest.TestCase):
         self.assertEqual(surface["role"], "open")
         self.assertEqual(surface["chrome"], "page")
 
-    def test_only_the_google_endpoint_is_declared(self) -> None:
+    def test_the_declared_endpoints_are_the_services_offered(self) -> None:
         runtime = self.manifest["runtime"]
         self.assertEqual(runtime["mode"], "command")
         self.assertEqual(runtime["protocolVersion"], 2)
         self.assertEqual(runtime["entrypoint"], "translate")
-        self.assertEqual(runtime["networkHosts"], ["translate.googleapis.com"])
+        self.assertEqual(runtime["networkHosts"], [
+            "translate.googleapis.com",
+            "api.mymemory.translated.net",
+            "dict.youdao.com",
+            "index-translate.bilibili.com",
+            "api.deepseek.com",
+        ])
+        # The reader types these two hosts, so they ride in configuredHosts
+        # instead of a fixed list (D-1180).
+        self.assertEqual(runtime["configuredHosts"], ["openaiurl", "claudeurl"])
         # surface.network would need an app-side pin; outbound does not.
         self.assertNotIn("surface.network", self.manifest["capabilities"])
         self.assertNotIn("network.inspect", self.manifest["capabilities"])

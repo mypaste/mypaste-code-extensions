@@ -43,6 +43,10 @@ function one<T extends Element>(selector: string): T {
 
 const surface = one<HTMLElement>("#image-surface");
 const idle = one<HTMLElement>("#image-idle");
+const rail = one<HTMLElement>("#image-rail");
+const railToggle = one<HTMLButtonElement>("#image-rail-toggle");
+const railClose = one<HTMLButtonElement>("#image-rail-close");
+const railScrim = one<HTMLElement>("#rail-scrim");
 const canvas = one<HTMLCanvasElement>("#image-canvas");
 const scroll = one<HTMLElement>("#image-scroll");
 const tools = [...document.querySelectorAll<HTMLButtonElement>("[data-image-tool]")];
@@ -85,6 +89,64 @@ interface Session {
 let session: Session | null = null;
 let textPoint: ImagePoint | null = null;
 let busy = false;
+
+/**
+ * The inspector is the third column on a wide window and a drawer over the
+ * canvas on a narrow one. The stylesheet owns that decision: the toggle is
+ * shown only while the inspector is a drawer, so asking it here keeps the
+ * breakpoint in one place instead of repeating the number in the script.
+ */
+function inspectorIsDrawer(): boolean {
+  return getComputedStyle(railToggle).display !== "none";
+}
+
+function wantsInspector(): boolean {
+  return surface.classList.contains("is-inspector");
+}
+
+function setInspector(open: boolean): void {
+  const drawer = inspectorIsDrawer();
+  const shown = open && drawer;
+  surface.classList.toggle("is-inspector", shown);
+  railScrim.hidden = !shown;
+  railToggle.setAttribute("aria-expanded", String(shown));
+  // A closed drawer only moves aside, so it has to leave the tab order too;
+  // otherwise its fields keep taking focus from the page behind it.
+  rail.inert = drawer && !shown;
+}
+
+railToggle.addEventListener("click", () => {
+  const open = !wantsInspector();
+  setInspector(open);
+  if (open) titleInput.focus();
+  else railToggle.focus();
+});
+railClose.addEventListener("click", () => {
+  setInspector(false);
+  railToggle.focus();
+});
+railScrim.addEventListener("click", () => {
+  setInspector(false);
+  railToggle.focus();
+});
+
+let viewportFrame = 0;
+/**
+ * A resize changes what fits: "fit" recomputes against the new stage, and a
+ * window that just grew must not keep a drawer over the canvas — nor leave
+ * the inspector inert now that it is a column again.
+ */
+function onViewportResize(): void {
+  if (viewportFrame) return;
+  viewportFrame = requestAnimationFrame(() => {
+    viewportFrame = 0;
+    setInspector(wantsInspector());
+    if (session?.zoom === "fit") redraw();
+  });
+}
+window.addEventListener("resize", onViewportResize);
+new ResizeObserver(onViewportResize).observe(scroll);
+setInspector(false);
 
 const TOOL_LABELS: Record<ImageTool, string> = {
   crop: "裁剪",
@@ -130,8 +192,23 @@ function draftState(current: Session): ImageEditorState {
   return { ...current.state, annotations: [...current.state.annotations, annotation] };
 }
 
+/**
+ * The fit answers the stage's own padding rather than a copied number: the
+ * padding is a fluid token now, and a narrow window gets less of it.
+ */
+function stagePadding(): { x: number; y: number } {
+  const style = getComputedStyle(scroll);
+  const read = (value: string): number => Number.parseFloat(value) || 0;
+  return {
+    x: read(style.paddingLeft) + read(style.paddingRight),
+    y: read(style.paddingTop) + read(style.paddingBottom),
+  };
+}
+
 function fitScale(crop: ImageRect): number {
-  return fitZoom(crop.width, crop.height, scroll.clientWidth - 28, scroll.clientHeight - 28);
+  const pad = stagePadding();
+  return fitZoom(crop.width, crop.height,
+    scroll.clientWidth - pad.x, scroll.clientHeight - pad.y);
 }
 
 function currentScale(crop: ImageRect): number {
@@ -477,13 +554,28 @@ one<HTMLButtonElement>("#image-text-confirm").addEventListener("click", commitTe
 one<HTMLButtonElement>("#image-text-cancel").addEventListener("click", closeTextEntry);
 textInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") commitTextEntry();
-  if (event.key === "Escape") closeTextEntry();
+  if (event.key === "Escape") {
+    // Without this the same Escape would bubble to the document handler,
+    // find the dialog already closed and leave the editor as well.
+    event.stopPropagation();
+    closeTextEntry();
+  }
 });
 
 one<HTMLButtonElement>("[data-action=close]").addEventListener("click", () => bridge.close());
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && textEntry.hidden) {
+  if (event.key === "Escape") {
+    // The text dialog handles its own Escape and stops the event there.
+    if (!textEntry.hidden) return;
+    // One Escape closes the thing that is open, the next one leaves the
+    // editor: on a narrow window the drawer sits between the canvas and the
+    // surface itself.
+    if (wantsInspector()) {
+      setInspector(false);
+      railToggle.focus();
+      return;
+    }
     bridge.close();
     return;
   }

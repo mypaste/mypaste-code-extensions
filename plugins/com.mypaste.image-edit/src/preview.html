@@ -35,39 +35,74 @@
     --im-focus: color-mix(in srgb, var(--mp-accent, #e2955f) 35%, transparent);
   }
   html, body { height: 100%; }
-  body { background: var(--im-bg); color: var(--im-ink); }
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--im-bg);
+    color: var(--im-ink);
+    font-family: var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+  }
+  /* The menu page (D-1234) has to scroll on a short window; the editor itself
+     never does — its regions own their own scrolling. */
+  body[data-mode="menu"] { overflow: auto; }
 
+  /*
+   * One grid, three tiers (below). The canvas keeps the middle; the tools and
+   * the inspector move around it: a column each when the window is wide, a
+   * strip and a column on a medium window, a strip and a drawer when it is
+   * narrow. Every region scrolls itself, so the page itself never grows.
+   */
   .image-surface {
     display: grid;
-    grid-template-columns: 76px minmax(0, 1fr) 236px;
+    grid-template-columns: 72px minmax(0, 1fr) clamp(232px, 24vw, 276px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "tools stage rail"
+      "tools stage actions";
     height: 100%;
     min-height: 0;
   }
+  .image-surface[hidden],
+  .image-surface [hidden],
+  #image-idle[hidden],
+  #image-text-entry[hidden] { display: none; }
 
+  /* Tools: a labelled column when there is room, a labelled strip when the
+     column would eat the canvas, glyphs only when a label would overflow. */
   .tool-rail {
+    grid-area: tools;
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 12px 8px;
-    overflow: auto;
+    min-height: 0;
+    padding: 10px 8px;
+    overflow-x: hidden;
+    overflow-y: auto;
     border-right: 1px solid var(--im-line);
     background: var(--im-surface);
   }
   .tool-rail button {
     display: flex;
+    flex: none;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 4px;
-    padding: 8px 2px;
+    min-height: 52px;
+    padding: 7px 2px;
     border: 1px solid transparent;
     background: transparent;
     color: var(--im-muted);
     font: inherit;
     font-size: 11px;
     font-weight: 600;
+    line-height: 1.2;
     cursor: pointer;
   }
-  .tool-rail button:hover { color: var(--im-ink); background: var(--im-bg); }
+  .tool-rail button:hover {
+    color: var(--im-ink);
+    background: color-mix(in srgb, var(--im-ink) 6%, transparent);
+  }
   .tool-rail button[aria-pressed="true"] {
     color: var(--im-accent-ink);
     background: var(--im-accent);
@@ -83,6 +118,7 @@
   }
 
   .stage {
+    grid-area: stage;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -94,8 +130,9 @@
     display: flex;
     align-items: safe center;
     justify-content: safe center;
+    min-width: 0;
     min-height: 0;
-    padding: 14px;
+    padding: clamp(10px, 1.6vw, 18px);
     overflow: auto;
   }
   #image-canvas {
@@ -108,30 +145,107 @@
   }
   #image-canvas:focus-visible { outline: 2px solid var(--im-focus); outline-offset: 3px; }
 
+  /* The canvas' own foot: what the tool does, how it is scaled, how big it is.
+     Zoom lives here because it acts on the canvas and must stay reachable
+     while the inspector is closed. */
   .stage-foot {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 8px 16px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    min-width: 0;
+    padding: 7px 14px;
     border-top: 1px solid var(--im-line);
     color: var(--im-muted);
     font-size: 12px;
   }
   .stage-foot .spacer { flex: 1; }
-  #image-output { font-variant-numeric: tabular-nums; }
+  #image-hint {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #image-tool-title { flex: none; color: var(--im-ink); font-weight: 600; }
+  #image-output {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .zoom { display: flex; flex: none; align-items: center; gap: 4px; }
+  .zoom button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 7px;
+    border: 1px solid var(--im-line);
+    background: var(--im-bg);
+    color: var(--im-ink);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .zoom button:hover:not(:disabled) { border-color: var(--im-accent); }
+  .zoom button:disabled { opacity: 0.4; cursor: default; }
+  /*
+   * The selected zoom mode is a filled chip, like the active tool in the rail.
+   * An accent outline alone sat next to the row's own borders and read as a
+   * focus ring rather than as "this mode is on".
+   */
+  .zoom button[aria-pressed="true"] {
+    border-color: transparent;
+    background: var(--im-accent);
+    color: var(--im-accent-ink);
+  }
+  .zoom output {
+    min-width: 40px;
+    text-align: center;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
 
   .rail {
+    grid-area: rail;
     display: flex;
     flex-direction: column;
     gap: 14px;
     min-height: 0;
-    padding: 18px 16px;
-    overflow: auto;
+    padding: 16px;
+    overflow-y: auto;
+    overflow-x: hidden;
     border-left: 1px solid var(--im-line);
     background: var(--im-surface);
   }
+  .rail-head { display: flex; align-items: flex-start; gap: 8px; }
+  .rail-head > div { min-width: 0; flex: 1; }
   .rail-head h1 { margin: 0 0 3px; font-size: 15px; font-weight: 650; }
   .rail-head p { margin: 0; color: var(--im-muted); font-size: 12px; line-height: 1.5; }
+  .rail-close {
+    display: none;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--im-muted);
+    cursor: pointer;
+  }
+  .rail-close:hover { color: var(--im-ink); background: color-mix(in srgb, var(--im-ink) 6%, transparent); }
+  .rail-close svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 
   .field { display: flex; flex-direction: column; gap: 6px; }
   .field > span {
@@ -157,7 +271,7 @@
   .field output { float: right; color: var(--im-ink); font-variant-numeric: tabular-nums; }
   .field input[type="range"] { width: 100%; accent-color: var(--im-accent); }
 
-  .swatches { display: flex; gap: 7px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 7px; }
   .swatch {
     width: 22px;
     height: 22px;
@@ -165,7 +279,8 @@
     border: 2px solid transparent;
     background: var(--swatch);
     /* The ring is the theme's line, not a fixed dark alpha: the black swatch
-       needs an edge against a dark surface as much as the white one does. */
+       needs an edge against a light surface and the white one against a dark
+       one, in both schemes. */
     box-shadow: inset 0 0 0 1px var(--im-line);
     cursor: pointer;
   }
@@ -188,42 +303,35 @@
   }
   .rail-group button:hover:not(:disabled) { border-color: var(--im-accent); }
   .rail-group button:disabled { opacity: 0.4; cursor: default; }
-  .rail-group button.primary {
-    border-color: transparent;
-    background: var(--im-accent);
-    color: var(--im-accent-ink);
-  }
 
-  .zoom { display: grid; grid-template-columns: 30px 1fr 30px auto; gap: 6px; align-items: center; }
-  .zoom button {
-    padding: 5px 8px;
-    border: 1px solid var(--im-line);
-    background: var(--im-bg);
-    color: var(--im-ink);
-    font: inherit;
-    cursor: pointer;
-  }
-  .zoom button:disabled { opacity: 0.4; cursor: default; }
   /*
-   * The selected zoom mode is a filled chip, like the active tool in the rail.
-   * An accent outline alone sat next to the row's own borders and read as a
-   * focus ring rather than as "this mode is on".
+   * The action column under the inspector on a wide window, and the bottom bar
+   * on a narrow one. The contextual crop step leads it, the screen's outcome
+   * (save) is the filled button, and the status line reports into the same
+   * region so a narrow window still sees "已保存".
    */
-  .zoom button[aria-pressed="true"] {
-    border-color: transparent;
-    background: var(--im-accent);
-    color: var(--im-accent-ink);
+  .actions {
+    grid-area: actions;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 16px 14px;
+    border-left: 1px solid var(--im-line);
+    background: var(--im-surface);
   }
-  .zoom output { text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
-
-  .actions { display: grid; gap: 6px; margin-top: auto; }
   .actions button {
-    padding: 9px 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 12px;
     border: 1px solid var(--im-line);
     background: var(--im-bg);
     color: var(--im-ink);
     font: inherit;
+    font-size: 12px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
   }
   .actions button:hover:not(:disabled) { border-color: var(--im-accent); }
@@ -232,6 +340,11 @@
     border-color: transparent;
     background: var(--im-accent);
     color: var(--im-accent-ink);
+  }
+  .actions button.attention {
+    border-color: var(--im-accent);
+    background: color-mix(in srgb, var(--im-accent) 14%, var(--im-surface));
+    color: var(--im-accent);
   }
   /*
    * Close is the quiet action, but a control with neither fill nor border read
@@ -247,25 +360,49 @@
     border-color: var(--im-accent);
     color: var(--im-ink);
   }
-  .actions button:focus-visible,
-  .rail-group button:focus-visible,
-  .tool-rail button:focus-visible { outline: 2px solid var(--im-focus); outline-offset: 2px; }
-
-  .status {
-    min-height: 18px;
+  .actions .spacer { display: none; }
+  .actions .status {
     margin: 0;
     color: var(--im-muted);
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 1.5;
   }
-  .status[data-tone="error"] { color: var(--mp-danger, #b4553f); }
+  .actions .status[data-tone="error"] { color: var(--mp-danger, #b4553f); }
+
+  /* The actions row styles every button as a control; the toggle has to
+     out-specify that rule to stay out of the wide layout. */
+  .actions .rail-toggle {
+    display: none;
+    flex: none;
+  }
+  .rail-toggle svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .rail-toggle[aria-expanded="true"] {
+    border-color: var(--im-accent);
+    color: var(--im-accent);
+  }
+  .rail-scrim { display: none; }
+
+  .actions button:focus-visible,
+  .rail-group button:focus-visible,
+  .tool-rail button:focus-visible,
+  .rail-toggle:focus-visible,
+  .rail-close:focus-visible,
+  .zoom button:focus-visible { outline: 2px solid var(--im-focus); outline-offset: 2px; }
 
   /* A menu page has no item and no way to reach one (D-1234): it says where
      the editor lives instead of drawing an empty canvas. */
-  #image-idle[hidden] { display: none; }
   #image-idle {
-    max-width: 460px;
-    padding-top: 40px;
+    max-width: 520px;
+    margin: 0 auto;
+    padding: clamp(24px, 9vh, 56px) 20px 24px;
   }
   .idle-title {
     margin: 0;
@@ -285,7 +422,7 @@
     position: fixed;
     left: 50%;
     bottom: 64px;
-    z-index: 3;
+    z-index: 50;
     display: flex;
     gap: 6px;
     padding: 10px;
@@ -294,7 +431,6 @@
     box-shadow: 0 12px 32px rgba(40, 26, 12, 0.24);
     transform: translateX(-50%);
   }
-  #image-text-entry[hidden] { display: none; }
   #image-text-input {
     width: 240px;
     padding: 6px 8px;
@@ -315,6 +451,128 @@
     border-color: transparent;
     background: var(--im-accent);
     color: var(--im-accent-ink);
+  }
+
+  /*
+   * Medium: the tool column would leave the canvas too little width, so the
+   * tools become a strip across the top and the inspector keeps its column.
+   */
+  @media (max-width: 939px) {
+    .image-surface {
+      grid-template-columns: minmax(0, 1fr) clamp(224px, 30vw, 264px);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "tools tools"
+        "stage rail"
+        "stage actions";
+    }
+    .tool-rail {
+      flex-direction: row;
+      align-items: center;
+      gap: 2px;
+      padding: 6px 8px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      border-right: 0;
+      border-bottom: 1px solid var(--im-line);
+    }
+    .tool-rail button {
+      flex-direction: row;
+      gap: 6px;
+      min-height: 34px;
+      padding: 6px 10px;
+      white-space: nowrap;
+    }
+    .tool-rail svg { width: 18px; height: 18px; }
+  }
+
+  /*
+   * Narrow: one column. The inspector leaves the flow as a drawer over the
+   * canvas, opened from the bottom bar; the bar keeps save, copy, close and
+   * the way in, and the status line reports there instead of off-screen.
+   */
+  @media (max-width: 639px) {
+    .image-surface {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "tools"
+        "stage"
+        "actions";
+    }
+    .rail {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      box-sizing: border-box;
+      width: min(320px, 88vw);
+      border-left: 1px solid var(--im-line);
+      transform: translateX(102%);
+      transition: transform 160ms ease;
+      box-shadow: none;
+    }
+    .image-surface.is-inspector .rail {
+      transform: none;
+      box-shadow: 0 0 0 1px var(--im-line), -16px 0 36px rgba(30, 20, 10, 0.22);
+    }
+    .rail-scrim:not([hidden]) {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 35;
+      background: color-mix(in srgb, #000 28%, transparent);
+    }
+    .rail-close { display: inline-flex; }
+    .actions .rail-toggle { display: inline-flex; }
+    .actions {
+      flex-direction: row;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+      border-left: 0;
+      border-top: 1px solid var(--im-line);
+    }
+    .actions button { padding: 7px 10px; }
+    .actions .rail-toggle { order: 1; }
+    #image-crop-apply { order: 2; }
+    .actions .spacer { display: block; flex: 1; order: 3; }
+    .actions [data-action="copy"] { order: 4; }
+    .actions [data-action="save"] { order: 5; }
+    .actions [data-action="close"] { order: 6; }
+    .actions .status { order: 7; flex: 1 1 100%; }
+    .stage-foot { gap: 4px 8px; padding: 6px 10px; }
+    #image-hint { order: 3; flex: 1 1 100%; }
+    #image-tool-title { display: none; }
+    #image-text-entry { left: 12px; right: 12px; bottom: 52px; transform: none; }
+    #image-text-input { flex: 1; width: auto; min-width: 0; }
+    .rail-head p { display: none; }
+  }
+
+  /* Narrower still: the labels would push the strip past the window, so the
+     glyph and its tooltip carry the tool instead. */
+  @media (max-width: 479px) {
+    .tool-rail button { gap: 0; min-height: 30px; padding: 6px 9px; }
+    .tool-rail button span { display: none; }
+    .tool-rail svg { width: 17px; height: 17px; }
+    .actions button { padding: 6px 8px; font-size: 11.5px; }
+    .zoom output { min-width: 36px; }
+  }
+
+  /* A short window gives its height back to the canvas before anything
+     scrolls: the inspector's prose and padding go first. */
+  @media (max-height: 620px) {
+    .rail { gap: 10px; padding: 12px; }
+    .rail-head p { display: none; }
+    .tool-rail { padding: 6px; }
+    .actions { gap: 5px; padding: 8px 12px; }
+    .stage-foot { padding: 4px 12px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rail { transition: none; }
   }
 
   /*
@@ -341,28 +599,28 @@
 </style>
 
 <div class="image-surface" id="image-surface">
-  <nav class="tool-rail" role="toolbar" aria-orientation="vertical" aria-label="标注工具">
-    <button type="button" data-image-tool="crop" aria-pressed="false" title="裁剪">
+  <nav class="tool-rail" role="toolbar" aria-label="标注工具">
+    <button type="button" data-image-tool="crop" aria-pressed="false" aria-label="裁剪" title="裁剪">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3v10.5a.5.5 0 0 0 .5.5H17"/><path d="M3 6h10.5a.5.5 0 0 1 .5.5V17"/></svg>
       <span>裁剪</span>
     </button>
-    <button type="button" data-image-tool="pen" aria-pressed="true" title="画笔">
+    <button type="button" data-image-tool="pen" aria-pressed="true" aria-label="画笔" title="画笔">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.4 3.7 16.3 6.6 7.5 15.4l-3.9.9.9-3.9z"/><path d="m11.6 5.5 2.9 2.9"/></svg>
       <span>画笔</span>
     </button>
-    <button type="button" data-image-tool="rect" aria-pressed="false" title="方框">
+    <button type="button" data-image-tool="rect" aria-pressed="false" aria-label="方框" title="方框">
       <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="1.4"/></svg>
       <span>方框</span>
     </button>
-    <button type="button" data-image-tool="arrow" aria-pressed="false" title="箭头">
+    <button type="button" data-image-tool="arrow" aria-pressed="false" aria-label="箭头" title="箭头">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 15.5 4.5"/><path d="M9.2 4.5h6.3v6.3"/></svg>
       <span>箭头</span>
     </button>
-    <button type="button" data-image-tool="mosaic" aria-pressed="false" title="马赛克">
+    <button type="button" data-image-tool="mosaic" aria-pressed="false" aria-label="马赛克" title="马赛克">
       <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="5.2" height="5.2" rx="1"/><rect x="11.3" y="3.5" width="5.2" height="5.2" rx="1"/><rect x="3.5" y="11.3" width="5.2" height="5.2" rx="1"/><rect x="11.3" y="11.3" width="5.2" height="5.2" rx="1"/></svg>
       <span>马赛克</span>
     </button>
-    <button type="button" data-image-tool="text" aria-pressed="false" title="文字">
+    <button type="button" data-image-tool="text" aria-pressed="false" aria-label="文字" title="文字">
       <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.2h12"/><path d="M10 5.2V16"/></svg>
       <span>文字</span>
     </button>
@@ -376,14 +634,25 @@
       <span id="image-hint">画笔：在图片上拖动即可标注。</span>
       <span class="spacer"></span>
       <span id="image-tool-title">画笔</span>
+      <div class="zoom" role="group" aria-label="缩放">
+        <button id="image-zoom-out" type="button" title="缩小" aria-label="缩小">−</button>
+        <output id="image-zoom" aria-live="polite">100%</output>
+        <button id="image-zoom-in" type="button" title="放大" aria-label="放大">＋</button>
+        <button id="image-zoom-fit" type="button" aria-pressed="true" title="适应窗口">适应</button>
+      </div>
       <span id="image-output">—</span>
     </footer>
   </section>
 
-  <aside class="rail">
+  <aside class="rail" id="image-rail" aria-label="编辑设置">
     <div class="rail-head">
-      <h1>图片编辑</h1>
-      <p>原图不会被覆盖；保存时新建一个剪贴板条目。</p>
+      <div>
+        <h1>图片编辑</h1>
+        <p>原图不会被覆盖；保存时新建一个剪贴板条目。</p>
+      </div>
+      <button id="image-rail-close" class="rail-close" type="button" title="收起" aria-label="收起编辑设置">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8"/><path d="m12 4-8 8"/></svg>
+      </button>
     </div>
     <label class="field">
       <span>标题</span>
@@ -397,12 +666,6 @@
       <span>笔触 <output id="image-size-value" for="image-size">4</output></span>
       <input id="image-size" type="range" min="1" max="24" step="1" value="4">
     </label>
-    <div class="zoom" role="group" aria-label="缩放">
-      <button id="image-zoom-out" type="button" title="缩小">−</button>
-      <output id="image-zoom" aria-live="polite">100%</output>
-      <button id="image-zoom-in" type="button" title="放大">＋</button>
-      <button id="image-zoom-fit" type="button" aria-pressed="true" title="适应窗口">适应</button>
-    </div>
     <div class="rail-group">
       <div class="row">
         <button id="image-rotate" type="button">旋转</button>
@@ -413,15 +676,28 @@
         <button id="image-redo" type="button" disabled>重做</button>
       </div>
       <button id="image-reset" type="button">重置</button>
-      <button id="image-crop-apply" class="primary" type="button" hidden>应用裁剪</button>
     </div>
-    <div class="actions">
-      <button type="button" class="primary" data-action="save" disabled>保存为新条目</button>
-      <button type="button" data-action="copy" disabled>复制图片</button>
-      <button type="button" class="ghost" data-action="close">关闭</button>
-    </div>
-    <p id="image-status" class="status" role="status"></p>
   </aside>
+
+  <div class="actions">
+    <button id="image-crop-apply" class="attention" type="button" hidden>应用裁剪</button>
+    <button type="button" class="primary" data-action="save" disabled>保存为新条目</button>
+    <button type="button" data-action="copy" disabled>复制图片</button>
+    <button id="image-rail-toggle" class="rail-toggle" type="button"
+      aria-expanded="false" aria-controls="image-rail" aria-label="编辑设置" title="编辑设置">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path d="M3 5.5h4.5"/><path d="M11.5 5.5H13"/>
+        <path d="M3 10.5h1.5"/><path d="M8.5 10.5H13"/>
+        <circle cx="9.5" cy="5.5" r="1.5"/><circle cx="6.5" cy="10.5" r="1.5"/>
+      </svg>
+      <span>设置</span>
+    </button>
+    <span class="spacer"></span>
+    <button type="button" class="ghost" data-action="close">关闭</button>
+    <p id="image-status" class="status" role="status"></p>
+  </div>
+
+  <div class="rail-scrim" id="rail-scrim" hidden></div>
 
   <div id="image-text-entry" role="dialog" aria-label="添加文字" hidden>
     <input id="image-text-input" type="text" maxlength="200" placeholder="输入文字" autocomplete="off">

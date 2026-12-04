@@ -18,7 +18,7 @@
 
 import { connectSurface } from "./bridge";
 import { compressSql } from "./compress";
-import { DIALECTS, dialectById } from "./dialect";
+import { DIALECT_IDS, DIALECTS, dialectById } from "./dialect";
 import { formatSql, scanSql, type SqlProblem } from "./engine";
 import { positionOf, tokenizeSql, type SqlToken } from "./tokenize";
 
@@ -566,6 +566,46 @@ bridge.onItem(({ item }) => {
   renderedLines = 0;
   render();
   if (item.text.trim() !== "") editor.focus();
+});
+
+/** The page's default view: the first dialect and an empty buffer. */
+const DEFAULT_DIALECT = DIALECTS[0]!.id;
+
+/**
+ * D-1252: Cmd+D detaches the menu page, and the host asks the mounted page for
+ * its working state before the new window opens. Only the reader's own state
+ * crosses — the SQL text in the editor and the dialect they picked. The
+ * delivered item, the theme and stored settings stay with the host, and the
+ * answer is read from page memory so it can leave in the same turn.
+ */
+function draftState(): unknown {
+  const text = editor.value;
+  const dialect = currentDialect().id;
+  if (text.trim() === "" && dialect === DEFAULT_DIALECT) return null;
+  return { v: 1, text, dialect };
+}
+
+bridge.setDraftProvider(draftState);
+
+bridge.onDraft((draft) => {
+  // The host carries the value, it does not interpret it. Validate every field
+  // before touching the page, so a malformed draft leaves it unchanged.
+  if (typeof draft !== "object" || draft === null) return;
+  const carried = draft as Record<string, unknown>;
+  if (carried.v !== 1) return;
+  const text = carried.text;
+  const dialect = carried.dialect;
+  if (typeof text !== "string" || text.length > MAX_CHECK_CHARS) return;
+  if (typeof dialect !== "string" || !DIALECT_IDS.includes(dialect)) return;
+  // Restoring is painting the carried text again, not re-running anything the
+  // runtime would have to authorise: the grammar check is the page's own.
+  dialectSelect.value = dialect;
+  editor.value = text;
+  previousText = null;
+  renderedLines = 0;
+  renderedOccupancy = "";
+  skipped = false;
+  render();
 });
 
 // The host never sees a key pressed inside this frame, so Esc is the page's

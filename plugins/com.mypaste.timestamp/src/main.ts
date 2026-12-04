@@ -10,7 +10,7 @@
  */
 
 import { connectSurface } from "./bridge";
-import { buildRows, parseTimestamp, type TimestampRow } from "./parse";
+import { buildRows, parseTimestamp, SCAN_LIMIT, type TimestampRow } from "./parse";
 
 function one<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -188,6 +188,32 @@ bridge.onMenu(() => {
   updateTitle();
   render();
   input.focus();
+});
+
+/**
+ * D-1252: the one input is this page's working state, so a detach (Cmd+D)
+ * asks for it and a window opened with it hands it back. Only the text the
+ * reader has in the field crosses — nothing from the host's item delivery,
+ * the theme or stored settings — and the rows are recomputed from it on
+ * apply. An empty field has nothing to carry.
+ */
+bridge.setDraftProvider(() => {
+  const text = input.value;
+  return text.trim() === "" ? null : { v: 1, text };
+});
+
+bridge.onDraft((draft) => {
+  // The host carries the draft, it does not interpret it: a value that is not
+  // one of this page's own drafts is nothing to apply, so the page keeps what
+  // it already shows.
+  if (typeof draft !== "object" || draft === null) return;
+  const carried = draft as { v?: unknown; text?: unknown };
+  if (carried.v !== 1 || typeof carried.text !== "string") return;
+  if (carried.text.length > SCAN_LIMIT) return;
+  input.value = carried.text;
+  render();
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
 });
 
 // The footer names the timezone the rows are read against, so a value never

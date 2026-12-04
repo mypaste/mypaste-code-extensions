@@ -3,8 +3,8 @@
   "kind": "ui",
   "id": "com.mypaste.translate",
   "name": "翻译对照",
-  "version": "1.0.0",
-  "description": "把一条外文条目排成对照阅读：每段原文下方给出译文，保留段落与换行；点任意单词弹出释义卡片，含音标、词性与常用义。译文由 Google 翻译提供，原文会分段发往 translate.googleapis.com，结果只留在本页，不保存、不改写原条目。",
+  "version": "1.7.6",
+  "description": "把一条外文条目排成沉浸式对照：一行原文、一行译文交替排布，右侧抽出重点词并给出释义；点单词弹出释义卡片，点「编辑」可在左右两栏改原文。服务在顶部切换：Google（translate.googleapis.com）、MyMemory（api.mymemory.translated.net）、Bilibili、DeepSeek（api.deepseek.com）、OpenAI 与 Claude 兼容；音标与词性从有道词典（dict.youdao.com）补齐。设置 › 翻译对照打开页面；剪切坞 Cmd+2 带入条目。原文只按段发往所选服务，结果只留在本页。",
   "capabilities": [
     "entity.read",
     "network.outbound",
@@ -15,9 +15,73 @@
     "mode": "command",
     "entrypoint": "translate",
     "networkHosts": [
-      "translate.googleapis.com"
+      "translate.googleapis.com",
+      "api.mymemory.translated.net",
+      "dict.youdao.com",
+      "index-translate.bilibili.com",
+      "api.deepseek.com"
+    ],
+    "configuredHosts": [
+      "openaiurl",
+      "claudeurl"
     ]
   },
+  "settings": [
+    {
+      "key": "apiKey",
+      "type": "secret",
+      "title": "DeepSeek API 密钥",
+      "description": "由宿主保存，只随发往 api.deepseek.com 的请求以 Authorization: Bearer 发送；扩展与页面都读不到它。",
+      "host": "api.deepseek.com"
+    },
+    {
+      "key": "openaiurl",
+      "type": "string",
+      "title": "OpenAI 兼容服务地址",
+      "description": "只填协议、主机与端口，例如 https://api.openai.com 或 http://192.168.1.10:11434（http 会明文发送）；扩展自己拼上 /v1/chat/completions。",
+      "default": "",
+      "maxLength": 256
+    },
+    {
+      "key": "openaimodel",
+      "type": "string",
+      "title": "OpenAI 兼容模型",
+      "description": "请求里的 model 字段，例如 gpt-4o-mini。",
+      "default": "gpt-4o-mini",
+      "maxLength": 128
+    },
+    {
+      "key": "openaikey",
+      "type": "secret",
+      "title": "OpenAI 兼容 API 密钥",
+      "description": "由宿主保存，只随发往你填写的地址的请求以 Authorization: Bearer 发送。",
+      "host": "openaiurl"
+    },
+    {
+      "key": "claudeurl",
+      "type": "string",
+      "title": "Claude 兼容服务地址",
+      "description": "只填协议、主机与端口，例如 https://api.anthropic.com，或内网地址 http://192.168.1.10:11434（http 会明文发送）；扩展自己拼上 /v1/messages。",
+      "default": "",
+      "maxLength": 256
+    },
+    {
+      "key": "claudemodel",
+      "type": "string",
+      "title": "Claude 兼容模型",
+      "description": "请求里的 model 字段，例如 claude-sonnet-4-5。",
+      "default": "claude-sonnet-4-5",
+      "maxLength": 128
+    },
+    {
+      "key": "claudekey",
+      "type": "secret",
+      "title": "Claude 兼容 API 密钥",
+      "description": "由宿主保存，只随发往你填写的地址的请求以 x-api-key 发送。",
+      "host": "claudeurl",
+      "header": "x-api-key"
+    }
+  ],
   "surface": {
     "entry": "preview.html",
     "forms": [
@@ -26,11 +90,21 @@
     "role": "open",
     "chrome": "page"
   },
+  "menus": [
+    {
+      "id": "translate.panel",
+      "title": "翻译对照",
+      "entry": "preview.html",
+      "order": 67,
+      "panelShortcut": "Cmd+2",
+      "launcher": true
+    }
+  ],
   "commands": [
     {
       "id": "translate.paragraph",
       "title": "翻译段落",
-      "description": "把一段原文发往 Google 翻译，返回译文与检测到的源语言。",
+      "description": "把一段原文发往所选的翻译服务，返回译文、源语言与目标语言。",
       "forms": [
         "text"
       ],
@@ -54,7 +128,7 @@
     {
       "id": "translate.settings",
       "title": "阅读偏好",
-      "description": "读写本扩展的阅读偏好（目标语言），保存在扩展私有目录。",
+      "description": "读写本扩展的阅读偏好（翻译服务、目标语言与模型），保存在扩展私有目录。",
       "forms": [
         "text"
       ],

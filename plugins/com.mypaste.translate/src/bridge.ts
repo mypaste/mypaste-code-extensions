@@ -5,6 +5,11 @@
  * host binding. It can receive the invoked item, receive the application's
  * resolved theme, invoke one of this package's own internal commands (the Go
  * runtime does the network request), ask for a copy, and close the container.
+ *
+ * The page also serves as its own first-level menu (D-1234): that mount
+ * receives a `menu` notice instead of an item, so the reader starts from their
+ * own text. A dock chord can still carry the selected entry into the same
+ * window (D-1255); the item arrives right after the notice.
  */
 
 export type SurfaceTextItem = { kind: "text"; title: string; text: string };
@@ -82,6 +87,10 @@ export interface SurfaceBridge {
   readonly delivery: SurfaceDelivery | null;
   /** Registers the one receiver for the delivery; it fires at most once. */
   onItem(listener: (delivery: SurfaceDelivery) => void): void;
+  /** True once the host mounted this page as a settings menu page (D-1234). */
+  readonly menu: boolean;
+  /** Registers the one receiver for the menu notice; at most once. */
+  onMenu(listener: () => void): void;
   /** Runs one of this package's own internal commands against text. */
   invoke(pluginId: string, commandId: string, text: string): Promise<InvokeResult>;
   copy(text: string): Promise<BridgeResult>;
@@ -92,9 +101,11 @@ export interface SurfaceBridge {
 export function connectSurface(): SurfaceBridge {
   let delivery: SurfaceDelivery | null = null;
   const listeners: ((delivery: SurfaceDelivery) => void)[] = [];
+  const menuListeners: (() => void)[] = [];
   const pending = new Map<number, (result: ResultMessage) => void>();
   let nextRequest = 1;
   let delivering = false;
+  let menu = false;
 
   function post(message: unknown): void {
     parent.postMessage(message, "*");
@@ -115,12 +126,23 @@ export function connectSurface(): SurfaceBridge {
     for (const listener of listeners.splice(0)) listener(delivery);
   }
 
+  /** The host's first message to a menu page, before the theme (D-1234). */
+  function noteMenu(): void {
+    if (menu) return;
+    menu = true;
+    for (const listener of menuListeners.splice(0)) listener();
+  }
+
   document.documentElement.dataset.scheme =
     matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 
   window.addEventListener("message", (event) => {
     if (event.source !== parent) return;
     const data = event.data;
+    if (isRecord(data) && data.v === 1 && data.type === "menu") {
+      noteMenu();
+      return;
+    }
     const item = parseItem(data);
     if (item) {
       deliver(item);
@@ -153,6 +175,13 @@ export function connectSurface(): SurfaceBridge {
     onItem(listener) {
       if (delivery !== null) listener(delivery);
       else listeners.push(listener);
+    },
+    get menu() {
+      return menu;
+    },
+    onMenu(listener) {
+      if (menu) listener();
+      else menuListeners.push(listener);
     },
     async invoke(pluginId, commandId, text) {
       const answer = await request({ type: "invoke", pluginId, commandId, text });
