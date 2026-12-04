@@ -118,3 +118,56 @@ func TestNormalizeRepoURLCanonicalisesOneRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchWithRescueAsksTheAggregatorOnlyForAFailedOrEmptyAnswer(t *testing.T) {
+	row := music.Song{Source: music.ViaFallback, ID: "7", Title: "rescued"}
+	rescued := false
+	rescue := func() ([]music.Song, error) {
+		rescued = true
+		return []music.Song{row}, nil
+	}
+
+	songs, err := searchWithRescue(func() ([]music.Song, error) {
+		return nil, errors.New("接口返回 500")
+	}, rescue)
+	if err != nil || len(songs) != 1 || songs[0].ID != "7" || !rescued {
+		t.Fatalf("failed primary = %+v, err = %v, rescued = %v", songs, err, rescued)
+	}
+
+	rescued = false
+	songs, err = searchWithRescue(func() ([]music.Song, error) {
+		return []music.Song{}, nil
+	}, rescue)
+	if err != nil || len(songs) != 1 || songs[0].ID != "7" || !rescued {
+		t.Fatalf("empty primary = %+v, err = %v, rescued = %v", songs, err, rescued)
+	}
+
+	rescued = false
+	own := music.Song{Source: "qq", ID: "1", Title: "own"}
+	songs, err = searchWithRescue(func() ([]music.Song, error) {
+		return []music.Song{own}, nil
+	}, rescue)
+	if err != nil || len(songs) != 1 || songs[0].ID != "1" || rescued {
+		t.Fatalf("answered primary = %+v, err = %v, rescued = %v", songs, err, rescued)
+	}
+}
+
+func TestSearchWithRescueKeepsThePrimaryErrorWhenTheRescueFails(t *testing.T) {
+	songs, err := searchWithRescue(func() ([]music.Song, error) {
+		return nil, errors.New("接口返回 500")
+	}, func() ([]music.Song, error) {
+		return nil, errors.New("备用接口也不通")
+	})
+	if songs != nil || err == nil {
+		t.Fatalf("songs = %+v, err = %v", songs, err)
+	}
+
+	songs, err = searchWithRescue(func() ([]music.Song, error) {
+		return nil, nil
+	}, func() ([]music.Song, error) {
+		return nil, errors.New("备用接口也不通")
+	})
+	if err != nil || songs == nil || len(songs) != 0 {
+		t.Fatalf("empty songs = %+v, err = %v", songs, err)
+	}
+}

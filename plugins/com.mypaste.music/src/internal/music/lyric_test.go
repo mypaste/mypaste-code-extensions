@@ -117,8 +117,8 @@ func emptySearches(net *routed) *routed {
 		return 404, nil, nil
 	}).on("music.163.com", func() (int, []byte, error) {
 		return 200, []byte(`{"result":{"songs":[]}}`), nil
-	}).on("c.y.qq.com", func() (int, []byte, error) {
-		return 200, []byte(`{"data":{"song":{"list":[]}}}`), nil
+	}).on("musicu.fcg", func() (int, []byte, error) {
+		return 200, []byte(`{"req":{"code":0,"data":{"body":{"item_song":[]}}}}`), nil
 	}).on("search.kuwo.cn", func() (int, []byte, error) {
 		return 200, []byte(`{"abslist":[]}`), nil
 	})
