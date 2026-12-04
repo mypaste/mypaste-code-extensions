@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-11-19",
+  "generated": "2026-12-04",
   "packages": [
     {
       "id": "mypaste.format-go",
@@ -133,6 +133,17 @@
       "sha256": "e5fc9a5e16cf1d120d1f253631cc149a93b26dc655e9204ada8b96bcab0678ad",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/mypaste.format-typescript"
+    },
+    {
+      "id": "com.mypaste.url-tool",
+      "name": "URL 工具",
+      "version": "1.0.1",
+      "kind": "ui",
+      "description": "URL 编解码、链接解析、Base64、JWT 解码与 HTML／Unicode／JSON 转义，全部在本机完成，不联网；在剪切坞按 Ctrl+Alt+U 把当前记录开成独立窗口，复制走宿主剪贴板。",
+      "fileName": "com.mypaste.url-tool-1.0.1.mypaste-plugin",
+      "sha256": "9d4b91146642cfea128421938a8da9ed81f5fe1c5d51d4d7921a74a682854a45",
+      "runtimeProtocol": 0,
+      "repository": "https://github.com/mypaste/com.mypaste.url-tool"
     },
     {
       "id": "com.mypaste.httpstat",
@@ -311,6 +322,17 @@
       "repository": "https://github.com/mypaste/com.mypaste.ferry"
     },
     {
+      "id": "com.mypaste.colors",
+      "name": "配色",
+      "version": "1.2.2",
+      "kind": "ui",
+      "description": "每天一款配色，也可以从任意颜色生成深浅色阶；Ctrl+Alt+C 一步打开，取色页从上次用过的颜色接着展开；收藏留在扩展自己的私有目录，复制走宿主剪贴板。",
+      "fileName": "com.mypaste.colors-1.2.2.mypaste-plugin",
+      "sha256": "5b2ce39634dffe4ca491e5f20a43a3d40bd69b6b5885516fe62295e1895277c2",
+      "runtimeProtocol": 2,
+      "repository": "https://github.com/mypaste/com.mypaste.colors"
+    },
+    {
       "id": "com.mypaste.link-inspector",
       "name": "链接类型",
       "version": "1.0.2",
@@ -331,6 +353,17 @@
       "sha256": "aead544e8fe498ae45b016eb4738b1c1c4133a10c89f35f0393d9a2e2ba2594e",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.link-mime"
+    },
+    {
+      "id": "com.mypaste.music",
+      "name": "音乐播放器",
+      "version": "1.9.3",
+      "kind": "ui",
+      "description": "在设置窗口里搜索并播放音乐：内置网易云、QQ 音乐与酷我，也可以从 GitHub 安装 YesPlayMusic 插件作为播放源。插件从 yesplaymusic-plugin 主题或单个仓库安装，安装前列出它会访问的地址；插件在自己的 JavaScript 运行时里运行，联网只经宿主代理。带热歌榜、新歌榜、歌词、队列、收藏与音量记忆，最近 5 次搜索留在「搜索」栏里。结果与收藏排成一面海报墙；平台取不到地址时，备用接口接手。点任何一首歌直接进入沉浸播放界面：封面作底、歌词在左、倾斜的封套在右。收藏、搜索记录、已安装插件与偏好保存在扩展私有目录。",
+      "fileName": "com.mypaste.music-1.9.3.mypaste-plugin",
+      "sha256": "773ddc044325a811d227d133c960852320e1446d61039aab0332c65e5d23f076",
+      "runtimeProtocol": 2,
+      "repository": "https://github.com/mypaste/com.mypaste.music"
     },
     {
       "id": "com.mypaste.diff-view",

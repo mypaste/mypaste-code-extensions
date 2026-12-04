@@ -1,0 +1,22 @@
+{
+  "manifestVersion": 3,
+  "id": "com.mypaste.url-tool",
+  "name": "URL 工具",
+  "version": "1.0.1",
+  "kind": "ui",
+  "description": "URL 编解码、链接解析、Base64、JWT 解码与 HTML／Unicode／JSON 转义，全部在本机完成，不联网；在剪切坞按 Ctrl+Alt+U 把当前记录开成独立窗口，复制走宿主剪贴板。",
+  "capabilities": [
+    "entity.read"
+  ],
+  "menus": [
+    {
+      "id": "url-tool.panel",
+      "title": "URL 工具",
+      "entry": "panel.html",
+      "icon": "server",
+      "order": 68,
+      "panelShortcut": "Ctrl+Alt+U",
+      "launcher": true
+    }
+  ]
+}

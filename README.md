@@ -35,9 +35,12 @@ This repository holds:
   `scripts/build-official.py`.
 - **Settings-page packages** (`plugins/com.mypaste.sync`,
   `plugins/com.mypaste.hosts`, `plugins/com.mypaste.data-settings`,
-  `plugins/com.mypaste.data-stats`) — a hand-written `panel.html`, plus a
-  compiled Go runtime for sync and hosts; built by
-  `scripts/build-official.py`.
+  `plugins/com.mypaste.data-stats`, `plugins/com.mypaste.music`,
+  `plugins/com.mypaste.colors`) — a hand-written `panel.html`, plus a
+  compiled Go runtime for sync, hosts, music and colors; built by
+  `scripts/build-official.py`. `plugins/com.mypaste.url-tool` is the same
+  shape without a runtime, and its page is bundled from `src/panel.html` and
+  `src/main.ts` by the package's own `scripts/build.mjs` and committed.
 - **Run-script bridge packages** (`plugins/com.mypaste.boards`,
   `plugins/com.mypaste.saved-searches`, `plugins/com.mypaste.backup-scheduler`)
   — a manifest and a shell entrypoint that forwards one closed host call; the
@@ -132,15 +135,17 @@ commands.
 
 Capabilities use the host's closed service list and should ask for the least
 one that does the job: `entity.read`, `entity.save`, `copy`, `clipboard.write`,
-`entry.payload`, `secret.read`, `network.outbound`, `storage.plugin`,
-`companion.read`, `backup.schedule`, `boards.control`,
+`entry.payload`, `secret.read`, `network.outbound`, `network.managed`,
+`storage.plugin`, `companion.read`, `backup.schedule`, `boards.control`,
 `saved-searches.control`, `backup.sync`, `data.read`, `asset.read`,
 `settings.data`. `surface.network` is the one official-only page grant: it
 widens that package's own surface document so it can load the content it
 renders (myPaste D-1100). `network.inspect` is an official-only host service:
 the host fetches one public HTTPS address the user typed and answers with its
 status, response headers, redirect chain and certificate summary (myPaste
-D-1131).
+D-1131). `network.managed` is declared beside `network.outbound`: one request
+may name its own destinations, checked per call (32 at most), while the host
+stays the only proxy (myPaste D-1297).
 
 A command the host drives declares a closed `role` on a `trigger` command:
 `board-membership`, `board-create`, `board-update`, `board-delete`,
@@ -745,6 +750,38 @@ command as pipe text, which the host only accepts from a command declaring it;
 the runtime never calls an entity service — no network, no clipboard, no
 history. Go source lives in `plugins/com.mypaste.hosts/src/` (own `go.mod`).
 
+`com.mypaste.music` — the music tab (order 60, also in the ⌘K launcher) — is a
+menu package with a runtime of its own. `music.panel` is a hand-written
+`panel.html`; every search, chart, playable address, lyric and favourite is
+resolved by the compiled `music` binary, which reaches NetEase, QQ Music,
+Kuwo and the GD Studio aggregator only through the host's network proxies and
+the hosts its manifest declares. A search the platform answers with nothing is
+retried once through the aggregator, and a platform that cannot resolve a
+playable address is rescued the same way: the row the aggregator returns is
+adopted, so the cover, lyric and queue follow what is playing. A YesPlayMusic
+plugin is a play source too: the page inspects a GitHub repository, lists the
+destinations the plugin will visit, and runs its `search` / `stream` /
+`lyrics` exports in the extension's own QuickJS runtime; the plugin reaches
+only the destinations it declares for that one call, through
+`network.managed`. Saved preferences, favourites, searches and installed
+plugins live in the package's private `storage.plugin` directory. The binary
+embeds QuickJS, so each platform build is about 33 MB stripped and the archive
+about 43 MB: raise 设置 › 扩展 › 插件包上限 to 64 MB before installing it.
+
+`com.mypaste.colors` — the palette tab (order 56, Ctrl+Alt+C) — is a menu
+package with a runtime: the page invokes the internal `colors.request` command
+for the day's palette or for a shade scale built from one colour, and
+favourites live behind `storage.plugin`. The page is hand-written and ships
+verbatim.
+
+`com.mypaste.url-tool` — the URL tools tab (order 68, dock chord Ctrl+Alt+U,
+also in the launcher) — runs no process: URL, Base64 and JWT inspection and
+the HTML / Unicode / JSON transforms all happen in the page, and copying goes
+through the host's `clipboard.write`. Its page is bundled from
+`src/panel.html` and `src/main.ts` by the package's own `scripts/build.mjs`
+and committed at the package root; `tests/test_url_tool.py` rebuilds it and
+refuses a stale copy.
+
 `com.mypaste.data-settings` — the data tab of the settings window — is a menu
 page with no runtime at all: the archive holds the manifest and the
 hand-written `panel.html` that `data.panel` (order 51) names. The page reaches
@@ -881,6 +918,7 @@ bun install                                                # esbuild + tsc
 bun run test                                               # Python suite
 bun run typecheck                                          # every package's TS
 bun run build:surfaces                                     # every surface page
+node plugins/com.mypaste.url-tool/scripts/build.mjs        # url-tool's bundled menu page
 bun run build                                              # script packages
 python3 scripts/build-official.py                          # official packages
 sh scripts/release.sh                                      # build, test, publish

@@ -31,8 +31,11 @@
   `plugins/com.mypaste.link-mime`）——编译后的 Go 程序，由
   `scripts/build-official.py` 构建。
 - **设置页包**（`plugins/com.mypaste.sync`、`plugins/com.mypaste.hosts`、
-  `plugins/com.mypaste.data-settings`）——手写 `panel.html`，sync 与 hosts
-  另加编译后的 Go runtime，由 `scripts/build-official.py` 构建。
+  `plugins/com.mypaste.data-settings`、`plugins/com.mypaste.music`、
+  `plugins/com.mypaste.colors`）——手写 `panel.html`，sync、hosts、music 与
+  colors 另加编译后的 Go runtime，由 `scripts/build-official.py` 构建；
+  `plugins/com.mypaste.url-tool` 是没有 runtime 的同一种菜单包，页面由包自己的
+  `scripts/build.mjs` 从 `src/panel.html` 与 `src/main.ts` 生成并提交。
 - **表面包**（`plugins/com.mypaste.calculator`、
   `plugins/com.mypaste.code-card`、`plugins/com.mypaste.code-edit`、
   `plugins/com.mypaste.diff-view`、`plugins/com.mypaste.httpstat`、
@@ -113,13 +116,15 @@
 
 能力使用宿主的封闭服务清单，并只申请足以完成工作的最小一项：
 `entity.read`、`entity.save`、`copy`、`clipboard.write`、`entry.payload`、
-`secret.read`、`network.outbound`、`storage.plugin`、`companion.read`、
-`backup.schedule`、`boards.control`、`saved-searches.control`、`backup.sync`、
-`data.read`、`asset.read`、`settings.data`。`surface.network` 是唯一只向官方包
+`secret.read`、`network.outbound`、`network.managed`、`storage.plugin`、
+`companion.read`、`backup.schedule`、`boards.control`、
+`saved-searches.control`、`backup.sync`、`data.read`、`asset.read`、
+`settings.data`。`surface.network` 是唯一只向官方包
 开放的页面授权：放宽本包表面文档的页面策略，让页面加载它要渲染的内容
 （宿主 D-1100）。`network.inspect` 是只向官方包开放的宿主服务：宿主取一次
 用户输入的公开 HTTPS 地址，回答状态、响应头、跳转链与证书摘要（宿主
-D-1131）。
+D-1131）。`network.managed` 与 `network.outbound` 同时声明：一次请求可以
+自报目的地，按次校验（最多 32 条），宿主仍是唯一代理（宿主 D-1297）。
 
 `scripts/package.py` 拒绝缺少或误用这些字段的包，也拒绝仍带 v2 词汇
 （`surface: "editor"`、`appliesTo`、`global`、`menus`、`workbench`、
@@ -575,6 +580,29 @@ manifest、打进脚本的页面和 `response-inspector` 二进制，manifest �
 服务：没有网络、没有剪贴板、没有历史。Go 源码在
 `plugins/com.mypaste.hosts/src/`（独立 `go.mod`）。
 
+`com.mypaste.music`——设置窗口的「音乐」页（顺序 60，也列在 ⌘K 启动器
+里）——是有自己 runtime 的菜单包。`music.panel` 是手写的 `panel.html`；
+搜索、榜单、可播放地址、歌词与收藏都由编译后的 `music` binary 解析，它只经
+宿主的网络代理与 manifest 声明的主机访问网易云、QQ 音乐、酷我与 GD Studio
+聚合接口。平台搜索没有结果时再问一次聚合接口；平台解析不出可播放地址时用同
+样方式找回那一行，页面改用实际播放的行，封面、歌词与队列都跟着走。
+YesPlayMusic 插件也是一种播放源：页面检查 GitHub 仓库、列出插件会访问的
+目的地，并在扩展自己的 QuickJS runtime 里执行它的 `search` / `stream` /
+`lyrics` 导出；插件只经 `network.managed` 访问它为这一次调用声明的目的地。
+偏好、收藏、搜索记录与已安装插件存在包的私有 `storage.plugin` 目录。binary
+内嵌 QuickJS，每个平台的构建约 33 MB（已 strip），归档约 43 MB：安装前把
+设置 › 扩展 › 插件包上限调到 64 MB。
+
+`com.mypaste.colors`——设置窗口的「配色」页（顺序 56，Ctrl+Alt+C）——是有
+runtime 的菜单包：页面调内部命令 `colors.request` 取当天的配色或从一种颜色
+生成色阶，收藏存在 `storage.plugin` 后面。页面是手写的，原样交付。
+
+`com.mypaste.url-tool`——设置窗口的「URL 工具」页（顺序 68，坞内和弦
+Ctrl+Alt+U，也列在启动器里）——不运行进程：URL、Base64、JWT 检查与
+HTML／Unicode／JSON 转换都在页面里完成，复制走宿主的 `clipboard.write`。
+页面由包自己的 `scripts/build.mjs` 从 `src/panel.html` 与 `src/main.ts`
+生成并提交在包根；`tests/test_url_tool.py` 会重新构建并拒绝过期的那一份。
+
 `com.mypaste.data-settings`——设置窗口的「数据」页——是没有 runtime 的菜单
 包：归档里只有 manifest 和 `data.panel`（顺序 51）指名的手写 `panel.html`。
 页面只经 `settings.data` 与宿主往来；选文件、检查归档与所有写入都在宿主侧
@@ -675,6 +703,7 @@ bun install                                                # esbuild + tsc
 bun run test                                               # Python 测试
 bun run typecheck                                          # 每个包的 TS
 bun run build:surfaces                                     # 每个表面页面
+node plugins/com.mypaste.url-tool/scripts/build.mjs        # url-tool 的菜单页
 bun run build                                              # 脚本包
 python3 scripts/build-official.py                          # 官方包
 sh scripts/release.sh                                      # 构建、测试、发布

@@ -54,6 +54,43 @@ OFFICIAL = {
         ],
         "assets": {"panel.html": "panel.html"},
     },
+    "com.mypaste.music": {
+        # A settings-window menu package with a runtime of its own: the page
+        # invokes music.request, and every search, chart, stream address, lyric
+        # and YesPlayMusic plugin call happens in the binary through the host's
+        # network proxies. The page is a hand-written asset, not a built
+        # surface. It moved home from mypaste/com.mypaste.music in 1.9.3.
+        "module": "plugins/com.mypaste.music/src",
+        "entrypoint": "music",
+        "package": "./cmd/mypaste-music",
+        "targets": [
+            {"goos": "darwin", "goarch": "arm64"},
+            {"goos": "darwin", "goarch": "amd64"},
+        ],
+        "menus": True,
+    },
+    "com.mypaste.colors": {
+        # A settings-window menu package with a runtime of its own: the page
+        # invokes colors.request for the day's palette and its shades, and
+        # favourites live behind storage.plugin. Moved home from
+        # mypaste/com.mypaste.colors in 1.2.2.
+        "module": "plugins/com.mypaste.colors/src",
+        "entrypoint": "colors",
+        "package": "./cmd/mypaste-colors",
+        "targets": [
+            {"goos": "darwin", "goarch": "arm64"},
+            {"goos": "darwin", "goarch": "amd64"},
+        ],
+        "menus": True,
+    },
+    "com.mypaste.url-tool": {
+        # A settings-window menu page with no runtime: every conversion runs in
+        # the page. The page is bundled from src/panel.html and src/main.ts by
+        # the package's own scripts/build.mjs and committed at the package
+        # root, because the surface bundler only owns surface templates.
+        # Moved home from mypaste/com.mypaste.url-tool in 1.0.1.
+        "menus": True,
+    },
     "com.mypaste.code-edit": {
         # A UI package with a runtime of its own: the page plus the Go
         # formatter that runs in process. Only this package's surface can

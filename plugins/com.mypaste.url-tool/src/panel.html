@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URL 工具</title>
+<style>
+  :root {
+    color-scheme: light;
+    /*
+     * The host's resolved tokens arrive as --mp-* (D-1043); every value below
+     * prefers them and keeps this document's own palette as the fallback for
+     * an older host or a local preview. The host owns the theme, so there is
+     * no second copy to drift.
+     */
+    --bg: var(--mp-surface-solid, #f3ece1);
+    --surface: var(--mp-surface-raised, #fbf7f0);
+    --ink: var(--mp-ink, #2f261e);
+    --muted: var(--mp-ink-soft, #8b7c6a);
+    --line: var(--mp-line, rgba(70, 48, 26, 0.14));
+    --accent: var(--mp-accent, #a65d2e);
+    --accent-ink: var(--mp-accent-ink, #fff8ef);
+    --danger: var(--mp-danger, #b4472c);
+    --danger-ink: var(--mp-danger-ink, #9f4629);
+    --success: var(--mp-success, #607d4c);
+    --code-surface: var(--mp-code-surface, #ece5d9);
+    --code-ink: var(--mp-code-ink, #2f261e);
+    --focus: color-mix(in srgb, var(--mp-accent, #a65d2e) 35%, transparent);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  }
+  /*
+   * The scheme comes from the host's theme message (D-1042): the frame's own
+   * prefers-color-scheme follows the system, not the appearance chosen in
+   * MyPaste. Until the message arrives the document uses its light palette.
+   */
+  :root[data-scheme="dark"] {
+    color-scheme: dark;
+    --bg: var(--mp-surface-solid, #171412);
+    --surface: var(--mp-surface-raised, #201c18);
+    --ink: var(--mp-ink, #f0e6d9);
+    --muted: var(--mp-ink-soft, #9a8c7b);
+    --line: var(--mp-line, rgba(255, 236, 214, 0.12));
+    --accent: var(--mp-accent, #e2955f);
+    --accent-ink: var(--mp-accent-ink, #241a12);
+    --danger: var(--mp-danger, #e0795c);
+    --danger-ink: var(--mp-danger-ink, #e89275);
+    --success: var(--mp-success, #93b277);
+    --code-surface: var(--mp-code-surface, #241e19);
+    --code-ink: var(--mp-code-ink, #f5ecdf);
+    --focus: color-mix(in srgb, var(--mp-accent, #e2955f) 35%, transparent);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: grid;
+    grid-template-rows: 46px auto auto minmax(0, 1fr) 27px;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--ink);
+    font: 13px/1.5 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+  }
+  button {
+    font-family: inherit;
+    cursor: pointer;
+  }
+  button:disabled { cursor: default; }
+
+  /*
+   * The head names the page at the left and keeps its one action at the
+   * right, all 28px high so the row has a single size (D-1051). Closing is
+   * set apart by a hairline; a menu page hides it because the host owns the
+   * tab or window around this document.
+   */
+  .doc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 14px 0 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .doc-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .doc-icon { width: 15px; height: 15px; flex: none; color: var(--muted); }
+  .doc-title {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 600;
+    font-size: 13px;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doc-source {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 11.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .doc-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+  .doc-sep { width: 1px; height: 18px; margin: 0 5px; background: var(--line); }
+  .doc-action {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+  }
+  .doc-action:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink);
+  }
+  .doc-action:disabled { opacity: 0.35; }
+  .doc-action:focus-visible,
+  .tool:focus-visible,
+  .seg button:focus-visible,
+  .swap:focus-visible,
+  .small-copy:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .icon { width: 15px; height: 15px; }
+  body[data-mode="menu"] .doc-close,
+  body[data-mode="menu"] .doc-sep { display: none; }
+
+  /*
+   * The tool row is the page's own navigation: one pill under the selected
+   * word (D-1099), never a filled tab, so it reads as a step inside the
+   * host's tab rather than a second tab strip.
+   */
+  .tools {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 0 12px;
+    overflow-x: auto;
+    /* The selected tab's underline sits 1px below the row; without this the
+       implicit `overflow-y: auto` would draw a scrollbar for that pixel. */
+    overflow-y: hidden;
+    border-bottom: 1px solid var(--line);
+  }
+  .tool {
+    position: relative;
+    flex: none;
+    height: 37px;
+    padding: 0 10px;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .tool:hover { color: var(--ink); }
+  .tool[aria-selected="true"] { color: var(--ink); }
+  .tool[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    right: 10px;
+    bottom: 0;
+    left: 10px;
+    height: 2px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+  }
+
+  /*
+   * One options row belongs to the tool above it; a group the tool does not
+   * use leaves with it. Segments are controls, so each wears the control
+   * radius and the selected one is a quiet fill, not an accent plate.
+   */
+  .options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 39px;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .seg {
+    display: inline-flex;
+    flex: none;
+    gap: 1px;
+    padding: 2px;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+  }
+  .seg button {
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .seg button:hover { color: var(--ink); }
+  .seg button[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .swap {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+  }
+  .swap:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+  .hint {
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    color: var(--muted);
+    font-size: 11.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hint:empty { display: none; }
+
+  /*
+   * Two panes share one hairline down the middle of the page; the input is
+   * the reader's, the output is the tool's. Each pane scrolls on its own, so
+   * a long document never pushes the head or the status line away.
+   */
+  .panes {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 0;
+  }
+  .panes::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--line);
+    pointer-events: none;
+  }
+  .pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    height: 32px;
+    padding: 0 16px;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+  }
+  .count { font: 11px/1 var(--mono); white-space: nowrap; }
+  .editor {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: 2px 16px 16px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    outline: 0;
+    background: transparent;
+    color: var(--ink);
+    font: 12.5px/1.7 var(--mono);
+    tab-size: 2;
+    resize: none;
+  }
+  .editor::placeholder { color: var(--muted); opacity: 0.75; }
+  .editor:focus-visible { box-shadow: inset 0 0 0 1.5px var(--focus); }
+  .output {
+    flex: 1;
+    min-height: 0;
+    padding: 2px 16px 20px;
+    overflow: auto;
+    border-radius: var(--radius-sm);
+    font: 12.5px/1.7 var(--mono);
+  }
+  .output:focus-visible { box-shadow: inset 0 0 0 1.5px var(--focus); outline: 0; }
+  .result-text {
+    margin: 0;
+    color: var(--ink);
+    font: inherit;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  .empty {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: 24px;
+    color: var(--muted);
+    font: 12px/1.7 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    text-align: center;
+  }
+  .empty p { margin: 0; }
+  .empty .sub { margin-top: 6px; font-size: 11.5px; }
+  kbd {
+    padding: 1px 5px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-xs);
+    background: var(--surface);
+    color: var(--ink);
+    font: 11px/1.4 var(--mono);
+  }
+  .error {
+    max-width: 640px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--line));
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--danger) 8%, transparent);
+    color: var(--danger-ink);
+    font: 12.5px/1.6 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    overflow-wrap: anywhere;
+  }
+
+  /* Parsed URL parts read as a hairline list, one row per part. */
+  .parts { display: flex; flex-direction: column; }
+  .part {
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr) 22px;
+    gap: 8px;
+    align-items: center;
+    min-height: 30px;
+    border-bottom: 1px solid var(--line);
+  }
+  .part-name { color: var(--muted); font: 11.5px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif); }
+  .part-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+    font: 12px/1.5 var(--mono);
+  }
+  .part-value[data-empty="true"] { color: var(--muted); }
+  .small-copy {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--muted);
+  }
+  .small-copy .icon { width: 13px; height: 13px; }
+  .small-copy:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+  .small-copy:disabled { opacity: 0.25; }
+
+  .section {
+    margin: 18px 0 6px;
+    color: var(--muted);
+    font: 500 11px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    letter-spacing: 0.04em;
+  }
+  .section:first-child { margin-top: 0; }
+  .section-detail { margin-left: 6px; color: var(--muted); font: 11px/1.4 var(--mono); }
+  .none { margin: 2px 0 0; color: var(--muted); font: 12px/1.6 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    padding: 6px 8px 6px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font: 500 11px/1.4 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    text-align: left;
+  }
+  td {
+    padding: 7px 8px 7px 0;
+    border-bottom: 1px solid var(--line);
+    font: 12px/1.5 var(--mono);
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  .param-name { width: 34%; color: var(--muted); }
+  .param-value { color: var(--ink); }
+  .param-action { width: 22px; text-align: right; }
+
+  .code-block {
+    margin: 0 0 4px;
+    padding: 10px 12px;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--code-surface);
+    color: var(--code-ink);
+    font: 12px/1.65 var(--mono);
+    white-space: pre-wrap;
+  }
+  .signature {
+    margin: 0 0 4px;
+    color: var(--muted);
+    font: 12px/1.6 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+    overflow-wrap: anywhere;
+  }
+  .claim-name {
+    width: 72px;
+    color: var(--muted);
+    font: 11.5px/1.5 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+  }
+  .claim-value { color: var(--ink); }
+  .tag {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger-ink);
+    font: 10.5px/1.5 var(--mp-font-body, -apple-system, "PingFang SC", "Hiragino Sans GB", sans-serif);
+  }
+  .tag[data-tone="muted"] { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--muted); }
+
+  .status-line {
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    overflow: hidden;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  #status { overflow: hidden; text-overflow: ellipsis; }
+  #status[data-tone="error"] { color: var(--danger-ink); }
+
+  /*
+   * A narrow window stacks the panes instead of squeezing both columns: the
+   * divider becomes the border between them. Nothing else moves.
+   */
+  @media (max-width: 680px) {
+    .panes { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+    .panes::before { display: none; }
+    .pane-output { border-top: 1px solid var(--line); }
+    .doc-source { max-width: 30vw; }
+  }
+
+  /*
+   * Corner system (host D-1099): one ladder. A mark is 4px, a control 6px, a
+   * card or popover 10px, a floating dialog 14px, and an indicator is a
+   * capsule. The scrollbar belongs to the host's injected sheet (D-1204):
+   * this page draws no scrollbar rules of its own.
+   */
+  :root {
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-pill: 999px;
+  }
+</style>
+</head>
+<body data-mode="menu">
+  <header class="doc-head">
+    <div class="doc-id">
+      <svg class="doc-icon" viewBox="0 0 16 16" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6.4 9.6 9.6 6.4"/>
+          <path d="M7.3 4.9 8.8 3.4a2.4 2.4 0 0 1 3.4 3.4l-1.5 1.5"/>
+          <path d="M8.7 11.1 7.2 12.6a2.4 2.4 0 0 1-3.4-3.4l1.5-1.5"/>
+        </g>
+      </svg>
+      <span class="doc-title">URL 工具</span>
+      <span class="doc-source" id="doc-source" hidden></span>
+    </div>
+    <div class="doc-actions">
+      <button type="button" class="doc-action" id="copy" title="复制结果" aria-label="复制结果" disabled>
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>
+            <path d="M10.5 5.5v-1A1.5 1.5 0 0 0 9 3H4a1.5 1.5 0 0 0-1.5 1.5V9A1.5 1.5 0 0 0 4 10.5h1"/>
+          </g>
+        </svg>
+      </button>
+      <span class="doc-sep" aria-hidden="true"></span>
+      <button type="button" class="doc-action doc-close" id="doc-close" title="关闭" aria-label="关闭">
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <nav class="tools" role="tablist" aria-label="工具">
+    <button type="button" class="tool" role="tab" id="tab-url" data-tool="url"
+      aria-selected="true" aria-controls="output" tabindex="0">URL 编码</button>
+    <button type="button" class="tool" role="tab" id="tab-parse" data-tool="parse"
+      aria-selected="false" aria-controls="output" tabindex="-1">URL 解析</button>
+    <button type="button" class="tool" role="tab" id="tab-base64" data-tool="base64"
+      aria-selected="false" aria-controls="output" tabindex="-1">Base64</button>
+    <button type="button" class="tool" role="tab" id="tab-jwt" data-tool="jwt"
+      aria-selected="false" aria-controls="output" tabindex="-1">JWT</button>
+    <button type="button" class="tool" role="tab" id="tab-escape" data-tool="escape"
+      aria-selected="false" aria-controls="output" tabindex="-1">转义</button>
+  </nav>
+
+  <div class="options">
+    <div class="seg" data-group="direction" role="group" aria-label="方向">
+      <button type="button" data-direction="encode" aria-pressed="true">编码</button>
+      <button type="button" data-direction="decode" aria-pressed="false">解码</button>
+    </div>
+    <div class="seg" data-group="scope" role="group" aria-label="范围">
+      <button type="button" data-scope="component" aria-pressed="true">组件</button>
+      <button type="button" data-scope="full" aria-pressed="false">整条链接</button>
+      <button type="button" data-scope="form" aria-pressed="false">表单</button>
+    </div>
+    <div class="seg" data-group="alphabet" role="group" aria-label="字母表">
+      <button type="button" data-alphabet="standard" aria-pressed="true">标准</button>
+      <button type="button" data-alphabet="url" aria-pressed="false">URL 安全</button>
+    </div>
+    <div class="seg" data-group="escape-kind" role="group" aria-label="类型">
+      <button type="button" data-escape-kind="html" aria-pressed="true">HTML 实体</button>
+      <button type="button" data-escape-kind="unicode" aria-pressed="false">Unicode</button>
+      <button type="button" data-escape-kind="json" aria-pressed="false">JSON 字符串</button>
+    </div>
+    <button type="button" class="swap" id="swap" title="交换输入与结果（并切换方向）" aria-label="交换输入与结果">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 5.5h8.5"/>
+          <path d="M9 3l2.5 2.5L9 8"/>
+          <path d="M13 10.5H4.5"/>
+          <path d="M7 8l-2.5 2.5L7 13"/>
+        </g>
+      </svg>
+    </button>
+    <span class="hint" id="hint"></span>
+  </div>
+
+  <main class="panes">
+    <section class="pane pane-input">
+      <header class="pane-head"><span>输入</span><span class="count" id="input-count"></span></header>
+      <textarea class="editor" id="input" spellcheck="false" autocapitalize="off"
+        autocomplete="off" autocorrect="off" placeholder="粘贴链接或文本…" aria-label="输入"></textarea>
+    </section>
+    <section class="pane pane-output">
+      <header class="pane-head"><span id="output-label">结果</span><span class="count" id="output-count"></span></header>
+      <div class="output" id="output" tabindex="0" aria-label="结果"></div>
+    </section>
+  </main>
+
+  <footer class="status-line"><span id="status" role="status" aria-live="polite"></span></footer>
+<!--bundle-->
+</body>
+</html>
