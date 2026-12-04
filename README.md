@@ -10,6 +10,20 @@ local `.mypaste-plugin` packages that a user installs explicitly and grants
 capabilities to one manifest digest at a time. Nothing here auto-updates,
 auto-runs, downloads code at runtime, or writes the clipboard directly.
 
+## Repository layout
+
+| Path | What lives there |
+| --- | --- |
+| `plugins/` | Installable packages, one directory per plugin ID. |
+| `sources/` | Companion plugins another runtime loads, not MyPaste packages: `ypm-plugin-luoxue` is the YesPlayMusic plugin the music extension installs by URL. |
+| `servers/` | Server components with their own Go module; `mypaste-relay` is the ferry relay. |
+| `dist/` | The marketplace feed source: `index.json`, the current archive and checksum per package, and `dist/archive/` for retired ones. |
+| `scripts/` | Build, packaging and publishing, each rule with one owner. |
+| `tests/` | Python suite over the packages, the feed and the pages. |
+
+Source of truth is the private working repository; `mypaste/mypaste-code-extensions`
+is its public mirror, and a release publishes to both in that order.
+
 ## Packages
 
 Every package speaks MyPaste plugin protocol v3. v3 has two roles:
@@ -939,9 +953,12 @@ sh scripts/release.sh
 ```
 
 It builds the official packages, runs `bun run test` against the feed, folds
-`dist/` into the current commit, fast-forwards `main`, and pushes it — the
-feed MyPaste reads is `main/dist/index.json`. Add `--no-push` to stop before
-publishing.
+`dist/` into the current commit, fast-forwards `main`, and pushes it to
+`origin` (the private working repository). The same commit then goes to the
+`public` remote, `mypaste/mypaste-code-extensions`. Add `--no-push` to stop
+before publishing either. The marketplace feed MyPaste reads is still
+`https://raw.githubusercontent.com/mypaste/mypaste-extensions-catalog/main/index.json`,
+published from `dist/` with `sh scripts/publish-catalog.sh`.
 
 The script refuses to start unless the work tree is clean on a branch that
 descends from `main`. It stops at the first failure, so a failing test leaves
@@ -1006,13 +1023,15 @@ fixtures and the archive validator.
 - The app's plugin capability list is a grant ceiling, not an operating-system
   sandbox.
 
-The committed `dist/` directory is the fixed raw-GitHub feed used by MyPaste:
+The committed `dist/` directory is the feed source; the marketplace publishes
+it to `mypaste/mypaste-extensions-catalog`:
 
 ```text
 dist/
   index.json
   mypaste.format-go-3.0.0.mypaste-plugin
   mypaste.format-go-3.0.0.mypaste-plugin.sha256
+  archive/            # retired packages, outside index.json
   ...
 ```
 

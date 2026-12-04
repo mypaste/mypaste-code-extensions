@@ -9,6 +9,20 @@
 安装，并按 manifest 摘要逐次授予能力。这里的任何东西都不会自动更新、自动
 运行、在运行期下载代码，或直接写剪贴板。
 
+## 仓库布局
+
+| 路径 | 放什么 |
+| --- | --- |
+| `plugins/` | 可安装的包，一个插件 ID 一个目录。 |
+| `sources/` | 由另一种运行时加载的伴生插件，不是 MyPaste 包：`ypm-plugin-luoxue` 是音乐扩展按 URL 安装的 YesPlayMusic 插件。 |
+| `servers/` | 自带 Go 模块的服务端组件；`mypaste-relay` 是中继服务。 |
+| `dist/` | 市场 feed 的源：`index.json`、每个包当前的归档与校验和，以及存放已下架包的 `dist/archive/`。 |
+| `scripts/` | 构建、打包与发布，每条规则只有一个所有者。 |
+| `tests/` | 面向包、feed 与页面的 Python 测试。 |
+
+事实来源是私人的工作仓库；`mypaste/mypaste-code-extensions` 是它的公开镜像，
+发布时按这个顺序推两处。
+
 ## 包的种类
 
 所有包都使用 MyPaste 插件协议 v3。v3 有两种角色：
@@ -723,8 +737,11 @@ sh scripts/release.sh
 ```
 
 它构建官方包、对着 feed 跑 `bun run test`、把 `dist/` 折进当前提交、
-快进 `main` 并推送——MyPaste 读的 feed 就是 `main/dist/index.json`。
-加 `--no-push` 可以停在发布之前。
+快进 `main`，先推 `origin`（私人的工作仓库），再把同一个提交推到 `public`
+（`mypaste/mypaste-code-extensions`）。加 `--no-push` 可以停在发布之前。
+MyPaste 读的市场 feed 仍是
+`https://raw.githubusercontent.com/mypaste/mypaste-extensions-catalog/main/index.json`，
+由 `sh scripts/publish-catalog.sh` 从 `dist/` 发布。
 
 脚本要求工作树干净且所在分支从 `main` 派生，否则拒绝启动。它在第一个失败
 处停下：测试失败会把重建出的 `dist/` 留在树里，但什么都不提交、不推送。

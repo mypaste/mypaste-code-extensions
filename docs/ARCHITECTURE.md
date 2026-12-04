@@ -192,10 +192,10 @@ user clipboard text.
 
 ## Distribution
 
-The app reads one fixed index (shown with a placeholder host for portability):
+The app reads one fixed index, published from `dist/` to the feed repository:
 
 ```text
-https://raw.githubusercontent.com/<owner>/mypaste-code-extensions/main/dist/index.json
+https://raw.githubusercontent.com/mypaste/mypaste-extensions-catalog/main/index.json
 ```
 
 The index is versioned repository metadata, not a dynamic marketplace API. It

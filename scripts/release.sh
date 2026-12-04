@@ -50,6 +50,10 @@ trap restore_branch EXIT
 [ -z "$(git status --porcelain)" ] || fail "work tree is not clean"
 git rev-parse --verify --quiet main >/dev/null || fail "no local main branch"
 git merge-base --is-ancestor main HEAD || fail "main is not an ancestor of $BRANCH"
+# Private first, public second: refuse before building if the mirror is missing
+# rather than leaving origin pushed and public not.
+git remote get-url public >/dev/null 2>&1 ||
+  fail "no public remote; add git@github.com:mypaste/mypaste-code-extensions.git as public"
 
 printf '==> building official packages\n'
 python3 scripts/build-official.py
@@ -70,10 +74,12 @@ git switch --quiet main
 git merge --ff-only --quiet "$BRANCH"
 
 if [ "$PUSH" = "1" ]; then
-  printf '==> pushing main to origin\n'
+  printf '==> pushing main to origin (private)\n'
   git push origin main
+  printf '==> pushing main to the public mirror\n'
+  git push public main
 else
-  printf '==> main is ready; push it yourself with: git push origin main\n'
+  printf '==> main is ready; push it yourself with: git push origin main && git push public main\n'
 fi
 
 printf 'done: %s is %s\n' "$BRANCH" "$(git rev-parse --short HEAD)"

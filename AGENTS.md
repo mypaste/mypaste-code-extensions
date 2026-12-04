@@ -101,9 +101,31 @@ plugin protocol v3 (`docs/PLUGINS.md` in the app repository).
   `plugins/*/src` or `servers/*` module plus
   `python3 -m unittest discover -s tests`.
 - Commit each language family or protocol change separately when practical.
-- Commit `dist/` because it is the fixed raw-GitHub feed consumed by MyPaste.
-  It must contain only verified packages, their `.sha256` files, and
-  `index.json`.
+- Commit `dist/` because it is the feed source consumed by MyPaste. It must
+  contain only verified packages, their `.sha256` files, and `index.json`;
+  retired archives stay under `dist/archive/` with their checksums.
 - Do not commit `node_modules/`, credentials, or temporary build files.
 - English identifiers and commit subjects; user-facing plugin descriptions may
   be Chinese.
+
+## Repository layout and release line (2026-12-04)
+
+- `origin` is the private working repository
+  (`zhanghuid/mypaste-code-extensions`) and the source of truth.
+  `public` is its mirror at `mypaste/mypaste-code-extensions`. A release
+  pushes `main` to `origin` first, then to `public`; the public mirror never
+  carries a commit the private repository does not already have.
+- One directory per role: `plugins/<plugin-id>/` for installable packages,
+  `sources/<id>/` for companion plugins another runtime loads
+  (`ypm-plugin-luoxue` is a YesPlayMusic plugin the music extension installs by
+  URL), `servers/<id>/` for server components with their own Go module, and
+  `dist/` for the marketplace feed.
+- The feed MyPaste reads is still
+  `https://raw.githubusercontent.com/mypaste/mypaste-extensions-catalog/main/index.json`.
+  `dist/` is its source and `sh scripts/publish-catalog.sh` publishes it. The
+  per-package `mypaste/<plugin-id>` repositories, `mypaste-relay` and the
+  public feed repository are published copies from the 2026-12-04 split, not
+  sources; do not edit them by hand.
+- A moved repository keeps its module path usable: the relay stays
+  `github.com/zhanghuid/mypaste-code-extensions/servers/mypaste-relay`
+  here, and a publish to its legacy mirror rewrites the path there.
