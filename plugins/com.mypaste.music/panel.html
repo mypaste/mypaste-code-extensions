@@ -2042,6 +2042,8 @@
     lyric: [],
     lyricIndex: -1,
     lyricLoading: false,
+    lyricSource: "",
+    lyricAttempts: [],
     loading: false,
     searched: false,
     albumKey: "",
@@ -2262,6 +2264,32 @@
     if (song.via === "gdstudio") return "GD 音乐台";
     if (song.via) return song.via;
     return sourceName(song.source);
+  }
+
+  // The lyric chain's words: a closed set the runtime reports per attempt, so
+  // an empty pane can say what was tried instead of only that nothing came.
+  var LYRIC_RESULT_WORDS = {
+    hit: "命中", none: "无歌词", miss: "未找到", failed: "失败", skipped: "跳过"
+  };
+
+  function attemptName(source) {
+    if (source === "gdstudio") return "GD 音乐台";
+    return sourceName(source);
+  }
+
+  // lyricDetail reads the chain in the order it was asked. A hit shows the
+  // source alone; a miss lists every attempt with its verdict.
+  function lyricDetail() {
+    if (state.lyric.length && state.lyricSource) return attemptName(state.lyricSource);
+    if (!state.lyricAttempts.length) {
+      return state.lyricSource ? attemptName(state.lyricSource) : "";
+    }
+    return "未取到 · " + state.lyricAttempts.map(function (attempt) {
+      var word = LYRIC_RESULT_WORDS[attempt.result] || attempt.result;
+      var text = attemptName(attempt.source) + " " + word;
+      if (attempt.detail) text += "（" + attempt.detail + "）";
+      return text;
+    }).join("、");
   }
 
   function showToast(text, tone) {
@@ -3452,6 +3480,7 @@
       ["来源", song.via ? "备用接口 · " + providerName(song) :
         (isPluginSource(song.source) ? "插件 · " + sourceName(song.source) :
           "平台接口 · " + sourceName(song.source))],
+      ["歌词", lyricDetail()],
       ["时长", song.duration ? clock(song.duration) : ""],
       ["播放地址", audio.currentSrc || audio.src || "", true],
       ["封面", song.cover || "", true]
@@ -3650,12 +3679,18 @@
     var ticket = ++lyricRequest;
     state.lyricLoading = true;
     state.lyric = [];
+    state.lyricSource = "";
+    state.lyricAttempts = [];
     state.lyricIndex = -1;
     renderLyrics();
     invoke({ action: "lyric", source: song.source, song: song }).then(function (answer) {
       if (ticket !== lyricRequest) return;
       state.lyricLoading = false;
       state.lyric = parseLRC(answer && answer.lyric ? answer.lyric : "");
+      state.lyricSource = answer && typeof answer.lyricSource === "string" ?
+        answer.lyricSource : "";
+      state.lyricAttempts = answer && Array.isArray(answer.lyricAttempts) ?
+        answer.lyricAttempts : [];
       state.lyricIndex = -1;
       renderLyrics();
       updateLyricPosition(true);
@@ -3663,6 +3698,8 @@
       if (ticket !== lyricRequest) return;
       state.lyricLoading = false;
       state.lyric = [];
+      state.lyricSource = "";
+      state.lyricAttempts = [];
       renderLyrics();
     });
   }

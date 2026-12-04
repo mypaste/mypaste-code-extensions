@@ -22,7 +22,7 @@ import (
 )
 
 // Version is the extension version written into archive manifests.
-const Version = "1.9.4"
+const Version = "1.9.5"
 
 const commandRequest = "music.request"
 
@@ -90,7 +90,12 @@ type answer struct {
 	// the cover, lyric and saved queue all name that row.
 	Song  *music.Song `json:"song,omitempty"`
 	Lyric string      `json:"lyric,omitempty"`
-	State *state      `json:"state,omitempty"`
+	// LyricSource names the source that answered the lyric; LyricAttempts is
+	// the chain in the order it was asked, so the page can explain an empty
+	// pane instead of only drawing it.
+	LyricSource   string               `json:"lyricSource,omitempty"`
+	LyricAttempts []music.LyricAttempt `json:"lyricAttempts,omitempty"`
+	State         *state               `json:"state,omitempty"`
 }
 
 type failure struct {
@@ -306,29 +311,35 @@ func run(ctx context.Context, client *host.Client, call invocation) (string, err
 			if err != nil {
 				return "", err
 			}
-			lyric, err := pluginLyric(ctx, client, store, id, asked.Song)
-			if err != nil {
-				return "", err
+			lyric, pluginErr := pluginLyric(ctx, client, store, id, asked.Song)
+			if pluginErr == nil && strings.TrimSpace(lyric) != "" {
+				return encode(answer{Lyric: lyric, LyricSource: asked.Source})
 			}
-			return encode(answer{Lyric: lyric})
+			// A plugin that cannot read this track's lyric is one source, not
+			// the only one: the built-in platforms and the aggregator are
+			// asked next, exactly as they are for a platform row.
+			resolved := music.ResolveLyric(ctx, asked.Song, sources, fallback)
+			attempts := append([]music.LyricAttempt{
+				pluginLyricAttempt(asked.Source, pluginErr),
+			}, resolved.Attempts...)
+			return encode(answer{
+				Lyric:         resolved.Lyric,
+				LyricSource:   resolved.Source,
+				LyricAttempts: attempts,
+			})
 		}
-		source, ok := sources[asked.Source]
-		if !ok {
+		if _, ok := sources[asked.Source]; !ok {
 			return "", errors.New("未知的音乐平台")
 		}
 		if err := validSong(asked.Song); err != nil {
 			return "", err
 		}
-		var lyric string
-		if asked.Song.Via == music.ViaFallback {
-			lyric, err = fallback.Lyric(ctx, asked.Song)
-		} else {
-			lyric, err = source.Lyric(ctx, asked.Song)
-		}
-		if err != nil {
-			return "", err
-		}
-		return encode(answer{Lyric: lyric})
+		resolved := music.ResolveLyric(ctx, asked.Song, sources, fallback)
+		return encode(answer{
+			Lyric:         resolved.Lyric,
+			LyricSource:   resolved.Source,
+			LyricAttempts: resolved.Attempts,
+		})
 	default:
 		return "", errors.New("未知的操作：" + asked.Action)
 	}

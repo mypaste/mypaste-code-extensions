@@ -2,11 +2,24 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/mypaste/com.mypaste.music/src/internal/music"
 )
+
+func TestPluginLyricAttemptDescribesWhatTheSourceAnswered(t *testing.T) {
+	failed := pluginLyricAttempt("plugin:com.example.foo", errors.New("插件运行时没有响应"))
+	if failed.Source != "plugin:com.example.foo" || failed.Result != music.LyricFailed ||
+		failed.Detail != "插件运行时没有响应" {
+		t.Fatalf("failed = %#v", failed)
+	}
+	none := pluginLyricAttempt("plugin:com.example.foo", nil)
+	if none.Result != music.LyricNone || none.Detail != "" {
+		t.Fatalf("none = %#v", none)
+	}
+}
 
 func TestRecentSearchesKeepsTheNewestFive(t *testing.T) {
 	kept := recentSearches([]string{
