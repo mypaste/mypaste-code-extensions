@@ -1,0 +1,59 @@
+{
+  "id": "mypaste.luoxue",
+  "name": "洛雪音源",
+  "version": "0.1.0",
+  "description": "QQ 音乐曲库加洛雪音乐（LX Music）音源：搜索、封面与歌词来自 QQ 音乐公开接口，播放地址交给你填写的洛雪音源解析。",
+  "author": "MyPaste",
+  "repository": "https://github.com/mypaste/ypm-plugin-luoxue",
+  "minAppVersion": "3.0.0",
+  "main": "index.js",
+  "playback": "stream",
+  "permissions": {
+    "network": [
+      "*.qq.com",
+      "*.gtimg.cn",
+      "*.githubusercontent.com",
+      "cdn.jsdelivr.net",
+      "fastly.jsdelivr.net",
+      "*.kugou.com",
+      "*.kuwo.cn",
+      "*.migu.cn",
+      "*.music.126.net",
+      "music.163.com",
+      "yunzhiapi.cn",
+      "music.3e0.cn",
+      "zrcdy.dpdns.org",
+      "api.music.lerd.dpdns.org",
+      "api.cenguigui.cn",
+      "cyapi.top",
+      "*.haitangw.net",
+      "*.haitangw.cc",
+      "*.sayqz.com",
+      "*.zddyr.top",
+      "api.xcvts.cn",
+      "api.s01s.cn",
+      "oiapi.net",
+      "*.wwwweb.top",
+      "*.nianxinxz.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "sourceUrl",
+      "label": "洛雪音源地址",
+      "help": "一份洛雪音乐自定义音源的 .js 直链（GitHub Raw、Gist 或 jsDelivr）。播放地址由它解析；留空时只播放 QQ 音乐自己给出的免费地址。"
+    },
+    {
+      "key": "quality",
+      "label": "音质",
+      "type": "select",
+      "options": [
+        { "value": "", "label": "跟随播放器（默认 320k）" },
+        { "value": "128k", "label": "标准 128k" },
+        { "value": "320k", "label": "高 320k" },
+        { "value": "flac", "label": "无损 FLAC" },
+        { "value": "flac24bit", "label": "Hi-Res" }
+      ]
+    }
+  ]
+}
