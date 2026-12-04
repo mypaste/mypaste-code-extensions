@@ -47,8 +47,8 @@
       "key": "quality",
       "label": "音质",
       "type": "select",
-      "default": "320k",
       "options": [
+        { "value": "", "label": "跟随播放器（默认 320k）" },
         { "value": "128k", "label": "标准 128k" },
         { "value": "320k", "label": "高 320k" },
         { "value": "flac", "label": "无损 FLAC" },
