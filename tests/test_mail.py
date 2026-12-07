@@ -721,6 +721,77 @@ class PageTests(unittest.TestCase):
         # A mailbox with nothing unread contributes no group.
         self.assertIn("if len(messages) == 0 {", body.group(0))
 
+    def test_reading_a_merged_row_leaves_the_view_where_it_is(self) -> None:
+        # Reading a row of 全部未读 is not a navigation: the merged view stays
+        # the current scope and only that row changes. A row of the mailbox
+        # already open opens at once; another mailbox's row makes that
+        # mailbox the open one and opens the letter when its window answers.
+        opened = re.search(
+            r"function openMergedMessage\(accountId, uid\) \{(.*?)\n  \}",
+            SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        body = opened.group(1)
+        self.assertNotIn('state.scope = "account"', body)
+        self.assertNotIn('state.shelf = "unread"', body)
+        self.assertNotIn("holdShelf", body)
+        self.assertIn("state.pendingOpen = { account: accountId, uid: uid }",
+                      body)
+        self.assertIn("selectAccount(accountId)", body)
+        self.assertIn("openMessage(uid)", body)
+        # The row carries the mailbox it was listed under into the click.
+        self.assertIn("openMergedMessage(row.account, message.uid)", SOURCE)
+        self.assertIn(
+            "openMergedMessage(rows[index].account, rows[index].message.uid)",
+            SOURCE)
+
+    def test_a_slow_answer_never_paints_another_mailbox(self) -> None:
+        # Each fetch is tagged with the mailbox that started it and its answer
+        # is dropped once the selection moved. Without that guard a slow sync
+        # for 甲 landed under 乙, and the merged row the person clicked opened
+        # a letter from the wrong mailbox.
+        synced = re.search(r"function sync\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(synced)
+        body = synced.group(1)
+        self.assertIn("var accountId = state.accountId;", body)
+        self.assertIn("var token = ++state.syncToken;", body)
+        self.assertEqual(
+            body.count("if (token !== state.syncToken || "
+                       "accountId !== state.accountId) return;"), 2)
+        self.assertIn("state.pendingOpen.account === accountId", body)
+        self.assertIn('state.scope === "account" && state.readerState === "idle"',
+                      body)
+        switched = re.search(
+            r"function selectAccount\(nextId\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(switched)
+        self.assertIn("state.syncToken += 1;", switched.group(1))
+        self.assertIn("state.loadToken += 1;", switched.group(1))
+        self.assertIn("state.syncing = false;", switched.group(1))
+        opened = re.search(
+            r"function openMessage\(uid\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        self.assertIn("var accountId = state.accountId;", opened.group(1))
+        # Both the fetch's answer and a refused mark are dropped after a
+        # switch: the letter belongs to the mailbox that asked for it.
+        self.assertEqual(
+            opened.group(1).count(
+                "if (accountId !== state.accountId) return;"), 2)
+
+    def test_each_merged_row_is_updated_where_it_is_listed(self) -> None:
+        # The merged view keeps its own message objects; reading a letter must
+        # reach that copy or its row stays under 全部未读 after the count has
+        # dropped. A letter that is already read when the view is built is
+        # left out of it too.
+        self.assertIn("function unreadMessage(accountId, uid)", SOURCE)
+        seen = re.search(
+            r"function setRowsSeen\(uids, seen\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(seen)
+        self.assertIn("unreadMessage(state.accountId, uid)", seen.group(1))
+        loaded = re.search(r"function loadUnread\(\) \{(.*?)\n  \}",
+                           SOURCE, re.S)
+        self.assertIsNotNone(loaded)
+        self.assertIn("unreadMessage(state.accountId, state.message.uid)",
+                      loaded.group(1))
+
     def test_the_translation_is_asked_for_one_letter_at_a_time(self) -> None:
         # Translation rides on the host proxy: the manifest names both hosts,
         # the runtime asks for the preferred service from the preferences and

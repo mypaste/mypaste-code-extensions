@@ -960,7 +960,13 @@ a verified app — while an app sits in Testing its refresh tokens last seven
 days, so the account has to sign in again weekly until verification. The shelves are
 来信 / 待读 / 通知 / 稍后 / 标星; the last two are local marks in `local.json`
 keyed by account and UID, not server folders, so a shelf never moves mail on
-the server. ⌘- or Ctrl-clicking a row picks it, ⇧-click takes the range from
+the server. With two or more mailboxes the rail grows 全部未读: one list of
+every mailbox's unread letters, built from the cached windows, each row naming
+the mailbox it came from. Opening the view fetches nothing — R syncs the
+mailboxes in turn — and reading stays in that scope: a row opens where it
+stands instead of switching the page to 待读, and a row from another mailbox
+makes that mailbox the open one, opening the letter as soon as its window
+answers, so the selected account and its own data never part. ⌘- or Ctrl-clicking a row picks it, ⇧-click takes the range from
 the last picked row, ⌘A picks the whole list and X picks the open row; a bar
 above the list reports the count and offers read, unread, star, snooze and
 move, and a right-click on any row opens the same choices. A move is one

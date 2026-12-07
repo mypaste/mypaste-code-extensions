@@ -1247,7 +1247,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.9</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.10</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1319,7 +1319,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.9",
+    version: "1.2.10",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
@@ -1332,6 +1332,9 @@
     skipped: 0,
     syncing: false,
     syncError: "",
+    // syncToken names the fetch whose answer may still land: a mailbox switch
+    // while one is in flight leaves that answer for the mailbox it asked.
+    syncToken: 0,
     // Scrolling the list to its foot pulls the next page of older letters;
     // atEnd means the window below is empty and the foot says so.
     olderBusy: false,
@@ -1848,11 +1851,14 @@
   function loadOlder() {
     if (state.scope !== "account") return;
     if (!state.accountId || state.syncing || state.olderBusy || state.atEnd) return;
+    // Like sync, this answer belongs to the mailbox that asked for it.
+    var accountId = state.accountId;
     var before = state.messages.length;
     state.olderBusy = true;
     state.olderError = "";
     renderListFoot();
-    ask("older", { id: state.accountId }).then(function (data) {
+    ask("older", { id: accountId }).then(function (data) {
+      if (accountId !== state.accountId) return;
       state.olderBusy = false;
       state.messages = data.messages || state.messages;
       state.total = data.total || state.total;
@@ -1866,6 +1872,7 @@
       renderList();
       maybeLoadOlder();
     }).catch(function (error) {
+      if (accountId !== state.accountId) return;
       state.olderBusy = false;
       state.olderError = error && error.message ? error.message : "请稍后再试";
       renderListFoot();
@@ -1908,6 +1915,19 @@
       });
     });
     return groups;
+  }
+
+  // unreadMessage finds a row of the merged view the same way findMessage
+  // finds one in the open mailbox: by the mailbox the row names, then its UID.
+  function unreadMessage(accountId, uid) {
+    for (var index = 0; index < state.unread.length; index += 1) {
+      var group = state.unread[index];
+      if (group.account !== accountId) continue;
+      for (var cursor = 0; cursor < group.messages.length; cursor += 1) {
+        if (group.messages[cursor].uid === uid) return group.messages[cursor];
+      }
+    }
+    return null;
   }
 
   function replaceUnreadGroup(entry, messages) {
@@ -1963,6 +1983,13 @@
     return ask("unread").then(function (data) {
       state.unreadBusy = false;
       state.unread = normalizeUnread(data.unread);
+      // An unread answer can be built from the cache before the open letter's
+      // mark reaches it: the reader's flag is the newer truth, so its row
+      // stays out of the list it was just read from.
+      if (state.message && state.message.seen) {
+        var open = unreadMessage(state.accountId, state.message.uid);
+        if (open) open.seen = true;
+      }
       if (state.scope === "allUnread") state.unreadError = "";
       renderShelves();
       if (state.scope === "allUnread") { renderBand(); renderList(); }
@@ -2130,23 +2157,23 @@
     }
   }
 
-  // openMergedMessage takes the reader into the letter's own mailbox, on the
-  // unread shelf. Another mailbox's window is not in memory yet, so the letter
-  // is opened once that mailbox's sync answers.
+  // openMergedMessage opens the letter in the reader and leaves the merged
+  // view where it is: reading a row updates that row in place instead of
+  // taking the person to another shelf. The row names its mailbox; another
+  // mailbox's window is not in memory yet, so that mailbox becomes the open
+  // one and the letter is opened once its sync answers.
   function openMergedMessage(accountId, uid) {
     if (!accountId || !uid) return;
-    state.scope = "account";
     state.unreadSelectedKey = "";
-    state.shelf = "unread";
     state.query = "";
     els.search.value = "";
     state.selectedUid = 0;
+    state.pendingOpen = null;
     if (accountId !== state.accountId) {
       state.pendingOpen = { account: accountId, uid: uid };
       selectAccount(accountId);
       return;
     }
-    holdShelf();
     renderShelves();
     renderBand();
     openMessage(uid);
@@ -2255,9 +2282,9 @@
       ? "取消标星" : "标星";
   }
 
-  // setRowsSeen flips the rows, the shelf counts and the open letter's badge
-  // in one pass, answering whether anything changed so a failed mark can put
-  // the flags back.
+  // setRowsSeen flips the rows, the shelf counts, the merged view's own copy
+  // of the row and the open letter's badge in one pass, answering whether
+  // anything changed so a failed mark can put the flags back.
   function setRowsSeen(uids, seen) {
     var changed = false;
     uids.forEach(function (uid) {
@@ -2265,6 +2292,10 @@
       if (row && row.seen !== seen) { row.seen = seen; changed = true; }
       var cached = cacheGet(uid);
       if (cached && cached.seen !== seen) cached.seen = seen;
+      // The merged view keeps the message objects it normalized; reading a
+      // letter there must take its row out of that list too.
+      var merged = unreadMessage(state.accountId, uid);
+      if (merged && merged.seen !== seen) { merged.seen = seen; changed = true; }
       if (state.message && state.message.uid === uid && state.message.seen !== seen) {
         state.message.seen = seen;
         changed = true;
@@ -3511,6 +3542,7 @@
     var sameMessage = state.readerState === "ready" && state.message && state.message.uid === uid;
     var row = findMessage(uid);
     var wasSeen = row ? row.seen : true;
+    var accountId = state.accountId;
     state.selectedUid = uid;
     // Opening is reading: the row and the shelf counts change with the click,
     // not when the server answers. A letter that still has to be fetched is
@@ -3519,7 +3551,10 @@
     if (state.prefs.markSeen && row && !row.seen) {
       setRowsSeen([uid], true);
       if (cacheGet(uid)) {
-        ask("mark", { id: state.accountId, uids: [uid], seen: true }).catch(function (error) {
+        ask("mark", { id: accountId, uids: [uid], seen: true }).catch(function (error) {
+          // A refusal for a letter of the mailbox that was open must not put
+          // back a row of the mailbox that is open now.
+          if (accountId !== state.accountId) return;
           setRowsSeen([uid], false);
           toastError(error);
         });
@@ -3540,13 +3575,17 @@
     state.readerState = "loading";
     renderReader();
     var token = ++state.loadToken;
-    ask("message", { id: state.accountId, uid: uid }).then(function (data) {
+    ask("message", { id: accountId, uid: uid }).then(function (data) {
+      // A letter from a mailbox that is no longer open must not replace this
+      // reader or enter this mailbox's cache.
+      if (accountId !== state.accountId) return;
       if (!data.message) throw new Error("这封邮件没有返回内容");
       // The letter goes into the cache whatever the reader is showing now: a
       // quick switch to the next row must not leave this row's flags stale.
       cachePut(data.message);
-      var fresh = findMessage(uid);
-      if (fresh && fresh.seen !== data.message.seen) setRowsSeen([uid], data.message.seen);
+      // The fetched flags are the server's answer: the mark that opened the
+      // letter may have landed after the list was last drawn.
+      setRowsSeen([uid], data.message.seen);
       if (token !== state.loadToken) return;
       state.message = data.message;
       state.readerState = "ready";
@@ -3630,12 +3669,18 @@
     // A fetch already fetching older pages owns the window; the timer's next
     // turn will do.
     if (!state.accountId || state.syncing || state.olderBusy) return Promise.resolve();
+    // The answer belongs to the mailbox that asked. A switch while this fetch
+    // is out leaves it for that mailbox instead of painting its window under
+    // the newly selected account.
+    var accountId = state.accountId;
+    var token = ++state.syncToken;
     state.syncing = true;
     state.syncError = "";
     renderBand();
     renderList();
     var openLetter = openLetterKey();
-    return ask("sync", { id: state.accountId }).then(function (data) {
+    return ask("sync", { id: accountId }).then(function (data) {
+      if (token !== state.syncToken || accountId !== state.accountId) return;
       state.syncing = false;
       lastSyncedAt = Date.now();
       state.messages = data.messages || [];
@@ -3660,7 +3705,7 @@
       renderList();
       // A row of the merged view that named another mailbox opens once that
       // mailbox's window is here; a letter the server no longer lists is gone.
-      if (state.pendingOpen) {
+      if (state.pendingOpen && state.pendingOpen.account === accountId) {
         var pending = state.pendingOpen;
         state.pendingOpen = null;
         if (findMessage(pending.uid)) openMessage(pending.uid);
@@ -3669,7 +3714,9 @@
       // A refresh that brings nothing new for the open letter leaves it
       // untouched: redrawing would drop the reader's scroll and selection.
       if (openLetterKey() !== openLetter) renderReader();
-      if (state.readerState === "idle") {
+      // The merged view opens only the row the person chose; its window
+      // arriving must not put a different letter in the reader.
+      if (state.scope === "account" && state.readerState === "idle") {
         var first = items()[0];
         if (first) openMessage(first.uid);
       }
@@ -3680,6 +3727,7 @@
       if (state.accounts.length > 1) loadUnread();
       scheduleAutoSync();
     }).catch(function (error) {
+      if (token !== state.syncToken || accountId !== state.accountId) return;
       state.syncing = false;
       lastSyncedAt = Date.now();
       state.syncError = error.message;
@@ -3807,6 +3855,9 @@
     var entry = state.accounts[index];
     if (!entry) return;
     closePicker();
+    // Choosing a mailbox by hand answers any row of the merged view that was
+    // still waiting for its own mailbox's window.
+    state.pendingOpen = null;
     selectAccount(entry.id);
   }
 
@@ -3857,6 +3908,12 @@
     if (!nextId || nextId === state.accountId) return;
     state.accountId = nextId;
     rememberAccount(nextId);
+    // A fetch or letter still on the wire belongs to the mailbox that was
+    // open; its answer is ignored (see sync, loadOlder and openMessage) and
+    // must not keep the new mailbox from asking its own.
+    state.syncToken += 1;
+    state.loadToken += 1;
+    state.syncing = false;
     state.messages = [];
     state.total = 0;
     state.olderBusy = false;
