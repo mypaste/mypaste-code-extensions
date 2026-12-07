@@ -647,7 +647,10 @@ plugins/com.mypaste.translate/
   src/internal/provider/provider.go  request building, chunking, answer parsing
   preview.html         GENERATED: the page the archive ships
 
-plugins/com.mypaste.image-edit/  the image editor (canvas tools of its own)
+plugins/com.mypaste.image-edit/  the image editor (canvas tools of its own:
+                                 pen, rect, arrow, mosaic, text, picker;
+                                 stroke, curve, corner, spacing and shadow
+                                 controls on a two-row toolbar)
 plugins/com.mypaste.json/        the JSON editor page (Prettier bundled into
                                  the document, its own XML / YAML / TypeScript
                                  converters and expression evaluator; no

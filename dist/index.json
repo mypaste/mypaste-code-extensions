@@ -225,11 +225,11 @@
     {
       "id": "com.mypaste.image-edit",
       "name": "图片编辑",
-      "version": "3.3.1",
+      "version": "3.4.0",
       "kind": "ui",
-      "description": "在本地裁剪、旋转、翻转、标注与马赛克，另存为新的图片条目或复制到剪贴板；原图保持不变。编辑只作用于宿主交给本次命令的那一张图片。",
-      "fileName": "com.mypaste.image-edit-3.3.1.mypaste-plugin",
-      "sha256": "ac5f1761f155ea5c262d892d90e197ea64cc7ce11c3f3a95330af03e6b4084d2",
+      "description": "在本地裁剪、旋转、翻转、标注与马赛克，另存为新的图片条目或复制到剪贴板；画笔、矩形、箭头、马赛克与文字都有粗细与配色，箭头可弯、矩形可圆角、文字可调行距与阴影，另有取色器。原图保持不变。",
+      "fileName": "com.mypaste.image-edit-3.4.0.mypaste-plugin",
+      "sha256": "f44b979450a55b934e38fec07be9df44f71ec07d5cbbffeaeaa4d7873ab92cd4",
       "runtimeProtocol": 0,
       "repository": "https://github.com/mypaste/com.mypaste.image-edit"
     },
