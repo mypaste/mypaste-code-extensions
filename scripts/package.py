@@ -64,6 +64,12 @@ SERVICES = {
     # package uses it to reach the destinations a YesPlayMusic source plugin
     # declares for one call.
     "network.managed",
+    # First-party capture and recognition (host D-1320): the host runs the
+    # system screenshot tool and stores the capture as an ordinary image entry,
+    # and runs the on-device recognizer over an image entry. Both answer with
+    # an entry id, its dimensions and text only; the extension never sees a
+    # path, a window or the tool's own output.
+    "screen.capture", "ocr.read",
 }
 # Where the host shows a command. A command without one is a pure capability:
 # it is never shown, only reached through the registry by a surface.

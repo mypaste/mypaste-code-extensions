@@ -212,6 +212,17 @@
       "repository": "https://github.com/mypaste/com.mypaste.extract"
     },
     {
+      "id": "com.mypaste.ocr",
+      "name": "取字取色",
+      "version": "1.0.0",
+      "kind": "ui",
+      "description": "一次区域截图，同时得到图上的文字与画笔下的颜色：文字逐行列出，可重新识别，可一键中英互译（原文与译文都收进历史）；颜色给出 HEX / RGB / HSL，单击即复制。截图由宿主的系统截图工具完成，文字由 macOS 本机识别，只有翻译会经宿主代理发往 translate.googleapis.com。设置 › 取字取色打开页面，Ctrl+Alt+X 随时唤出。",
+      "fileName": "com.mypaste.ocr-1.0.0.mypaste-plugin",
+      "sha256": "a4eaee3cf44d2c64290fa8601615251f8aea41e2d01f4fe74ca79ffbde6a495e",
+      "runtimeProtocol": 2,
+      "repository": "https://github.com/mypaste/com.mypaste.ocr"
+    },
+    {
       "id": "com.mypaste.response-inspector",
       "name": "响应头与证书",
       "version": "1.0.3",
