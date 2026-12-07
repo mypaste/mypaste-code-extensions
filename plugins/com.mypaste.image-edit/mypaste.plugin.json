@@ -2,9 +2,9 @@
   "manifestVersion": 3,
   "id": "com.mypaste.image-edit",
   "name": "图片编辑",
-  "version": "3.3.1",
+  "version": "3.4.2",
   "kind": "ui",
-  "description": "在本地裁剪、旋转、翻转、标注与马赛克，另存为新的图片条目或复制到剪贴板；原图保持不变。编辑只作用于宿主交给本次命令的那一张图片。",
+  "description": "在本地裁剪、旋转、翻转、标注与马赛克，另存为新的图片条目或复制到剪贴板；画笔、矩形、箭头、马赛克与文字都有粗细与配色，箭头可弯、矩形可圆角、文字可调行距与阴影，另有取色器。原图保持不变。",
   "capabilities": [
     "entity.read",
     "entity.save",
@@ -16,6 +16,7 @@
       "image"
     ],
     "role": "open",
+    "chrome": "page",
     "shortcut": "Cmd+Shift+I"
   },
   "commands": [

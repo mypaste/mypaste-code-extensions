@@ -4,7 +4,15 @@
  * leaves only through the host's save and copy bridge.
  */
 
-export type ImageTool = "crop" | "pen" | "rect" | "arrow" | "mosaic" | "text";
+export type ImageTool =
+  | "crop"
+  | "pen"
+  | "rect"
+  | "arrow"
+  | "mosaic"
+  | "text"
+  /** Samples a colour from the rendered canvas; it commits no annotation. */
+  | "picker";
 
 export interface ImageRect {
   x: number;
@@ -20,13 +28,35 @@ export interface ImagePoint {
 
 export interface ImageAnnotation {
   id: number;
-  tool: Exclude<ImageTool, "crop">;
+  tool: Exclude<ImageTool, "crop" | "picker">;
   color: string;
   size: number;
   points: ImagePoint[];
   text?: string;
   /** Mosaic block size in source pixels. */
   block?: number;
+  /** Arrow bend, 0 (straight) to 1; the curve bows to the left of the drag. */
+  curve?: number;
+  /** Rectangle corner, 0–100% of the shorter half-side. */
+  radius?: number;
+  /** Text line-height multiplier; the drawing default is 1.3. */
+  spacing?: number;
+  /** Draws a soft dark offset behind each text line. */
+  shadow?: boolean;
+}
+
+/** The live style controls; every new annotation copies the current value. */
+export interface ImageStyle {
+  color: string;
+  /** Stroke width in source pixels. */
+  size: number;
+  /** Arrow bend, 0–100 in the UI, held here as 0–1. */
+  curve: number;
+  /** Rectangle corner, 0–100 (% of the shorter half-side). */
+  radius: number;
+  /** Text line spacing, 100–220 (% of the font size). */
+  spacing: number;
+  shadow: boolean;
 }
 
 export interface ImageEditorState {
@@ -97,14 +127,29 @@ export function renderSideScale(
   return Math.min(clampZoom(scale), MAX_RENDER_SIDE / longest);
 }
 
+/** The six presets the toolbar paints: red, orange, yellow, green, blue, violet. */
 export const EDITOR_COLORS = [
-  "#c0453a",
-  "#d98a2b",
-  "#3f7d4f",
-  "#2e6f9e",
-  "#7a4f9a",
-  "#2b2723",
+  "#e5484d",
+  "#f08a24",
+  "#e8c319",
+  "#2fa84f",
+  "#2f7ce0",
+  "#8b5cf6",
 ] as const;
+
+/** The colour the custom wheel starts on, and the picker's starting ink. */
+export const DEFAULT_CUSTOM_COLOR = "#e5484d";
+
+export function newStyle(): ImageStyle {
+  return {
+    color: EDITOR_COLORS[0],
+    size: 4,
+    curve: 0,
+    radius: 0,
+    spacing: 130,
+    shadow: false,
+  };
+}
 
 export function initialState(): ImageEditorState {
   return { rotation: 0, flipH: false, crop: null, annotations: [] };
@@ -301,7 +346,14 @@ export function newAnnotation(
   color: string,
   size: number,
   points: ImagePoint[],
-  extras: { text?: string; block?: number } = {},
+  extras: {
+    text?: string;
+    block?: number;
+    curve?: number;
+    radius?: number;
+    spacing?: number;
+    shadow?: boolean;
+  } = {},
 ): ImageAnnotation {
   return {
     id: nextAnnotationID++,
@@ -423,19 +475,34 @@ function drawAnnotations(
       const start = points[0]!;
       const end = points[points.length - 1]!;
       if (annotation.tool === "rect") {
-        context.strokeRect(start.x, start.y, end.x - start.x, end.y - start.y);
+        const corner = annotationCornerRadius(
+          end.x - start.x,
+          end.y - start.y,
+          annotation.radius ?? 0,
+        );
+        roundedRectPath(context, start.x, start.y, end.x - start.x, end.y - start.y, corner);
+        context.stroke();
       } else {
-        drawArrow(context, start, end, annotation.size * ratio);
+        drawArrow(context, start, end, annotation.size * ratio, annotation.curve ?? 0);
       }
     }
     if (annotation.tool === "text" && points.length > 0 && annotation.text) {
       const fontSize = Math.max(10, annotation.size * 3 * ratio);
+      const lineHeight = fontSize * textLineHeight(annotation.spacing);
       context.font = `600 ${fontSize}px "PingFang SC", "Helvetica Neue", sans-serif`;
       context.textBaseline = "top";
+      if (annotation.shadow) {
+        context.shadowColor = "rgba(0, 0, 0, 0.55)";
+        context.shadowBlur = Math.max(2, fontSize * 0.22);
+        context.shadowOffsetY = Math.max(1, fontSize * 0.08);
+      }
       const lines = annotation.text.split("\n");
       lines.forEach((line, index) => {
-        context.fillText(line, points[0]!.x, points[0]!.y + index * fontSize * 1.3);
+        context.fillText(line, points[0]!.x, points[0]!.y + index * lineHeight);
       });
+      context.shadowColor = "transparent";
+      context.shadowBlur = 0;
+      context.shadowOffsetY = 0;
     }
     if (annotation.tool === "mosaic" && points.length >= 2) {
       const start = points[0]!;
@@ -453,17 +520,88 @@ function drawAnnotations(
   }
 }
 
+/**
+ * The quadratic control point for an arrow: the midpoint pushed along the
+ * drag's normal by the bend. Pure so the curve can be tested without a canvas.
+ * A bend of 0 is the straight line it replaces.
+ */
+export function arrowControlPoint(
+  start: ImagePoint,
+  end: ImagePoint,
+  curve: number,
+): ImagePoint {
+  const midX = (start.x + end.x) / 2;
+  const midY = (start.y + end.y) / 2;
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return { x: midX, y: midY };
+  const bend = Math.max(0, Math.min(1, curve)) * length * 0.35;
+  return { x: midX - (dy / length) * bend, y: midY + (dx / length) * bend };
+}
+
+/** Rectangle corner radius from a 0–100 share of the shorter half-side. */
+export function annotationCornerRadius(
+  width: number,
+  height: number,
+  percent: number,
+): number {
+  const half = Math.min(Math.abs(width), Math.abs(height)) / 2;
+  return Math.max(0, Math.min(1, percent / 100)) * half;
+}
+
+/** Text line advance as a multiple of the font size (the UI speaks percent). */
+export function textLineHeight(spacing: number | undefined): number {
+  const percent = spacing ?? 130;
+  return Math.max(1, Math.min(2.4, percent / 100));
+}
+
+/** Traces a rectangle with rounded corners; a zero corner is the plain rect. */
+export function roundedRectPath(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  const left = Math.min(x, x + width);
+  const top = Math.min(y, y + height);
+  const right = Math.max(x, x + width);
+  const bottom = Math.max(y, y + height);
+  const corner = Math.max(0, Math.min(radius, (right - left) / 2, (bottom - top) / 2));
+  context.beginPath();
+  if (corner <= 0) {
+    context.rect(left, top, right - left, bottom - top);
+    return;
+  }
+  context.moveTo(left + corner, top);
+  context.lineTo(right - corner, top);
+  context.arcTo(right, top, right, top + corner, corner);
+  context.lineTo(right, bottom - corner);
+  context.arcTo(right, bottom, right - corner, bottom, corner);
+  context.lineTo(left + corner, bottom);
+  context.arcTo(left, bottom, left, bottom - corner, corner);
+  context.lineTo(left, top + corner);
+  context.arcTo(left, top, left + corner, top, corner);
+  context.closePath();
+}
+
 function drawArrow(
   context: CanvasRenderingContext2D,
   start: ImagePoint,
   end: ImagePoint,
   size: number,
+  curve: number,
 ): void {
-  const angle = Math.atan2(end.y - start.y, end.x - start.x);
+  const control = arrowControlPoint(start, end, curve);
+  // The head follows the curve's tangent at the end; on a straight arrow the
+  // control point sits on the segment's midpoint, so both paths agree.
+  const angle = Math.atan2(end.y - control.y, end.x - control.x);
   const head = Math.max(size * 3.4, 8);
   context.beginPath();
   context.moveTo(start.x, start.y);
-  context.lineTo(end.x, end.y);
+  context.quadraticCurveTo(control.x, control.y, end.x, end.y);
   context.stroke();
   context.beginPath();
   context.moveTo(end.x, end.y);

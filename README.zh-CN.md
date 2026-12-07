@@ -505,7 +505,9 @@ plugins/com.mypaste.translate/
   src/internal/provider/provider.go  请求构造、分段与 Google 答复的解析
   preview.html                   生成物：归档里带的页面
 
-plugins/com.mypaste.image-edit/  图片编辑器（自己的画布工具）
+plugins/com.mypaste.image-edit/  图片编辑器（自己的画布工具：画笔、矩形、
+                                 箭头、马赛克、文字、取色器；两行工具栏上
+                                 有粗细、弧度、圆角、间距与阴影）
 plugins/com.mypaste.json/        JSON 编辑器页面（Prettier 打进文档，另有自己
                                  的 XML / YAML / TypeScript 转换与表达式求值；
                                  没有 runtime，只复制）
