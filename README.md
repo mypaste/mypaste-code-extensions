@@ -966,7 +966,10 @@ the mailbox it came from. Opening the view fetches nothing — R syncs the
 mailboxes in turn — and reading stays in that scope: a row opens where it
 stands instead of switching the page to 待读, and a row from another mailbox
 makes that mailbox the open one, opening the letter as soon as its window
-answers, so the selected account and its own data never part. ⌘- or Ctrl-clicking a row picks it, ⇧-click takes the range from
+answers, so the selected account and its own data never part. The read row
+keeps its place as the highlighted current row, loses its unread marks, and
+the counts drop; Escape closes the letter first, and a second Escape leaves
+the view. ⌘- or Ctrl-clicking a row picks it, ⇧-click takes the range from
 the last picked row, ⌘A picks the whole list and X picks the open row; a bar
 above the list reports the count and offers read, unread, star, snooze and
 move, and a right-click on any row opens the same choices. A move is one

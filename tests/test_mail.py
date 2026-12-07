@@ -792,6 +792,47 @@ class PageTests(unittest.TestCase):
         self.assertIn("unreadMessage(state.accountId, state.message.uid)",
                       loaded.group(1))
 
+    def test_a_read_merged_row_keeps_its_place_and_highlight(self) -> None:
+        # Reading a row of 全部未读 must behave like reading one on a shelf:
+        # the row keeps its place, loses its unread marks, and stays the
+        # highlighted current row. An unread answer rebuilt after a mailbox
+        # switch keeps it too, and only the unread rows are counted.
+        rows = re.search(r"function unreadRows\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(rows)
+        self.assertNotIn("message.seen ||", rows.group(1))
+        self.assertIn("laterIn(group.account, message.uid)", rows.group(1))
+        self.assertIn("state.unreadHeld", rows.group(1))
+        node = re.search(
+            r"function unreadRowNode\(row\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(node)
+        self.assertIn('message.seen ? "row" : "row unread"', node.group(1))
+        self.assertIn('if (!message.seen) side.appendChild(node("span", "dot"))',
+                      node.group(1))
+        # The click names the row as the current one, and a read during the
+        # visit is held so a rebuilt window cannot drop it from under the
+        # reader.
+        opened = re.search(
+            r"function openMergedMessage\(accountId, uid\) \{(.*?)\n  \}",
+            SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        self.assertIn("state.unreadSelectedKey = mergedKey(accountId, uid)",
+                      opened.group(1))
+        self.assertIn("function holdUnread(accountId, message)", SOURCE)
+        self.assertIn("holdUnread(state.accountId, merged)", SOURCE)
+        self.assertIn("state.unreadHeld = {};", SOURCE)
+        # Counts follow what is still unread, not the held rows.
+        self.assertIn("function unreadCount(rows)", SOURCE)
+        self.assertIn("unreadCount(unreadRows())", SOURCE)
+        self.assertIn("var unread = unreadCount(rows);", SOURCE)
+        # Escape closes the letter first and only then leaves the view; it
+        # never opens (and so reads) a letter on the way out.
+        self.assertIn('if (state.readerState !== "idle") { clearReader(); return; }',
+                      SOURCE)
+        left = re.search(r"function closeAllUnread\(\) \{(.*?)\n  \}",
+                        SOURCE, re.S)
+        self.assertIsNotNone(left)
+        self.assertNotIn("openMessage(", left.group(1))
+
     def test_the_translation_is_asked_for_one_letter_at_a_time(self) -> None:
         # Translation rides on the host proxy: the manifest names both hosts,
         # the runtime asks for the preferred service from the preferences and

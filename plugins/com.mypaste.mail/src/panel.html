@@ -1358,6 +1358,9 @@
     unreadRefreshing: false,
     unreadProgress: "",
     unreadSelectedKey: "",
+    // unreadHeld keeps the rows read during a merged-view visit so they stay
+    // where they stood, marked read, even when an unread answer is rebuilt.
+    unreadHeld: {},
     // pendingOpen is the letter a click in the merged view asked for. It is
     // opened once its mailbox's window has arrived.
     pendingOpen: null,
@@ -1927,7 +1930,24 @@
         if (group.messages[cursor].uid === uid) return group.messages[cursor];
       }
     }
-    return null;
+    var held = state.unreadHeld[mergedKey(accountId, uid)];
+    return held ? held.message : null;
+  }
+
+  // holdUnread keeps the row of a letter read during the merged-view visit.
+  // Without it a rebuilt unread answer would drop the row out from under the
+  // reader that is showing it.
+  function holdUnread(accountId, message) {
+    if (!accountId || !message) return;
+    state.unreadHeld[mergedKey(accountId, message.uid)] = {
+      account: accountId, message: message
+    };
+  }
+
+  function unreadLabel(accountId, group) {
+    var known = accountById(accountId);
+    return (known && (known.name || known.address)) ||
+      (group && (group.name || group.address)) || accountId;
   }
 
   function replaceUnreadGroup(entry, messages) {
@@ -1946,16 +1966,27 @@
   // from the open account.
   function unreadRows() {
     var rows = [];
+    var listed = {};
     state.unread.forEach(function (group) {
-      var known = accountById(group.account);
-      var label = (known && (known.name || known.address)) ||
-        group.name || group.address || group.account;
+      var label = unreadLabel(group.account, group);
+      // Like a shelf, the merged view keeps the rows it was built with for
+      // the visit: a letter read here stays where it stands, marked read,
+      // until the view is rebuilt. Only a snoozed letter is left out.
       group.messages.forEach(function (message) {
-        if (message.seen || laterIn(group.account, message.uid)) return;
+        if (laterIn(group.account, message.uid)) return;
+        var key = mergedKey(group.account, message.uid);
+        listed[key] = true;
         rows.push({
-          account: group.account, label: label,
-          key: mergedKey(group.account, message.uid), message: message
+          account: group.account, label: label, key: key, message: message
         });
+      });
+    });
+    Object.keys(state.unreadHeld).forEach(function (key) {
+      var held = state.unreadHeld[key];
+      if (listed[key] || laterIn(held.account, held.message.uid)) return;
+      rows.push({
+        account: held.account, label: unreadLabel(held.account, null),
+        key: key, message: held.message
       });
     });
     rows.sort(function (left, right) {
@@ -1966,10 +1997,16 @@
     return rows;
   }
 
-  function unreadTotal() { return unreadRows().length; }
+  // A row that was read during this visit is still listed but no longer
+  // counts: the rail badge, the summary and the list header count unread.
+  function unreadCount(rows) {
+    return rows.filter(function (row) { return !row.message.seen; }).length;
+  }
+
+  function unreadTotal() { return unreadCount(unreadRows()); }
 
   function unreadSummary() {
-    var rows = unreadRows();
+    var rows = unreadRows().filter(function (row) { return !row.message.seen; });
     if (!rows.length) return "所有邮箱都读完了";
     var boxes = {};
     rows.forEach(function (row) { boxes[row.account] = true; });
@@ -1984,8 +2021,8 @@
       state.unreadBusy = false;
       state.unread = normalizeUnread(data.unread);
       // An unread answer can be built from the cache before the open letter's
-      // mark reaches it: the reader's flag is the newer truth, so its row
-      // stays out of the list it was just read from.
+      // mark reaches it: the reader's flag is the newer truth, so its row is
+      // drawn as read instead of being flashed back to unread.
       if (state.message && state.message.seen) {
         var open = unreadMessage(state.accountId, state.message.uid);
         if (open) open.seen = true;
@@ -2007,7 +2044,8 @@
     var scroll = list.scrollTop;
     list.textContent = "";
     els.listTitle.textContent = "全部未读";
-    els.listCount.textContent = rows.length ? rows.length + " 封" : "";
+    var unread = unreadCount(rows);
+    els.listCount.textContent = unread ? unread + " 封" : "";
     els.listError.hidden = !state.unreadError;
     els.listErrorText.textContent = state.unreadError || "";
     if (!rows.length) {
@@ -2025,19 +2063,22 @@
 
   function unreadRowNode(row) {
     var message = row.message;
-    var item = node("li", "row unread");
+    // A row read during the visit keeps its place but loses the unread marks,
+    // exactly as the same letter would in its own mailbox's list.
+    var item = node("li", message.seen ? "row" : "row unread");
     if (row.key === state.unreadSelectedKey) item.classList.add("on");
     var button = node("button", "row-btn");
     button.type = "button";
     button.setAttribute("aria-label", message.subject || "（无主题）");
-    button.appendChild(node("span", "mono-badge hot", monogram(displayName(message.from))));
+    button.appendChild(node("span", message.seen ? "mono-badge" : "mono-badge hot",
+      monogram(displayName(message.from))));
 
     var main = node("span", "row-main");
     var top = node("span", "row-top");
     top.appendChild(node("span", "row-from", displayName(message.from)));
     top.appendChild(node("span", "row-account", row.label));
     var side = node("span", "row-side");
-    side.appendChild(node("span", "dot"));
+    if (!message.seen) side.appendChild(node("span", "dot"));
     side.appendChild(node("span", "row-time", shortTime(message.date)));
     top.appendChild(side);
     main.appendChild(top);
@@ -2058,6 +2099,7 @@
     closeMenu();
     state.scope = "allUnread";
     state.unreadSelectedKey = "";
+    state.unreadHeld = {};
     state.query = "";
     els.search.value = "";
     state.picked = {};
@@ -2070,6 +2112,8 @@
     loadUnread();
   }
 
+  // Leaving the merged view shows the open mailbox again; it opens no letter
+  // by itself, so Escape never marks mail read on the way out.
   function closeAllUnread() {
     state.scope = "account";
     state.unreadSelectedKey = "";
@@ -2077,10 +2121,6 @@
     renderBand();
     renderShelves();
     renderList();
-    if (state.readerState === "idle") {
-      var first = items()[0];
-      if (first) openMessage(first.uid);
-    }
   }
 
   // refreshUnreadAll fetches every mailbox in turn. It is the one action that
@@ -2164,7 +2204,9 @@
   // one and the letter is opened once its sync answers.
   function openMergedMessage(accountId, uid) {
     if (!accountId || !uid) return;
-    state.unreadSelectedKey = "";
+    // The clicked row is the view's current row, whether the letter is still
+    // unread or was read earlier in this visit.
+    state.unreadSelectedKey = mergedKey(accountId, uid);
     state.query = "";
     els.search.value = "";
     state.selectedUid = 0;
@@ -2296,6 +2338,12 @@
       // letter there must take its row out of that list too.
       var merged = unreadMessage(state.accountId, uid);
       if (merged && merged.seen !== seen) { merged.seen = seen; changed = true; }
+      // A letter read in the merged view keeps its row for the whole visit:
+      // an unread answer rebuilt under it must not drop the row the reader is
+      // showing.
+      if (state.scope === "allUnread" && seen && merged) {
+        holdUnread(state.accountId, merged);
+      }
       if (state.message && state.message.uid === uid && state.message.seen !== seen) {
         state.message.seen = seen;
         changed = true;
@@ -2303,6 +2351,9 @@
     });
     if (!changed) return false;
     renderShelves();
+    // The merged view's summary counts unread rows, so it moves with the
+    // click too.
+    renderBand();
     renderList();
     if (state.readerState === "ready" && state.message) {
       els.letterBadge.classList.toggle("hot", !state.message.seen);
@@ -4189,8 +4240,13 @@
       if (typing && target !== els.search) return;
       if (typing && target === els.search) { target.blur(); return; }
       if (state.view !== "mail") return;
-      // Escape leaves the merged view before it closes a letter or a selection.
-      if (state.scope === "allUnread") { closeAllUnread(); return; }
+      // In the merged view Escape first closes the letter, as it does in a
+      // mailbox; a second Escape leaves the view.
+      if (state.scope === "allUnread") {
+        if (state.readerState !== "idle") { clearReader(); return; }
+        closeAllUnread();
+        return;
+      }
       if (pickedUids().length) { clearPicked(); return; }
       clearReader();
       return;
