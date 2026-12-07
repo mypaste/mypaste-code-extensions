@@ -965,8 +965,10 @@ every mailbox's unread letters, built from the cached windows, each row naming
 the mailbox it came from. Opening the view fetches nothing — R syncs the
 mailboxes in turn — and reading stays in that scope: a row opens where it
 stands instead of switching the page to 待读, and a row from another mailbox
-makes that mailbox the open one, opening the letter as soon as its window
-answers, so the selected account and its own data never part. The read row
+makes that mailbox the open one and reads that letter by its own id at once —
+the reader waits for the letter, not for the mailbox's whole window — so one
+click fills it and the selected account and its own data never part. The read
+row
 keeps its place as the highlighted current row, loses its unread marks, and
 the counts drop; Escape closes the letter first, and a second Escape leaves
 the view. ⌘- or Ctrl-clicking a row picks it, ⇧-click takes the range from

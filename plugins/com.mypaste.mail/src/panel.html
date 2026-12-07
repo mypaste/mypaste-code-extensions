@@ -1247,7 +1247,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.10</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.11</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1319,7 +1319,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.10",
+    version: "1.2.11",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
@@ -1361,9 +1361,6 @@
     // unreadHeld keeps the rows read during a merged-view visit so they stay
     // where they stood, marked read, even when an unread answer is rebuilt.
     unreadHeld: {},
-    // pendingOpen is the letter a click in the merged view asked for. It is
-    // opened once its mailbox's window has arrived.
-    pendingOpen: null,
     query: "",
     selectedUid: 0,
     // picked maps a uid to true for the rows a batch action will touch; the
@@ -2199,9 +2196,11 @@
 
   // openMergedMessage opens the letter in the reader and leaves the merged
   // view where it is: reading a row updates that row in place instead of
-  // taking the person to another shelf. The row names its mailbox; another
-  // mailbox's window is not in memory yet, so that mailbox becomes the open
-  // one and the letter is opened once its sync answers.
+  // taking the person to another shelf. The row names its mailbox; when that
+  // mailbox is not the open one it becomes the open one, and the letter is
+  // fetched by its own id at once — the reader waits for the letter, not for
+  // that mailbox's whole window, so one click is enough and the empty view
+  // never flashes on the way.
   function openMergedMessage(accountId, uid) {
     if (!accountId || !uid) return;
     // The clicked row is the view's current row, whether the letter is still
@@ -2210,10 +2209,9 @@
     state.query = "";
     els.search.value = "";
     state.selectedUid = 0;
-    state.pendingOpen = null;
     if (accountId !== state.accountId) {
-      state.pendingOpen = { account: accountId, uid: uid };
       selectAccount(accountId);
+      openMessage(uid);
       return;
     }
     renderShelves();
@@ -3745,8 +3743,16 @@
       state.atEnd = state.total > 0 && state.messages.length >= state.total;
       if (state.message) {
         var fresh = findMessage(state.message.uid);
-        if (!fresh) { state.message = null; state.readerState = "idle"; state.selectedUid = 0; }
-        else if (fresh.seen !== state.message.seen) {
+        if (!fresh) {
+          // The merged view's reader follows the row the person chose; that
+          // letter need not appear in this mailbox's latest window, so the
+          // window arriving must not close it.
+          if (state.scope !== "allUnread") {
+            state.message = null;
+            state.readerState = "idle";
+            state.selectedUid = 0;
+          }
+        } else if (fresh.seen !== state.message.seen) {
           state.message.seen = fresh.seen;
           cachePut(state.message);
         }
@@ -3754,14 +3760,6 @@
       renderBand();
       renderShelves();
       renderList();
-      // A row of the merged view that named another mailbox opens once that
-      // mailbox's window is here; a letter the server no longer lists is gone.
-      if (state.pendingOpen && state.pendingOpen.account === accountId) {
-        var pending = state.pendingOpen;
-        state.pendingOpen = null;
-        if (findMessage(pending.uid)) openMessage(pending.uid);
-        else toast("那封信已经不在收件箱里了");
-      }
       // A refresh that brings nothing new for the open letter leaves it
       // untouched: redrawing would drop the reader's scroll and selection.
       if (openLetterKey() !== openLetter) renderReader();
@@ -3782,7 +3780,6 @@
       state.syncing = false;
       lastSyncedAt = Date.now();
       state.syncError = error.message;
-      state.pendingOpen = null;
       renderBand();
       renderList();
       renderReader();
@@ -3906,9 +3903,6 @@
     var entry = state.accounts[index];
     if (!entry) return;
     closePicker();
-    // Choosing a mailbox by hand answers any row of the merged view that was
-    // still waiting for its own mailbox's window.
-    state.pendingOpen = null;
     selectAccount(entry.id);
   }
 

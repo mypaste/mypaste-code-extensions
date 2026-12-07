@@ -725,7 +725,9 @@ class PageTests(unittest.TestCase):
         # Reading a row of 全部未读 is not a navigation: the merged view stays
         # the current scope and only that row changes. A row of the mailbox
         # already open opens at once; another mailbox's row makes that
-        # mailbox the open one and opens the letter when its window answers.
+        # mailbox the open one and reads the letter by its own id, so one
+        # click fills the reader instead of waiting for that mailbox's
+        # whole window and flashing the empty view.
         opened = re.search(
             r"function openMergedMessage\(accountId, uid\) \{(.*?)\n  \}",
             SOURCE, re.S)
@@ -734,15 +736,33 @@ class PageTests(unittest.TestCase):
         self.assertNotIn('state.scope = "account"', body)
         self.assertNotIn('state.shelf = "unread"', body)
         self.assertNotIn("holdShelf", body)
-        self.assertIn("state.pendingOpen = { account: accountId, uid: uid }",
-                      body)
-        self.assertIn("selectAccount(accountId)", body)
-        self.assertIn("openMessage(uid)", body)
+        self.assertIn("selectAccount(accountId);", body)
+        self.assertIn("openMessage(uid);", body)
+        self.assertNotIn("pendingOpen", body)
         # The row carries the mailbox it was listed under into the click.
         self.assertIn("openMergedMessage(row.account, message.uid)", SOURCE)
         self.assertIn(
             "openMergedMessage(rows[index].account, rows[index].message.uid)",
             SOURCE)
+
+    def test_one_click_reads_a_merged_row_without_the_empty_view(self) -> None:
+        # A click in 全部未读 must show the loading state at once and fetch the
+        # letter itself. Waiting for the mailbox's sync left the empty
+        # "选中一封信" view on screen until the whole window arrived.
+        self.assertNotIn("pendingOpen", SOURCE)
+        opened = re.search(
+            r"function openMergedMessage\(accountId, uid\) \{(.*?)\n  \}",
+            SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        foreign = opened.group(1).split("accountId !== state.accountId")[1]
+        self.assertLess(foreign.index("selectAccount(accountId);"),
+                        foreign.index("openMessage(uid);"))
+        # A mailbox window that does not list the merged letter must not close
+        # it; the reader follows the row the person chose.
+        synced = re.search(r"function sync\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(synced)
+        self.assertIn('if (state.scope !== "allUnread") {', synced.group(1))
+        self.assertIn("state.readerState = \"idle\";", synced.group(1))
 
     def test_a_slow_answer_never_paints_another_mailbox(self) -> None:
         # Each fetch is tagged with the mailbox that started it and its answer
@@ -757,7 +777,6 @@ class PageTests(unittest.TestCase):
         self.assertEqual(
             body.count("if (token !== state.syncToken || "
                        "accountId !== state.accountId) return;"), 2)
-        self.assertIn("state.pendingOpen.account === accountId", body)
         self.assertIn('state.scope === "account" && state.readerState === "idle"',
                       body)
         switched = re.search(
