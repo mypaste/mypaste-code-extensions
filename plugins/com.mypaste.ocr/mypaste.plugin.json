@@ -1,0 +1,50 @@
+{
+  "manifestVersion": 3,
+  "kind": "ui",
+  "id": "com.mypaste.ocr",
+  "name": "取字取色",
+  "version": "1.0.0",
+  "description": "一次区域截图，同时得到图上的文字与画笔下的颜色：文字逐行列出，可重新识别，可一键中英互译（原文与译文都收进历史）；颜色给出 HEX / RGB / HSL，单击即复制。截图由宿主的系统截图工具完成，文字由 macOS 本机识别，只有翻译会经宿主代理发往 translate.googleapis.com。设置 › 取字取色打开页面，Ctrl+Alt+X 随时唤出。",
+  "capabilities": [
+    "screen.capture",
+    "ocr.read",
+    "asset.read",
+    "network.outbound"
+  ],
+  "runtime": {
+    "protocolVersion": 2,
+    "mode": "resident",
+    "entrypoint": "ocr",
+    "networkHosts": [
+      "translate.googleapis.com"
+    ]
+  },
+  "menus": [
+    {
+      "id": "ocr.panel",
+      "title": "取字取色",
+      "entry": "panel.html",
+      "order": 69,
+      "icon": "image",
+      "shortcut": "Ctrl+Alt+X",
+      "launcher": true
+    }
+  ],
+  "commands": [
+    {
+      "id": "ocr.request",
+      "title": "取字取色操作",
+      "description": "截取屏幕、识别一张图片条目的文字、读取截图上某一点的颜色，或把一段中英文互译；只供本包页面调用。",
+      "capabilities": [
+        "screen.capture",
+        "ocr.read",
+        "asset.read",
+        "network.outbound"
+      ],
+      "longRunning": true,
+      "output": [
+        "text"
+      ]
+    }
+  ]
+}

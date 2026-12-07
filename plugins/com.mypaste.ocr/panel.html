@@ -1,0 +1,1299 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>取字取色</title>
+<script>
+  // The host answers with the resolved appearance; until then the system
+  // preference is the best guess, so the first frame never flashes the wrong
+  // scheme (D-1127).
+  (function () {
+    try {
+      if (window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches) {
+        document.documentElement.dataset.scheme = "dark";
+      }
+    } catch (error) {}
+  })();
+</script>
+<style>
+  :root {
+    --surface-solid: #f4efe6;
+    --surface-raised: #fffcf6;
+    --ink: #25211c;
+    --ink-soft: #665e53;
+    --line: rgba(73, 61, 47, 0.14);
+    --accent: #a65d2e;
+    --accent-ink: #fff8ef;
+    --danger: #b65b36;
+    --danger-ink: #8f4326;
+    --success: #607d4c;
+    --font-body: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    --font-display: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-xl: 20px;
+    --radius-pill: 999px;
+  }
+  :root[data-scheme="dark"] {
+    --surface-solid: #1b1916;
+    --surface-raised: #24211d;
+    --ink: #f3ede3;
+    --ink-soft: #b6aa9b;
+    --line: rgba(230, 216, 197, 0.12);
+    --accent: #dfa46f;
+    --accent-ink: #24180e;
+    --danger: #d08159;
+    --danger-ink: #f0b28d;
+    --success: #93b277;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--mp-surface-solid, var(--surface-solid));
+    color: var(--mp-ink, var(--ink));
+    font: 13px/1.5 var(--mp-font-body, var(--font-body));
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 20px 0 24px;
+  }
+  .head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--mp-line, var(--line));
+  }
+  .eyebrow {
+    margin: 0 0 4px;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  h1 {
+    margin: 0;
+    font: 600 22px/1.15 var(--mp-font-display, var(--font-display));
+    letter-spacing: -0.01em;
+  }
+  .intro {
+    margin: 5px 0 0;
+    font-size: 12px;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 10px;
+    border: 1px solid var(--mp-line, var(--line));
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--mp-surface-raised, var(--surface-raised)) 45%, transparent);
+    color: var(--mp-ink-soft, var(--ink-soft));
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .status::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--mp-ink-soft, var(--ink-soft));
+    opacity: 0.5;
+  }
+  .status[data-tone="ready"]::before { background: var(--mp-accent, var(--accent)); opacity: 1; }
+  .status[data-tone="busy"]::before { background: var(--mp-success, var(--success)); opacity: 1; }
+  .status[data-tone="error"]::before { background: var(--mp-danger, var(--danger)); opacity: 1; }
+  .notice {
+    min-height: 17px;
+    margin-top: -2px;
+    font-size: 11px;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .notice[data-tone="error"] { color: var(--mp-danger-ink, var(--danger-ink)); }
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: 14px;
+    align-items: stretch;
+    min-height: 0;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--mp-line, var(--line));
+    border-radius: var(--radius-lg);
+    background: var(--mp-surface-raised, var(--surface-raised));
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--mp-line, var(--line));
+  }
+  .card-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .live {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 9px;
+    border: 1px solid color-mix(in srgb, var(--mp-accent, var(--accent)) 30%, transparent);
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--mp-accent, var(--accent)) 9%, transparent);
+    color: var(--mp-accent, var(--accent));
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .live::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .live[hidden] { display: none; }
+  .stage {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 246px;
+    padding: 12px;
+    background: var(--mp-surface-solid, var(--surface-solid));
+    cursor: crosshair;
+    overflow: hidden;
+  }
+  .stage[data-empty="true"] { cursor: default; }
+  #preview {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 300px;
+    border-radius: var(--radius-sm);
+  }
+  #preview[hidden] { display: none; }
+  .probe {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    margin: -9px 0 0 -9px;
+    border: 1.5px solid var(--mp-accent, var(--accent));
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .probe[hidden] { display: none; }
+  .empty {
+    display: grid;
+    place-items: center;
+    gap: 7px;
+    padding: 18px;
+    text-align: center;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .empty svg { width: 28px; height: 28px; opacity: 0.72; }
+  .empty strong {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--mp-ink, var(--ink));
+  }
+  .empty span { font-size: 11px; line-height: 1.5; }
+  .empty[hidden] { display: none; }
+  .card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 12px;
+    border-top: 1px solid var(--mp-line, var(--line));
+    background: color-mix(in srgb, var(--mp-surface-raised, var(--surface-raised)) 45%, transparent);
+    font-size: 10.5px;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .work-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--mp-line, var(--line));
+  }
+  .capture-actions { display: flex; gap: 6px; }
+  button {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--mp-ink, var(--ink)) 6%, var(--mp-surface-raised, var(--surface-raised)));
+    color: var(--mp-ink-soft, var(--ink-soft));
+    font: 600 11px/1 var(--mp-font-body, var(--font-body));
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--mp-ink, var(--ink)) 10%, var(--mp-surface-raised, var(--surface-raised)));
+  }
+  button:focus-visible {
+    outline: 2px solid var(--mp-accent, var(--accent));
+    outline-offset: 1px;
+  }
+  button:disabled { opacity: 0.45; cursor: default; }
+  .primary {
+    border-color: color-mix(in srgb, var(--mp-accent, var(--accent)) 28%, transparent);
+    background: color-mix(in srgb, var(--mp-accent, var(--accent)) 12%, var(--mp-surface-raised, var(--surface-raised)));
+    color: var(--mp-accent, var(--accent));
+  }
+  .primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--mp-accent, var(--accent)) 18%, var(--mp-surface-raised, var(--surface-raised)));
+  }
+  .tabs {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--mp-line, var(--line));
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--mp-ink, var(--ink)) 4%, var(--mp-surface-raised, var(--surface-raised)));
+  }
+  .tab {
+    height: 26px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .tab:hover:not(:disabled) { background: color-mix(in srgb, var(--mp-ink, var(--ink)) 6%, transparent); }
+  .tab[aria-selected="true"] {
+    background: color-mix(in srgb, var(--mp-accent, var(--accent)) 14%, transparent);
+    color: var(--mp-accent, var(--accent));
+  }
+  .panel {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 9px;
+    min-height: 0;
+    padding: 11px 12px 12px;
+  }
+  .panel[hidden] { display: none; }
+  .text-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .text-tools .count {
+    margin-left: auto;
+    font-size: 10.5px;
+    color: var(--mp-ink-soft, var(--ink-soft));
+    font-variant-numeric: tabular-nums;
+  }
+  .lines {
+    flex: 1;
+    min-height: 92px;
+    overflow: auto;
+    border: 1px solid var(--mp-line, var(--line));
+    border-radius: var(--radius-md);
+    background: var(--mp-surface-solid, var(--surface-solid));
+  }
+  .line {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--mp-line, var(--line));
+    font-size: 12.5px;
+    line-height: 1.45;
+    cursor: pointer;
+  }
+  .line:last-child { border-bottom: 0; }
+  .line:hover { background: color-mix(in srgb, var(--mp-ink, var(--ink)) 5%, transparent); }
+  .line .index {
+    flex: none;
+    min-width: 16px;
+    padding-top: 2px;
+    font-size: 10px;
+    color: var(--mp-ink-soft, var(--ink-soft));
+    font-variant-numeric: tabular-nums;
+  }
+  .line .text {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .line .copy-hint {
+    flex: none;
+    font-size: 10px;
+    color: var(--mp-ink-soft, var(--ink-soft));
+    opacity: 0;
+  }
+  .line:hover .copy-hint { opacity: 1; }
+  .placeholder {
+    padding: 20px 14px;
+    text-align: center;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .translation {
+    display: grid;
+    gap: 6px;
+    padding-top: 9px;
+    border-top: 1px solid var(--mp-line, var(--line));
+  }
+  .translation[hidden] { display: none; }
+  .translation-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .translation-text {
+    max-height: 104px;
+    overflow: auto;
+    white-space: pre-wrap;
+    padding: 8px 10px;
+    border: 1px solid var(--mp-line, var(--line));
+    border-radius: var(--radius-md);
+    background: var(--mp-surface-solid, var(--surface-solid));
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .translation-actions { display: flex; gap: 6px; }
+  .color-readout {
+    display: flex;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .swatch {
+    flex: none;
+    width: 58px;
+    height: 58px;
+    border: 1px solid var(--mp-line, var(--line));
+    border-radius: var(--radius-md);
+    background: var(--mp-surface-solid, var(--surface-solid));
+  }
+  .values {
+    display: grid;
+    flex: 1;
+    gap: 5px;
+    min-width: 0;
+    align-content: center;
+  }
+  .value-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--mp-line, var(--line));
+    border-radius: var(--radius-sm);
+    background: var(--mp-surface-solid, var(--surface-solid));
+    font: 500 11px/1 var(--mp-font-body, var(--font-body));
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .value-row:hover:not(:disabled) { background: color-mix(in srgb, var(--mp-ink, var(--ink)) 5%, var(--mp-surface-solid, var(--surface-solid))); }
+  .value-row .label { font-size: 9.5px; font-weight: 600; letter-spacing: 0.08em; }
+  .value-row .value {
+    color: var(--mp-ink, var(--ink));
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .magnifier-wrap {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    min-height: 112px;
+  }
+  .magnifier {
+    display: grid;
+    flex: none;
+    gap: 1px;
+    padding: 1px;
+    border: 1px solid var(--mp-line, var(--line));
+    border-radius: var(--radius-sm);
+    background: var(--mp-line, var(--line));
+  }
+  .magnifier[hidden] { display: none; }
+  .cell {
+    width: 9px;
+    height: 9px;
+    background: var(--mp-surface-solid, var(--surface-solid));
+  }
+  .cell[data-center="true"] { outline: 1.5px solid var(--mp-accent, var(--accent)); outline-offset: -1.5px; }
+  .color-meta { display: grid; gap: 5px; font-size: 10.5px; color: var(--mp-ink-soft, var(--ink-soft)); }
+  .color-meta b { color: var(--mp-ink, var(--ink)); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .color-empty {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    padding: 22px 14px;
+    text-align: center;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--mp-ink-soft, var(--ink-soft));
+  }
+  .color-empty[hidden] { display: none; }
+  .color-body { display: grid; gap: 9px; }
+  .color-body[hidden] { display: none; }
+  .color-actions { display: flex; align-items: center; gap: 8px; }
+  .color-actions .hint { font-size: 10.5px; color: var(--mp-ink-soft, var(--ink-soft)); }
+  @media (max-width: 780px) {
+    .page { padding: 16px 0 20px; }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+    .stage { min-height: 210px; }
+  }
+  @media (max-height: 560px) {
+    .page { padding: 14px 0 18px; }
+    .stage { min-height: 180px; }
+    #preview { max-height: 210px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="head">
+    <div>
+      <p class="eyebrow">SCREENSHOT · TEXT · COLOUR</p>
+      <h1>取字取色</h1>
+      <p class="intro">截一块屏幕，读出上面的字，或者取一个像素的颜色。</p>
+    </div>
+    <span class="status" id="status" data-tone="idle">等待截图</span>
+  </header>
+  <p class="notice" id="notice" aria-live="polite"></p>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">截图预览</span>
+        <span class="live" id="live" hidden>可交互</span>
+      </div>
+      <div class="stage" id="stage" data-empty="true">
+        <div class="empty" id="stage-empty">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="8" r="3.4"></circle>
+            <path d="M8 1.6v2.6M8 11.8v2.6M1.6 8h2.6M11.8 8h2.6"></path>
+          </svg>
+          <strong>还没有截图</strong>
+          <span>点「区域截图」框选一块屏幕，<br>识别和取色都在本机完成。</span>
+        </div>
+        <img id="preview" alt="截图预览" hidden>
+        <div class="probe" id="probe" hidden></div>
+      </div>
+      <div class="card-foot">
+        <span id="source-size">尚未截图</span>
+        <span id="stage-hint">截图后移动指针即可取色</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="work-bar">
+        <div class="capture-actions">
+          <button class="primary" id="capture-region">区域截图</button>
+          <button id="capture-full">全屏</button>
+        </div>
+        <div class="tabs" role="tablist" aria-label="取字取色模式">
+          <button class="tab" id="tab-text" role="tab" aria-selected="true" data-mode="text">文字</button>
+          <button class="tab" id="tab-color" role="tab" aria-selected="false" data-mode="color">取色</button>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-text">
+        <div class="text-tools">
+          <button id="recognize" disabled>重新识别</button>
+          <button id="copy-text" disabled>复制全文</button>
+          <button id="translate" disabled>翻译</button>
+          <span class="count" id="line-count">0 行</span>
+        </div>
+        <div class="lines" id="lines">
+          <div class="placeholder" id="lines-empty">截图后自动识别文字；<br>识别结果逐行显示，点一行即复制。</div>
+        </div>
+        <div class="translation" id="translation" hidden>
+          <div class="translation-head">
+            <span id="translation-label">译文</span>
+            <span id="translation-note">原文与译文可分别或一起复制</span>
+          </div>
+          <div class="translation-text selectable" id="translation-text"></div>
+          <div class="translation-actions">
+            <button id="copy-original">复制原文</button>
+            <button id="copy-translation">复制译文</button>
+            <button class="primary" id="copy-both">复制对照</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" id="panel-color" hidden>
+        <div class="color-empty" id="color-empty">截图后移动指针，<br>这里会显示像素的 HEX、RGB 与 HSL。</div>
+        <div class="color-body" id="color-body" hidden>
+          <div class="color-readout">
+            <div class="swatch" id="swatch"></div>
+            <div class="values">
+              <button class="value-row" id="value-hex" data-notation="hex"><span class="label">HEX</span><span class="value">—</span></button>
+              <button class="value-row" id="value-rgb" data-notation="rgb"><span class="label">RGB</span><span class="value">—</span></button>
+              <button class="value-row" id="value-hsl" data-notation="hsl"><span class="label">HSL</span><span class="value">—</span></button>
+            </div>
+          </div>
+          <div class="magnifier-wrap">
+            <div class="magnifier" id="magnifier" hidden aria-hidden="true"></div>
+            <div class="color-meta">
+              <span>像素 <b id="pixel-xy">—</b></span>
+              <span>原图 <b id="pixel-size">—</b></span>
+              <span>点值行或按「复制颜色」记入历史</span>
+            </div>
+          </div>
+          <div class="color-actions">
+            <button class="primary" id="copy-color" disabled>复制颜色</button>
+            <span class="hint" id="color-hint">移动指针读取实时颜色</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var PLUGIN_ID = "com.mypaste.ocr";
+  var COMMAND_ID = "ocr.request";
+  var PREVIEW_LIMIT = 400000;
+  var LINE_LIMIT = 4000;
+  var LINE_COUNT_LIMIT = 500;
+
+  var state = {
+    entryId: 0,
+    width: 0,
+    height: 0,
+    preview: "",
+    previewWidth: 0,
+    previewHeight: 0,
+    lines: [],
+    text: "",
+    recognized: false,
+    translation: null,
+    sample: null,
+    mode: "text",
+    notation: "hex",
+    busy: ""
+  };
+
+  var pending = new Map();
+  var sequence = 0;
+  var noticeTimer = 0;
+  var sampleBusy = false;
+  var sampleQueued = null;
+  var menuMode = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  var root = document.documentElement;
+  var status = $("status");
+  var noticeEl = $("notice");
+  var stage = $("stage");
+  var stageEmpty = $("stage-empty");
+  var preview = $("preview");
+  var probe = $("probe");
+  var live = $("live");
+  var sourceSize = $("source-size");
+  var stageHint = $("stage-hint");
+  var tabText = $("tab-text");
+  var tabColor = $("tab-color");
+  var panelText = $("panel-text");
+  var panelColor = $("panel-color");
+  var captureRegion = $("capture-region");
+  var captureFull = $("capture-full");
+  var recognizeButton = $("recognize");
+  var copyTextButton = $("copy-text");
+  var translateButton = $("translate");
+  var lineCount = $("line-count");
+  var linesBox = $("lines");
+  var translationBox = $("translation");
+  var translationLabel = $("translation-label");
+  var translationText = $("translation-text");
+  var copyOriginal = $("copy-original");
+  var copyTranslation = $("copy-translation");
+  var copyBoth = $("copy-both");
+  var colorEmpty = $("color-empty");
+  var colorBody = $("color-body");
+  var swatch = $("swatch");
+  var valueHex = $("value-hex");
+  var valueRgb = $("value-rgb");
+  var valueHsl = $("value-hsl");
+  var magnifier = $("magnifier");
+  var pixelXY = $("pixel-xy");
+  var pixelSize = $("pixel-size");
+  var copyColor = $("copy-color");
+  var colorHint = $("color-hint");
+
+  // --- host channel ------------------------------------------------------
+
+  function post(message) {
+    parent.postMessage(message, "*");
+  }
+
+  function invoke(action, args) {
+    var payload = { action: action };
+    if (args) {
+      Object.keys(args).forEach(function (key) { payload[key] = args[key]; });
+    }
+    return new Promise(function (resolve, reject) {
+      var requestId = ++sequence;
+      pending.set(requestId, {
+        resolve: function (message) {
+          if (!message.ok) {
+            reject(new Error(message.error || "操作失败"));
+            return;
+          }
+          var output = null;
+          try {
+            output = message.output ? JSON.parse(message.output) : {};
+          } catch (error) {
+            reject(new Error("结果无法解析"));
+            return;
+          }
+          if (output && output.ok === false) {
+            var failure = new Error(output.error || "操作失败");
+            failure.code = output.code || "";
+            reject(failure);
+            return;
+          }
+          resolve(output || {});
+        },
+        reject: reject
+      });
+      post({
+        v: 1,
+        type: "invoke",
+        requestId: requestId,
+        pluginId: PLUGIN_ID,
+        commandId: COMMAND_ID,
+        text: JSON.stringify(payload)
+      });
+    });
+  }
+
+  function copyText(text, label) {
+    if (!text) return;
+    var requestId = ++sequence;
+    pending.set(requestId, {
+      resolve: function (message) {
+        if (message.ok) {
+          say("已复制" + label + "，并记入剪贴板历史");
+        } else {
+          say(message.error || "复制失败", "error");
+        }
+      },
+      reject: function () { say("复制失败", "error"); }
+    });
+    post({ v: 1, type: "copy", requestId: requestId, text: text });
+  }
+
+  // --- status and mode ---------------------------------------------------
+
+  function setStatus(tone, label) {
+    status.dataset.tone = tone;
+    status.textContent = label;
+  }
+
+  function say(text, tone) {
+    noticeEl.textContent = text || "";
+    noticeEl.dataset.tone = tone || "";
+    if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = 0; }
+    if (text && tone !== "error") {
+      noticeTimer = setTimeout(function () {
+        noticeEl.textContent = "";
+        noticeEl.dataset.tone = "";
+      }, 3200);
+    }
+  }
+
+  function beginBusy(kind, label) {
+    state.busy = kind;
+    setStatus("busy", label);
+    renderControls();
+  }
+
+  function endBusy(kind, readyLabel) {
+    if (state.busy !== kind) return;
+    state.busy = "";
+    if (readyLabel) { setStatus("ready", readyLabel); }
+    renderControls();
+  }
+
+  function setMode(mode) {
+    if (mode !== "text" && mode !== "color") return;
+    state.mode = mode;
+    renderMode();
+    if (mode === "color" && state.entryId && !state.sample) {
+      queueSample(0.5, 0.5);
+    }
+  }
+
+  function renderMode() {
+    tabText.setAttribute("aria-selected", state.mode === "text" ? "true" : "false");
+    tabColor.setAttribute("aria-selected", state.mode === "color" ? "true" : "false");
+    panelText.hidden = state.mode !== "text";
+    panelColor.hidden = state.mode !== "color";
+  }
+
+  function renderControls() {
+    var busy = Boolean(state.busy);
+    var hasEntry = state.entryId > 0;
+    captureRegion.disabled = busy;
+    captureFull.disabled = busy;
+    recognizeButton.disabled = busy || !hasEntry;
+    copyTextButton.disabled = !state.text;
+    translateButton.disabled = busy || !state.text;
+    copyColor.disabled = !state.sample;
+    tabText.disabled = false;
+    tabColor.disabled = false;
+  }
+
+  // --- capture -----------------------------------------------------------
+
+  function capture(fullScreen) {
+    if (state.busy) return;
+    beginBusy("capture", "截图中");
+    say(fullScreen ? "正在截取整块屏幕…" : "框选要识别的区域…");
+    invoke("capture", { fullScreen: Boolean(fullScreen) }).then(function (output) {
+      endBusy("capture");
+      if (output.cancelled) {
+        setStatus(state.entryId ? "ready" : "idle", state.entryId ? "可交互" : "等待截图");
+        say("已取消截图");
+        return;
+      }
+      applyCapture(output);
+      say("截图已存入历史");
+      if (state.mode === "color") {
+        queueSample(0.5, 0.5);
+      } else {
+        recognize();
+      }
+    }).catch(function (error) {
+      endBusy("capture");
+      setStatus("error", "截图中断");
+      say(error.message || "截图失败", "error");
+    });
+  }
+
+  function applyCapture(output) {
+    state.entryId = output.entryId || 0;
+    state.width = output.width || 0;
+    state.height = output.height || 0;
+    state.preview = output.preview || "";
+    state.previewWidth = output.previewWidth || 0;
+    state.previewHeight = output.previewHeight || 0;
+    state.lines = [];
+    state.text = "";
+    state.recognized = false;
+    state.translation = null;
+    state.sample = null;
+
+    preview.src = state.preview;
+    preview.hidden = !state.preview;
+    if (state.previewWidth > 0 && state.previewHeight > 0) {
+      preview.width = state.previewWidth;
+      preview.height = state.previewHeight;
+    }
+    stage.dataset.empty = state.preview ? "false" : "true";
+    stageEmpty.hidden = Boolean(state.preview);
+    live.hidden = !state.preview;
+    probe.hidden = true;
+    sourceSize.textContent = state.width + " × " + state.height + " px";
+    stageHint.textContent = "移动指针取色 · 点击一行复制";
+    setStatus("ready", "可交互");
+    renderLines();
+    renderTranslation();
+    renderColor();
+    renderControls();
+  }
+
+  // --- recognition -------------------------------------------------------
+
+  function recognize() {
+    if (!state.entryId || state.busy) return;
+    beginBusy("recognize", "识别中");
+    state.recognized = false;
+    renderLines();
+    say("正在本机识别文字…");
+    invoke("recognize", { entryId: state.entryId }).then(function (output) {
+      state.lines = Array.isArray(output.lines) ? output.lines : [];
+      state.text = typeof output.text === "string" ? output.text : "";
+      state.recognized = true;
+      state.translation = null;
+      renderLines();
+      renderTranslation();
+      renderControls();
+      endBusy("recognize", "可交互");
+      if (output.empty) {
+        say("没有识别到文字，试试框得更紧凑一些");
+      } else {
+        say("识别出 " + state.lines.length + " 行文字");
+      }
+    }).catch(function (error) {
+      endBusy("recognize", "可交互");
+      say(error.message || "识别失败", "error");
+    });
+  }
+
+  // --- translation -------------------------------------------------------
+
+  function translate() {
+    if (!state.text || state.busy) return;
+    var original = state.text;
+    beginBusy("translate", "翻译中");
+    say("正在翻译…");
+    invoke("translate", { text: original }).then(function (output) {
+      if (original !== state.text) {
+        endBusy("translate", "可交互");
+        return;
+      }
+      state.translation = {
+        source: output.source || "auto",
+        target: output.target || "",
+        text: output.translation || ""
+      };
+      renderTranslation();
+      endBusy("translate", "可交互");
+      say("译文已就绪；原文和译文都可复制");
+    }).catch(function (error) {
+      endBusy("translate", "可交互");
+      say(error.message || "翻译失败", "error");
+    });
+  }
+
+  function languageName(code) {
+    var names = {
+      "zh": "中文", "zh-CN": "简体中文", "zh-TW": "繁体中文",
+      "en": "English", "ja": "日本語", "ko": "한국어"
+    };
+    return names[code] || code || "自动";
+  }
+
+  function renderTranslation() {
+    var translation = state.translation;
+    if (!translation || !translation.text) {
+      translationBox.hidden = true;
+      return;
+    }
+    translationBox.hidden = false;
+    translationLabel.textContent = languageName(translation.source) + " → " +
+      languageName(translation.target);
+    translationText.textContent = translation.text;
+  }
+
+  // --- sampling ----------------------------------------------------------
+
+  function queueSample(nx, ny) {
+    sampleQueued = { x: nx, y: ny };
+    pumpSample();
+  }
+
+  function pumpSample() {
+    if (sampleBusy || !sampleQueued || !state.entryId) return;
+    var next = sampleQueued;
+    sampleQueued = null;
+    sampleBusy = true;
+    invoke("sample", { entryId: state.entryId, x: next.x, y: next.y }).then(function (output) {
+      if (output.entryId !== state.entryId) return;
+      state.sample = output;
+      renderColor();
+    }).catch(function (error) {
+      if (error.code === "bad-request") return;
+      colorHint.textContent = error.message || "取色失败";
+    }).then(function () {
+      sampleBusy = false;
+      pumpSample();
+    });
+  }
+
+  function stagePoint(event) {
+    var rect = preview.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    var x = (event.clientX - rect.left) / rect.width;
+    var y = (event.clientY - rect.top) / rect.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+    return { x: x, y: y };
+  }
+
+  preview.addEventListener("pointermove", function (event) {
+    if (event.pointerType === "touch") return;
+    var point = stagePoint(event);
+    if (!point) return;
+    var stageRect = stage.getBoundingClientRect();
+    probe.hidden = false;
+    probe.style.left = (event.clientX - stageRect.left) + "px";
+    probe.style.top = (event.clientY - stageRect.top) + "px";
+    queueSample(point.x, point.y);
+  });
+
+  preview.addEventListener("pointerleave", function () {
+    probe.hidden = true;
+  });
+
+  function renderColor() {
+    var sample = state.sample;
+    if (!sample) {
+      colorEmpty.hidden = false;
+      colorBody.hidden = true;
+      return;
+    }
+    colorEmpty.hidden = true;
+    colorBody.hidden = false;
+    swatch.style.background = sample.hex;
+    valueHex.querySelector(".value").textContent = sample.hex;
+    valueRgb.querySelector(".value").textContent = sample.rgb;
+    valueHsl.querySelector(".value").textContent = sample.hsl;
+    pixelXY.textContent = sample.x + ", " + sample.y;
+    pixelSize.textContent = state.width + " × " + state.height;
+    colorHint.textContent = "点击任意值行即可复制该写法";
+    renderMagnifier(sample);
+  }
+
+  function renderMagnifier(sample) {
+    var cells = Array.isArray(sample.cells) ? sample.cells : [];
+    var side = Math.round(Math.sqrt(cells.length));
+    if (side < 3 || side * side !== cells.length || side > 21) {
+      magnifier.hidden = true;
+      return;
+    }
+    if (magnifier.children.length !== cells.length) {
+      magnifier.textContent = "";
+      for (var index = 0; index < cells.length; index += 1) {
+        var cell = document.createElement("span");
+        cell.className = "cell";
+        magnifier.appendChild(cell);
+      }
+    }
+    magnifier.style.gridTemplateColumns = "repeat(" + side + ", 9px)";
+    var center = Math.floor(side / 2) * side + Math.floor(side / 2);
+    for (var position = 0; position < cells.length; position += 1) {
+      var element = magnifier.children[position];
+      element.style.background = cells[position];
+      if (position === center) {
+        element.dataset.center = "true";
+      } else {
+        delete element.dataset.center;
+      }
+    }
+    magnifier.hidden = false;
+  }
+
+  function notationValue(notation) {
+    if (!state.sample) return "";
+    if (notation === "rgb") return state.sample.rgb;
+    if (notation === "hsl") return state.sample.hsl;
+    return state.sample.hex;
+  }
+
+  function copyNotation(notation) {
+    var name = { hex: " HEX", rgb: " RGB", hsl: " HSL" }[notation] || "";
+    copyText(notationValue(notation), name);
+  }
+
+  // --- text rendering ----------------------------------------------------
+
+  function renderLines() {
+    lineCount.textContent = state.lines.length + " 行";
+    linesBox.textContent = "";
+    if (!state.lines.length) {
+      var placeholder = document.createElement("div");
+      placeholder.className = "placeholder";
+      if (state.busy === "recognize") {
+        placeholder.textContent = "正在识别…";
+      } else if (state.entryId && state.recognized) {
+        placeholder.textContent = "这张截图里没有识别到文字。试试框得更紧凑，或换一块更清晰的区域。";
+      } else if (state.entryId) {
+        placeholder.textContent = "点「重新识别」读出这张截图里的文字。";
+      } else {
+        placeholder.textContent = "截图后自动识别文字；识别结果逐行显示，点一行即复制。";
+      }
+      linesBox.appendChild(placeholder);
+      renderControls();
+      return;
+    }
+    state.lines.forEach(function (line, index) {
+      var row = document.createElement("div");
+      row.className = "line";
+      row.title = "点击复制这一行";
+      var number = document.createElement("span");
+      number.className = "index";
+      number.textContent = String(index + 1);
+      var text = document.createElement("span");
+      text.className = "text selectable";
+      text.textContent = line;
+      var hint = document.createElement("span");
+      hint.className = "copy-hint";
+      hint.textContent = "复制";
+      row.appendChild(number);
+      row.appendChild(text);
+      row.appendChild(hint);
+      row.addEventListener("click", function () {
+        var selection = window.getSelection ? String(window.getSelection()) : "";
+        if (selection) return;
+        copyText(line, "第 " + (index + 1) + " 行");
+      });
+      linesBox.appendChild(row);
+    });
+    renderControls();
+  }
+
+  // --- draft (Cmd+D split window) ----------------------------------------
+
+  function boundedText(value, limit) {
+    return typeof value === "string" && value.length <= limit ? value : "";
+  }
+
+  function finiteNumber(value) {
+    return typeof value === "number" && isFinite(value) ? value : 0;
+  }
+
+  function validHex(value) {
+    return typeof value === "string" && /^#[0-9A-Fa-f]{6}$/.test(value);
+  }
+
+  function validSample(value) {
+    if (!value || typeof value !== "object") return null;
+    if (!validHex(value.hex) || typeof value.rgb !== "string" ||
+        typeof value.hsl !== "string") return null;
+    if (value.rgb.length > 40 || value.hsl.length > 40) return null;
+    if (!Array.isArray(value.cells) || value.cells.length > 441) return null;
+    var cells = [];
+    for (var index = 0; index < value.cells.length; index += 1) {
+      if (!validHex(value.cells[index])) return null;
+      cells.push(value.cells[index].toUpperCase());
+    }
+    return {
+      entryId: finiteNumber(value.entryId),
+      x: Math.round(finiteNumber(value.x)),
+      y: Math.round(finiteNumber(value.y)),
+      width: Math.round(finiteNumber(value.width)),
+      height: Math.round(finiteNumber(value.height)),
+      hex: value.hex.toUpperCase(),
+      rgb: value.rgb,
+      hsl: value.hsl,
+      r: Math.round(finiteNumber(value.r)),
+      g: Math.round(finiteNumber(value.g)),
+      b: Math.round(finiteNumber(value.b)),
+      h: Math.round(finiteNumber(value.h)),
+      s: Math.round(finiteNumber(value.s)),
+      l: Math.round(finiteNumber(value.l)),
+      radius: Math.round(finiteNumber(value.radius)),
+      cells: cells
+    };
+  }
+
+  function draftValue() {
+    if (!state.entryId || !state.preview) return null;
+    return {
+      v: 1,
+      mode: state.mode,
+      notation: state.notation,
+      entryId: state.entryId,
+      width: state.width,
+      height: state.height,
+      preview: state.preview,
+      previewWidth: state.previewWidth,
+      previewHeight: state.previewHeight,
+      lines: state.lines,
+      text: state.text,
+      recognized: state.recognized,
+      translation: state.translation,
+      sample: state.sample
+    };
+  }
+
+  function applyDraft(value) {
+    if (!value || typeof value !== "object" || value.v !== 1) return;
+    if (value.mode !== "text" && value.mode !== "color") return;
+    if (["hex", "rgb", "hsl"].indexOf(value.notation) < 0) return;
+    var entryId = finiteNumber(value.entryId);
+    if (entryId <= 0) return;
+    var carriedPreview = typeof value.preview === "string" &&
+      value.preview.indexOf("data:image/jpeg;base64,") === 0 &&
+      value.preview.length <= PREVIEW_LIMIT ? value.preview : "";
+    if (!carriedPreview) return;
+
+    var lines = [];
+    if (Array.isArray(value.lines)) {
+      value.lines.slice(0, LINE_COUNT_LIMIT).forEach(function (line) {
+        if (typeof line === "string" && line.length <= LINE_LIMIT) lines.push(line);
+      });
+    }
+    var translation = null;
+    var carried = value.translation;
+    if (carried && typeof carried === "object") {
+      var text = boundedText(carried.text, 200000);
+      if (text) {
+        translation = {
+          source: boundedText(carried.source, 16) || "auto",
+          target: boundedText(carried.target, 16),
+          text: text
+        };
+      }
+    }
+
+    state.mode = value.mode;
+    state.notation = value.notation;
+    state.entryId = entryId;
+    state.width = Math.max(0, Math.round(finiteNumber(value.width)));
+    state.height = Math.max(0, Math.round(finiteNumber(value.height)));
+    state.preview = carriedPreview;
+    state.previewWidth = Math.max(0, Math.round(finiteNumber(value.previewWidth)));
+    state.previewHeight = Math.max(0, Math.round(finiteNumber(value.previewHeight)));
+    state.lines = lines;
+    state.text = boundedText(value.text, 400000);
+    state.recognized = Boolean(value.recognized);
+    state.translation = translation;
+    state.sample = validSample(value.sample);
+
+    preview.src = state.preview;
+    preview.hidden = false;
+    if (state.previewWidth > 0 && state.previewHeight > 0) {
+      preview.width = state.previewWidth;
+      preview.height = state.previewHeight;
+    }
+    stage.dataset.empty = "false";
+    stageEmpty.hidden = true;
+    live.hidden = false;
+    probe.hidden = true;
+    sourceSize.textContent = state.width + " × " + state.height + " px";
+    stageHint.textContent = "移动指针取色 · 点击一行复制";
+    setStatus("ready", "可交互");
+    renderMode();
+    renderLines();
+    renderTranslation();
+    renderColor();
+    renderControls();
+  }
+
+  // --- host notices ------------------------------------------------------
+
+  function applyTheme(message) {
+    root.dataset.scheme = message.scheme === "dark" ? "dark" : "light";
+    var tokens = message.tokens || {};
+    Object.keys(tokens).forEach(function (name) {
+      if (typeof tokens[name] !== "string") return;
+      root.style.setProperty("--" + name, tokens[name]);
+      root.style.setProperty("--mp-" + name, tokens[name]);
+    });
+  }
+
+  var carriedDraft = null;
+  var draftSettled = false;
+
+  function settleDraft() {
+    if (draftSettled || !carriedDraft) return;
+    draftSettled = true;
+    var value = carriedDraft;
+    carriedDraft = null;
+    applyDraft(value);
+  }
+
+  window.addEventListener("message", function (event) {
+    var message = event.data;
+    if (!message || message.v !== 1) return;
+    if (message.type === "menu") { menuMode = true; return; }
+    if (message.type === "item") { return; }
+    if (message.type === "theme") { applyTheme(message); return; }
+    if (message.type === "draft") {
+      if (message.requestId !== undefined && message.requestId !== null) {
+        post({
+          v: 1,
+          type: "result",
+          requestId: message.requestId,
+          ok: true,
+          value: draftValue()
+        });
+        return;
+      }
+      if (message.value !== undefined && message.value !== null) {
+        if (draftSettled) {
+          applyDraft(message.value);
+        } else {
+          carriedDraft = message.value;
+          settleDraft();
+        }
+      }
+      return;
+    }
+    if (message.type !== "result") return;
+    var entry = pending.get(message.requestId);
+    if (!entry) return;
+    pending.delete(message.requestId);
+    entry.resolve(message);
+  });
+
+  // --- wiring ------------------------------------------------------------
+
+  captureRegion.addEventListener("click", function () { capture(false); });
+  captureFull.addEventListener("click", function () { capture(true); });
+  recognizeButton.addEventListener("click", recognize);
+  copyTextButton.addEventListener("click", function () { copyText(state.text, "全文"); });
+  translateButton.addEventListener("click", translate);
+  tabText.addEventListener("click", function () { setMode("text"); });
+  tabColor.addEventListener("click", function () { setMode("color"); });
+  [valueHex, valueRgb, valueHsl].forEach(function (row) {
+    row.addEventListener("click", function () { copyNotation(row.dataset.notation); });
+  });
+  copyColor.addEventListener("click", function () { copyNotation(state.notation || "hex"); });
+  copyOriginal.addEventListener("click", function () {
+    copyText(state.text, "原文");
+  });
+  copyTranslation.addEventListener("click", function () {
+    if (state.translation) copyText(state.translation.text, "译文");
+  });
+  copyBoth.addEventListener("click", function () {
+    if (!state.translation) return;
+    copyText(state.text + "\n\n" + state.translation.text, "对照");
+  });
+
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      post({ v: 1, type: "close" });
+    }
+  });
+
+  renderMode();
+  renderLines();
+  renderTranslation();
+  renderColor();
+  renderControls();
+  post({ v: 1, type: "ready" });
+})();
+</script>
+</body>
+</html>

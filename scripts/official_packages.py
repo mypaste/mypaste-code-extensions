@@ -281,6 +281,22 @@ OFFICIAL = {
         "goos": "darwin",
         "goarch": "arm64",
     },
+    "com.mypaste.ocr": {
+        # A settings-window menu package with a resident runtime of its own:
+        # the page draws the capture and invokes ocr.request for recognition,
+        # pixel sampling and translation. Screenshots and OCR come from the
+        # host's closed services (host D-1320); translation leaves the machine
+        # only through the host's network proxy to the one declared host. The
+        # page ships verbatim beside the binary.
+        "menus": True,
+        "module": "plugins/com.mypaste.ocr/src",
+        "entrypoint": "ocr",
+        "package": "./cmd/mypaste-ocr",
+        "targets": [
+            {"goos": "darwin", "goarch": "arm64"},
+            {"goos": "darwin", "goarch": "amd64"},
+        ],
+    },
     "com.mypaste.ferry": {
         "module": "plugins/com.mypaste.ferry/src",
         "entrypoint": "ferry",
