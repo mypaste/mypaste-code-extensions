@@ -783,6 +783,12 @@ bridge.onItem((item) => {
   }
   void (async () => {
     try {
+      // A menu window carries the image too (D-1319): that page mounts as a
+      // menu first, so the item flips it to the editor instead of leaving the
+      // explanation up. A surface window was never in menu mode.
+      delete document.body.dataset.mode;
+      surface.hidden = false;
+      idle.hidden = true;
       const loaded = await loadImage(item.dataURL);
       const fitted = fitWithin(loaded.naturalWidth, loaded.naturalHeight);
       let source: CanvasImageSource = loaded;
@@ -825,9 +831,11 @@ bridge.onItem((item) => {
   })();
 });
 
-// A menu page has no entry and no way to reach one (D-1234): the editor only
-// works from an existing picture, so the page explains where it lives rather
-// than showing a canvas it cannot fill. The host tab already names the page.
+// A menu page may start with no entry (D-1234): the editor only works from an
+// existing picture, so the page explains where it lives rather than showing a
+// canvas it cannot fill. A menu window opened from the chord can carry one
+// (D-1319); onItem then flips the page to the editor. The host tab already
+// names the page.
 bridge.onMenu(() => {
   document.body.dataset.mode = "menu";
   surface.hidden = true;
