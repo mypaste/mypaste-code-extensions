@@ -158,21 +158,30 @@
   .rail {
     grid-area: rail;
     display: flex; flex-direction: column;
-    gap: 2px; padding: 18px 12px 10px;
+    gap: 16px; padding: 14px 10px 10px;
     border-right: 1px solid var(--line);
     min-height: 0;
   }
-  .rail-label { padding: 0 10px 10px; }
+  /* Two labeled groups: the cross-mailbox views, then the open mailbox's
+     shelves. The label owns the separation, so no rule sits between them. */
+  .rail-scope, .rail-group {
+    display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  }
+  .rail-label { padding: 0 10px 6px; }
   .shelf {
     position: relative;
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    padding: 8px 10px 8px 12px;
+    min-height: 30px; padding: 6px 10px 6px 12px;
     border: 0; border-radius: var(--radius-sm);
     background: transparent; color: var(--ink);
-    font-size: 13px; text-align: left; cursor: pointer;
+    font-size: 12.5px; text-align: left; cursor: pointer;
     transition: background .15s var(--ease), color .15s var(--ease);
   }
   .shelf[hidden] { display: none; }
+  .shelf-name {
+    min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .shelf:hover { background: var(--wash); }
   .shelf.on { background: var(--accent-wash); }
   .shelf.on::before {
@@ -182,19 +191,17 @@
     border-radius: var(--radius-pill);
     background: var(--accent);
   }
-  .shelf.on .shelf-name { color: var(--ink); }
+  .shelf.on .shelf-name { color: var(--ink); font-weight: 600; }
   .shelf .count {
+    flex: none;
     font-family: var(--font-mono); font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
     color: var(--ink-soft); letter-spacing: .02em;
   }
   .shelf.on .count { color: var(--accent); }
-  /* The cross-mailbox views are scopes, not shelves: they sit below the
-     shelves behind a rule. 今天已读 covers every mailbox there is — one is
-     enough; 全部未读 needs a second mailbox to merge. */
-  .rail-scope {
-    display: flex; flex-direction: column; gap: 2px;
-    margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line);
-  }
+  /* The cross-mailbox views are scopes, not shelves: 今天已读 covers every
+     mailbox there is — one is enough; 全部未读 needs a second to merge. */
+  .rail-scope[hidden] { display: none; }
   /* A merged row names the mailbox it came from beside the sender: one short
      label, never the whole address row. */
   .row-account {
@@ -205,22 +212,29 @@
   }
   .rail-foot {
     margin-top: auto;
-    padding: 12px 4px 2px;
+    padding-top: 10px;
     border-top: 1px solid var(--line);
   }
   .account-btn {
     display: flex; align-items: center; gap: 8px;
-    width: 100%; padding: 5px 6px;
-    border: 0; border-radius: var(--radius-sm);
+    width: 100%; padding: 6px 8px 6px 6px;
+    border: 1px solid transparent; border-radius: var(--radius-sm);
     background: transparent; cursor: pointer; text-align: left;
+    transition: background .15s var(--ease), border-color .15s var(--ease);
   }
-  .account-btn:hover { background: var(--wash); }
+  .account-btn:hover { background: var(--wash); border-color: var(--line); }
+  .account-switch {
+    flex: none; width: 12px; height: 12px; margin-left: auto;
+    fill: none; stroke: currentColor; stroke-width: 1.5;
+    stroke-linecap: round; stroke-linejoin: round;
+    color: var(--ink-soft);
+  }
   .account-address {
     display: block;
-    font-size: 11px; color: var(--ink-soft);
+    font-size: 10.5px; color: var(--ink-soft);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .account-name { font-size: 11.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account-name { font-size: 11.5px; font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .mono-badge {
     display: inline-grid; place-items: center; flex: none;
@@ -1068,22 +1082,27 @@
       grid-template-areas: "rail rail" "list reader";
     }
     .rail {
-      flex-direction: row; align-items: center; gap: 4px;
+      flex-direction: row; align-items: center; gap: 6px;
       overflow-x: auto; overflow-y: hidden;
       padding: 7px 12px;
       border-right: 0; border-bottom: 1px solid var(--line);
     }
     .rail-label, .rail-foot { display: none; }
+    /* The open mailbox's shelves keep the left of the strip; the cross-mailbox
+       scope follows them behind a rule. */
+    .rail-group {
+      order: 1; flex-direction: row; align-items: center; gap: 4px;
+    }
     #shelves { display: flex; align-items: center; gap: 4px; }
-    /* In the horizontal strip the scope becomes one more item, set off by a
-       rule instead of sitting below the shelves. */
     .rail-scope {
-      display: flex; align-items: center;
-      margin: 0; padding: 0 0 0 8px;
-      border-top: 0; border-left: 1px solid var(--line);
+      order: 2;
+      flex-direction: row; align-items: center; gap: 4px;
+      padding: 0 0 0 10px;
+      border-left: 1px solid var(--line);
     }
     .rail-scope[hidden] { display: none; }
     .shelf { padding: 6px 10px; white-space: nowrap; }
+    .shelf-name { overflow: visible; }
     .shelf.on::before { display: none; }
     .reader-inner { padding: 0 24px 48px; }
     .brand-line { display: none; }
@@ -1197,11 +1216,12 @@
 
     <section class="view mail" id="view-mail" hidden>
       <nav class="rail" aria-label="分类">
-        <p class="eyebrow rail-label">收件箱</p>
-        <div id="shelves"></div>
+        <!-- The cross-mailbox views come first: 概览, then the two merged
+             lists. They read as their own labeled group, apart from the
+             current mailbox's shelves and from the account switcher at the
+             foot of the rail. -->
         <div class="rail-scope" id="rail-scope" hidden>
-          <!-- 概览 opens the window's statistics; it belongs with the
-               cross-mailbox views, ahead of them. -->
+          <p class="eyebrow rail-label">全部邮箱</p>
           <button class="shelf" id="overview-shelf" type="button">
             <span class="shelf-name">概览</span>
           </button>
@@ -1214,6 +1234,10 @@
             <span class="count" id="today-read-count"></span>
           </button>
         </div>
+        <div class="rail-group">
+          <p class="eyebrow rail-label">收件箱</p>
+          <div id="shelves"></div>
+        </div>
         <div class="rail-foot">
           <button class="account-btn" id="account-btn" type="button" title="切换邮箱">
             <span class="mono-badge" id="account-badge">·</span>
@@ -1221,6 +1245,9 @@
               <span class="account-name" id="account-name">未连接</span>
               <span class="account-address" id="account-address"></span>
             </span>
+            <svg class="account-switch" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M5.5 6 8 3.5 10.5 6M5.5 10 8 12.5 10.5 10"/>
+            </svg>
           </button>
         </div>
       </nav>
@@ -1515,7 +1542,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.4.2</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.4.3</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1586,7 +1613,7 @@
 
   var state = {
     view: "loading",
-    version: "1.4.2",
+    version: "1.4.3",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },

@@ -600,6 +600,15 @@ class PageTests(unittest.TestCase):
         self.assertIn('id="all-unread"', block)
         self.assertLess(block.index('id="overview-shelf"'),
                         block.index('id="all-unread"'))
+        # The global group opens the rail as its own labeled block, ahead of
+        # the open mailbox's labeled shelves; the account switcher stays in
+        # the foot, apart from both.
+        self.assertIn('class="eyebrow rail-label">全部邮箱</p>', block)
+        self.assertLess(panel.index('id="rail-scope"'),
+                        panel.index('<div id="shelves">'))
+        self.assertIn('class="eyebrow rail-label">收件箱</p>', panel)
+        self.assertLess(panel.index('<div id="shelves">'),
+                        panel.index('class="rail-foot"'))
         self.assertIn("openOverview();", panel)
         self.assertIn('enterMerged("overview")', panel)
         self.assertIn('message.notice ? "来信 · 通知" : "来信"', panel)

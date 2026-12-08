@@ -966,11 +966,13 @@ days, so the account has to sign in again weekly until verification. The shelves
 keyed by account and UID, not server folders, so a shelf never moves mail on
 the server. 全部 is the open mailbox's whole loaded window — the view the page
 opens in — and carries no badge: its size is already the band's sync note, and
-a search reports its own rows. Below the shelves, in a second rail group
-behind a rule, sit 概览 and the two cross-mailbox views: 今天已读, which covers
-every mailbox there is — one is enough — and, with
+a search reports its own rows. The rail opens with a labeled 全部邮箱 group:
+概览, then the two cross-mailbox views — 今天已读, which covers every mailbox
+there is, one being enough, and, with
 two or more mailboxes, 全部未读: one list of every mailbox's unread letters,
-each row naming the mailbox it came from.
+each row naming the mailbox it came from. The shelves follow under their own
+收件箱 label, and the account switcher sits in the rail's foot, apart from
+both groups.
 Entering the view paints the cached rows at once, then syncs every mailbox it
 covers in turn over the same channel an open mailbox uses, with the progress
 in the band; a mailbox that fails keeps the rows it last contributed and the
@@ -1019,8 +1021,9 @@ so mail older than them is not fetched just to fill a day; removing a mailbox
 clears its stamps in the runtime, and the page drops its window when the
 account list reloads.
 
-概览 (Overview) is a destination in the reading page's rail, in the second
-group with the cross-mailbox views and ahead of 全部未读 — not a shelf, since it
+概览 (Overview) is a destination in the reading page's rail, in the group that
+opens it (labeled 全部邮箱) with the cross-mailbox views and ahead of 全部未读 —
+not a shelf, since it
 counts windows instead of filtering one, and not a second settings tab. It
 counts only what the runtime already
 holds — the cached window of every mailbox — and never fetches on its own:
