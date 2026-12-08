@@ -854,10 +854,11 @@
       state.text = typeof output.text === "string" ? output.text : "";
       state.recognized = true;
       state.translation = null;
-      renderLines();
       renderTranslation();
-      renderControls();
       endBusy("recognize", "可交互");
+      // Draw after the busy state clears: an empty result must show the
+      // "no text found" placeholder, not the in-progress one.
+      renderLines();
       if (output.empty) {
         say("没有识别到文字，试试框得更紧凑一些");
       } else {
@@ -865,6 +866,9 @@
       }
     }).catch(function (error) {
       endBusy("recognize", "可交互");
+      // Replace "正在识别…" with the retry hint; the error itself stays in
+      // the notice line.
+      renderLines();
       say(error.message || "识别失败", "error");
     });
   }
