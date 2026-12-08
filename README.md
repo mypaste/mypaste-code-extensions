@@ -964,9 +964,11 @@ days, so the account has to sign in again weekly until verification. The shelves
 来信 / 待读 / 通知 / 稍后 / 标星; the last two are local marks in `local.json`
 keyed by account and UID, not server folders, so a shelf never moves mail on
 the server. With two or more mailboxes the rail grows 全部未读: one list of
-every mailbox's unread letters, built from the cached windows, each row naming
-the mailbox it came from. Opening the view fetches nothing — R syncs the
-mailboxes in turn — and reading stays in that scope: a row opens where it
+every mailbox's unread letters, each row naming the mailbox it came from.
+Entering the view paints the cached rows at once, then syncs every mailbox it
+covers in turn over the same channel an open mailbox uses, with the progress
+in the band; a mailbox that fails keeps the rows it last contributed and the
+view names it. R repeats the sync. Reading stays in that scope: a row opens where it
 stands instead of switching the page to 待读, and a row from another mailbox
 makes that mailbox the open one and reads that letter by its own id at once —
 the reader waits for the letter, not for the mailbox's whole window — so one

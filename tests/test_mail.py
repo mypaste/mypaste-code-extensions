@@ -704,9 +704,9 @@ class PageTests(unittest.TestCase):
     def test_the_unread_view_merges_the_mailbox_windows(self) -> None:
         # The merged unread view is a scope inside the reader, not a second
         # page: the rail grows one entry when there are at least two mailboxes,
-        # a row names its mailbox, and the data comes from the local windows
-        # through one action. Opening it fetches nothing; only R (or the
-        # refresh button) fetches every mailbox, one after another.
+        # a row names its mailbox, and the cached rows come from the local
+        # windows through one action. Opening it paints those rows and then
+        # fetches every mailbox, one after another.
         self.assertIn('id="all-unread"', SOURCE)
         self.assertIn("state.accounts.length < 2", SOURCE)
         self.assertIn('ask("unread")', SOURCE)
@@ -720,6 +720,46 @@ class PageTests(unittest.TestCase):
         self.assertNotIn("connect(", body.group(0))
         # A mailbox with nothing unread contributes no group.
         self.assertIn("if len(messages) == 0 {", body.group(0))
+
+    def test_opening_the_unread_view_syncs_the_mailboxes_it_covers(self) -> None:
+        # Clicking 全部未读 asks for the latest mail, not only for the cache:
+        # the cached rows paint at once, then every mailbox the view covers is
+        # fetched in turn over the same sync channel an open mailbox uses.
+        # The local read settles first, so a late cache answer cannot
+        # overwrite rows a mailbox has already refreshed; leaving before the
+        # sync starts calls it off.
+        opened = re.search(
+            r"function openAllUnread\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        body = opened.group(1)
+        self.assertEqual(body.count("refreshUnreadAll()"), 1)
+        self.assertLess(body.index("loadUnread()"), body.index("refreshUnreadAll()"))
+        self.assertRegex(
+            body,
+            r"loadUnread\(\)\.then\(function \(\) \{\s*"
+            r'if \(state\.scope === "allUnread"\) refreshUnreadAll\(\);')
+        # The scope is the accounts the merged view covers — all of them, not
+        # just the open mailbox — and each is fetched through the one existing
+        # sync action, in turn, with the progress the band shows.
+        refresh = re.search(
+            r"function refreshUnreadAll\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(refresh)
+        synced = refresh.group(1)
+        self.assertIn("var accounts = state.accounts.slice();", synced)
+        self.assertEqual(synced.count('ask("sync", { id: entry.id })'), 1)
+        self.assertIn(
+            '"正在收取 " + (index + 1) + "/" + accounts.length', synced)
+        self.assertIn("state.unreadRefreshing = true;", synced)
+        # A failed mailbox keeps the rows it last contributed: only a
+        # successful answer replaces them, and the failure is reported while
+        # the other mailboxes keep being fetched.
+        fetch = synced.split('ask("sync", { id: entry.id })')[1]
+        self.assertLess(
+            fetch.index("replaceUnreadGroup(entry, data.messages"),
+            fetch.index(".catch("))
+        self.assertIn("failed.push(accountLabel(entry)", fetch)
+        self.assertIn("state.unreadError = failed.length === 0", synced)
+        self.assertIn("toast(", synced)
 
     def test_reading_a_merged_row_leaves_the_view_where_it_is(self) -> None:
         # Reading a row of 全部未读 is not a navigation: the merged view stays

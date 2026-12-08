@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-12-07",
+  "generated": "2026-12-08",
   "packages": [
     {
       "id": "mypaste.format-go",
@@ -291,11 +291,11 @@
     {
       "id": "com.mypaste.mail",
       "name": "来信",
-      "version": "1.2.11",
+      "version": "1.2.12",
       "kind": "ui",
       "description": "在设置窗口的「来信」里读收件箱，账户也在同一个窗口里管理。直接连接 IMAP（Gmail、QQ、163、Outlook 或自定义）。按来信、待读、通知、稍后、标星分类阅读，列表滚到底接着载入更早的信件并给出提示，打开即标为已读、计数同步更新。J K 翻阅、U 标已读、F 标星、S 稍后；⌘ 或 ⇧ 点选多封、右键批量标已读/未读或移动到其他文件夹。工具栏「翻译」逐段给出译文，可选 Google、MyMemory、B 站 Index-Translate 或自填的 OpenAI / Claude 兼容服务。授权码与令牌只由宿主保存；不删除、不发送邮件。",
-      "fileName": "com.mypaste.mail-1.2.11.mypaste-plugin",
-      "sha256": "c82463ac367d6065715b798ac4e96640c727e5501931024b1b3278bf938e3085",
+      "fileName": "com.mypaste.mail-1.2.12.mypaste-plugin",
+      "sha256": "feb046487165e00728e4851143125c6bd2bb716dc8c990cd1e4637aeeaf09861",
       "runtimeProtocol": 2,
       "repository": "https://github.com/mypaste/com.mypaste.mail"
     },

@@ -1247,7 +1247,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.2.11</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.2.12</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1319,7 +1319,7 @@
 
   var state = {
     view: "loading",
-    version: "1.2.11",
+    version: "1.2.12",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
@@ -1891,10 +1891,11 @@
 
   /* ---- the merged unread view ---------------------------------------- */
 
-  // The merged view is built from what each mailbox's last sync left in its
-  // cache: opening it reads no server, and R fetches every mailbox in turn.
-  // A row names its mailbox and opens in that mailbox; the view itself never
-  // selects or marks letters across accounts.
+  // The merged view paints what each mailbox's last sync left in its cache
+  // first, then fetches every mailbox in turn so the rows a person sees are
+  // the server's latest, not whatever the cache held. A row names its mailbox
+  // and opens in that mailbox; the view itself never selects or marks letters
+  // across accounts.
 
   function unreadLetters(accountId, messages) {
     return (messages || []).filter(function (message) {
@@ -2106,7 +2107,13 @@
     renderBand();
     renderShelves();
     renderList();
-    loadUnread();
+    // Entering the view is the request to fetch: paint the cached rows at
+    // once, then let every mailbox the view covers answer in turn. The sync
+    // waits for the local read so a late cache answer cannot overwrite rows a
+    // mailbox has already refreshed, and leaving before it starts calls it off.
+    loadUnread().then(function () {
+      if (state.scope === "allUnread") refreshUnreadAll();
+    });
   }
 
   // Leaving the merged view shows the open mailbox again; it opens no letter
@@ -2120,11 +2127,11 @@
     renderList();
   }
 
-  // refreshUnreadAll fetches every mailbox in turn. It is the one action that
-  // leaves the local windows, so it runs only when the person asks (R or the
-  // refresh button while the merged view is open). Each answer replaces that
-  // mailbox's rows at once; a mailbox whose server fails keeps the rows it
-  // last contributed instead of emptying the view.
+  // refreshUnreadAll fetches every mailbox the merged view covers, in turn. It
+  // uses the same sync channel as an open mailbox, one id per account, and
+  // runs when the view is entered, on R, or from the refresh button. Each
+  // answer replaces that mailbox's rows at once; a mailbox whose server fails
+  // keeps the rows it last contributed instead of emptying the view.
   function refreshUnreadAll() {
     if (state.unreadRefreshing || state.unreadBusy) return Promise.resolve();
     var accounts = state.accounts.slice();
