@@ -907,12 +907,13 @@ the page wide, and at 560px the work actions and response actions take a full
 row. Go source lives in
 `plugins/com.mypaste.hoppscotch/src/` (own `go.mod`).
 
-`com.mypaste.mail` — the settings window's one mail page, `来信` (order 56,
-`Ctrl+Alt+M`) — is a menu package with a runtime of its own: a read-first
-three-pane surface (shelves, the list, the letter) over an inbox the person
-connects once, with account management as a second view of the same window.
-Every `menus` entry takes one slot in the settings title band, so accounts get
-no tab of their own: the band keeps `来信` alone, and the settings sheet's
+`com.mypaste.mail` — two menu pages in the settings window, `来信` (order 56,
+`Ctrl+Alt+M`) and `概览` (order 57) — is a menu package with a runtime of
+its own: a read-first three-pane surface (shelves, the list, the letter) over an
+inbox the person connects once, with account management as a second view of the
+same window and a statistics page of its own. Each `menus` entry takes one slot
+in the settings title band, so accounts get no tab of their own: the band carries
+`来信` and `概览`, and the settings sheet's
 「管理」, the empty-inbox 「添加邮箱」 and the switcher's 「管理邮箱账户…」 all
 open the same view; back or Escape returns to the inbox and reads the list
 again. That view owns the account list (test, reauthorize, edit, remove) and
@@ -963,8 +964,7 @@ a verified app — while an app sits in Testing its refresh tokens last seven
 days, so the account has to sign in again weekly until verification. The shelves are
 来信 / 待读 / 稍后 / 标星; 稍后 and 标星 are local marks in `local.json`
 keyed by account and UID, not server folders, so a shelf never moves mail on
-the server. 概览 (Overview), the statistics page described below, sits between
-待读 and 稍后. Two scopes sit below the shelves rather than inside one mailbox's
+the server. Two scopes sit below the shelves rather than inside one mailbox's
 list: 今天已读, which covers every mailbox there is — one is enough — and, with
 two or more mailboxes, 全部未读: one list of every mailbox's unread letters,
 each row naming the mailbox it came from.
@@ -1016,23 +1016,26 @@ so mail older than them is not fetched just to fill a day; removing a mailbox
 clears its stamps in the runtime, and the page drops its window when the
 account list reloads.
 
-概览 (Overview) is the statistics page that took 通知's place between 待读 and
-稍后. It counts only what the page already holds — the open mailbox's live
-window, or every mailbox's cached window — and never fetches on its own:
-entering it re-reads the `windows` answer and R does the same, so no number
-costs a connection. The page says so beneath the charts: the figures describe
-the loaded window, which grows as the list is scrolled or a fetch lands, not
-the server's mailbox. Four tiles give the window's letters, unread, arrivals
+概览 (Overview) is a first-level page of the settings window in its own right
+(order 57), not a shelf inside 来信. It counts only what the runtime already
+holds — the cached window of every mailbox — and never fetches on its own:
+entering it reads `load` for the accounts and window size and `windows` for the
+cached letters, and 重新读取 or R does the same, so no number costs a connection.
+The page says so beneath the charts: the figures describe the loaded windows,
+which grow as a list is scrolled or a fetch lands, not the server's mailbox. It
+opens on 全部邮箱 and, with two or more mailboxes, a 统计范围 switch narrows it to
+one; the heading names the mailbox in view and the per-mailbox block collapses
+to this mailbox alone. Four tiles give the window's letters, unread, arrivals
 today and arrivals in the last seven days; two SVG rings split read/unread and
 notice/ordinary; a CSS bar chart stacks 30 days of arrivals by ordinary and
 notice; the window's three most frequent senders merge by address, with the
 total sender count beside the heading; a weekday-by-3-hour heatmap covers
-eight weeks; and a per-mailbox list gives each mailbox's window, unread and
-today's arrivals. With two or more mailboxes a 当前邮箱 / 全部邮箱 switch
-chooses between the open mailbox and every mailbox with a cached window. The
-charts are plain CSS and SVG, with no chart library. 通知 remains a per-letter
-classification — named in the reader's eyebrow and counted by 概览 — but it is
-no longer a shelf.
+eight weeks; and a per-mailbox grid gives each mailbox's window, unread and
+today's arrivals. The charts are plain CSS and SVG, with no chart library.
+通知 remains a per-letter classification — named in the reader's eyebrow and
+counted by 概览 — but it is no longer a shelf, 来信 carries no 概览 shelf, and
+its whole-window 来信 row shows no badge (that row is the window itself, its
+size already in the band's sync note).
 J K move, Enter opens, U toggles read, F stars, S snoozes an hour, until
 09:00 the next morning or a week, `/` filters the loaded page by sender,
 subject and preview, R fetches again, and Escape closes the sheet. The
