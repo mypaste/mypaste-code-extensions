@@ -3,12 +3,13 @@
   "kind": "ui",
   "id": "com.mypaste.ocr",
   "name": "取字取色",
-  "version": "1.0.0",
-  "description": "一次区域截图，同时得到图上的文字与画笔下的颜色：文字逐行列出，可重新识别，可一键中英互译（原文与译文都收进历史）；颜色给出 HEX / RGB / HSL，单击即复制。截图由宿主的系统截图工具完成，文字由 macOS 本机识别，只有翻译会经宿主代理发往 translate.googleapis.com。设置 › 取字取色打开页面，Ctrl+Alt+X 随时唤出。",
+  "version": "1.0.1",
+  "description": "一次区域截图，同时得到图上的文字与画笔下的颜色：文字逐行列出，可重新识别，可一键中英互译（原文与译文都收进历史）；颜色给出 HEX / RGB / HSL，单击即复制。截图由宿主的系统截图工具完成，文字由 macOS 本机识别，只有翻译会经宿主代理发往 translate.googleapis.com。设置 › 取字取色打开页面，Ctrl+Alt+X 随时唤出；在坞里选中一张图片后按 Ctrl+Alt+O，直接在独立窗口里识别它。",
   "capabilities": [
     "screen.capture",
     "ocr.read",
     "asset.read",
+    "entity.read",
     "network.outbound"
   ],
   "runtime": {
@@ -27,6 +28,7 @@
       "order": 69,
       "icon": "image",
       "shortcut": "Ctrl+Alt+X",
+      "panelShortcut": "Ctrl+Alt+O",
       "launcher": true
     }
   ],
@@ -39,6 +41,7 @@
         "screen.capture",
         "ocr.read",
         "asset.read",
+        "entity.read",
         "network.outbound"
       ],
       "longRunning": true,

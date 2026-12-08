@@ -1141,15 +1141,15 @@
   }
 
   function applyDraft(value) {
-    if (!value || typeof value !== "object" || value.v !== 1) return;
-    if (value.mode !== "text" && value.mode !== "color") return;
-    if (["hex", "rgb", "hsl"].indexOf(value.notation) < 0) return;
+    if (!value || typeof value !== "object" || value.v !== 1) return false;
+    if (value.mode !== "text" && value.mode !== "color") return false;
+    if (["hex", "rgb", "hsl"].indexOf(value.notation) < 0) return false;
     var entryId = finiteNumber(value.entryId);
-    if (entryId <= 0) return;
+    if (entryId <= 0) return false;
     var carriedPreview = typeof value.preview === "string" &&
       value.preview.indexOf("data:image/jpeg;base64,") === 0 &&
       value.preview.length <= PREVIEW_LIMIT ? value.preview : "";
-    if (!carriedPreview) return;
+    if (!carriedPreview) return false;
 
     var lines = [];
     if (Array.isArray(value.lines)) {
@@ -1202,6 +1202,7 @@
     renderTranslation();
     renderColor();
     renderControls();
+    return true;
   }
 
   // --- host notices ------------------------------------------------------
@@ -1218,21 +1219,57 @@
 
   var carriedDraft = null;
   var draftSettled = false;
+  var draftRestored = false;
 
   function settleDraft() {
     if (draftSettled || !carriedDraft) return;
     draftSettled = true;
     var value = carriedDraft;
     carriedDraft = null;
-    applyDraft(value);
+    draftRestored = applyDraft(value) || draftRestored;
+  }
+
+  // applyItem receives the record the dock's panel shortcut opened the window
+  // on (D-1255, D-1319, D-1329). The host already read the asset, so an image
+  // arrives as a data URL plus the record's own number — all ocr.read needs;
+  // there is no path and no second reader. Any other kind has no picture to
+  // recognize, so the page says so and keeps its empty state.
+  var carriedEntry = false;
+
+  function applyItem(item) {
+    if (!item || item.kind !== "image" || !item.dataURL) {
+      say("这个条目没有图片：在坞里选中一张图片再按面板快捷键");
+      return false;
+    }
+    applyCapture({ entryId: item.entryId || 0, preview: item.dataURL });
+    preview.removeAttribute("width");
+    preview.removeAttribute("height");
+    state.previewWidth = 0;
+    state.previewHeight = 0;
+    var image = new Image();
+    image.onload = function () {
+      if (state.preview !== item.dataURL) return;
+      state.width = image.naturalWidth;
+      state.height = image.naturalHeight;
+      sourceSize.textContent = state.width + " × " + state.height + " px";
+    };
+    image.src = item.dataURL;
+    say("已带入「" + (item.title || "选中的图片") + "」");
+    return true;
   }
 
   window.addEventListener("message", function (event) {
     var message = event.data;
     if (!message || message.v !== 1) return;
     if (message.type === "menu") { menuMode = true; return; }
-    if (message.type === "item") { return; }
-    if (message.type === "theme") { applyTheme(message); return; }
+    if (message.type === "item") { carriedEntry = applyItem(message.item); return; }
+    if (message.type === "theme") {
+      applyTheme(message);
+      // The window opens on a record: recognize it once the page has its
+      // appearance, unless a draft already restored this page's own state.
+      if (carriedEntry && !draftRestored) recognize();
+      return;
+    }
     if (message.type === "draft") {
       if (message.requestId !== undefined && message.requestId !== null) {
         post({
@@ -1246,7 +1283,7 @@
       }
       if (message.value !== undefined && message.value !== null) {
         if (draftSettled) {
-          applyDraft(message.value);
+          draftRestored = applyDraft(message.value) || draftRestored;
         } else {
           carriedDraft = message.value;
           settleDraft();

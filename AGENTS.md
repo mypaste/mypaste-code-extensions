@@ -32,6 +32,15 @@ plugin protocol v3 (`docs/PLUGINS.md` in the app repository).
     `panel.html`, because the host reads a menu document under 256 KiB; the
     file is generated, never edited by hand, and its header carries the
     source's sha256 so a stale build is caught (com.mypaste.hoppscotch).
+- **Every `ui` package opens from the dock's selected record** (host D-1329).
+  A surface package has the entry window; a menu-only package puts
+  `panelShortcut` on one menu. Both declare `entity.read`, and the page handles
+  the host's `item` message — text `{kind, entryId, title, text}` or image
+  `{kind, entryId, title, mime, dataURL}` — instead of opening blank. `entryId`
+  is that record's own number: the page may hand it back to its own runtime's
+  closed services (ocr.read, asset.read), never read the database itself. New
+  packages must satisfy this; `tests/test_packages.py` holds the shrinking
+  allowlist of packages that predate the rule.
 - Formatting packages are capabilities: only `entity.read`, one `format`
   command with `output: ["text"]` and no `placement`. They must return the
   original input on failure and must never execute user code; the host never

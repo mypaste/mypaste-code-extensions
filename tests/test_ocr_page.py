@@ -31,7 +31,10 @@ PICK = (PACKAGE / "src" / "internal" / "pick" / "grid.go").read_text(
     encoding="utf-8")
 
 ACTIONS = {"capture", "recognize", "sample", "translate"}
-HOST_SERVICES = {"screen.capture", "ocr.read", "asset.read", "network.outbound"}
+HOST_SERVICES = {
+    "screen.capture", "ocr.read", "asset.read", "entity.read",
+    "network.outbound",
+}
 
 
 def load_module(name: str, path: Path):
@@ -53,7 +56,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(MANIFEST["id"], "com.mypaste.ocr")
         self.assertEqual(MANIFEST["manifestVersion"], 3)
         self.assertEqual(MANIFEST["kind"], "ui")
-        self.assertEqual(MANIFEST["version"], "1.0.0")
+        self.assertEqual(MANIFEST["version"], "1.0.1")
 
         menus = MANIFEST["menus"]
         self.assertEqual(len(menus), 1)
@@ -64,6 +67,8 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(menu["order"], 69)
         self.assertEqual(menu["icon"], "image")
         self.assertEqual(menu["shortcut"], "Ctrl+Alt+X")
+        # Host D-1329: the dock chord opens this page on the selected record.
+        self.assertEqual(menu["panelShortcut"], "Ctrl+Alt+O")
         self.assertIs(menu["launcher"], True)
 
         commands = MANIFEST["commands"]
@@ -94,6 +99,10 @@ class ManifestTests(unittest.TestCase):
         self.assertIn("screen.capture", MANIFEST["capabilities"])
         self.assertIn("ocr.read", MANIFEST["capabilities"])
         for service in HOST_SERVICES:
+            if service == "entity.read":
+                # entity.read is the page's, not the runtime's: the host hands
+                # the dock's selected record to the window itself (D-1329).
+                continue
             self.assertIn('"%s"' % service, CLIENT)
 
     def test_the_manifest_version_is_the_runtime_version(self) -> None:
@@ -140,7 +149,8 @@ class PageTests(unittest.TestCase):
     def test_the_page_speaks_the_menu_channel(self) -> None:
         for required in ('type: "ready"', 'type: "invoke"', 'type: "copy"',
                          'type: "close"', 'message.type === "menu"',
-                         'message.type === "theme"', 'message.type === "draft"',
+                         'message.type === "item"', 'message.type === "theme"',
+                         'message.type === "draft"',
                          "PLUGIN_ID = \"com.mypaste.ocr\"",
                          "COMMAND_ID = \"ocr.request\""):
             self.assertIn(required, PAGE)
@@ -154,6 +164,18 @@ class PageTests(unittest.TestCase):
         self.assertIn('value: draftValue()', PAGE)
         for carried in ("preview", "lines", "translation", "sample", "mode"):
             self.assertIn(carried + ":", PAGE)
+
+    def test_a_carried_image_is_recognized_when_the_window_opens(self) -> None:
+        # Host D-1329 hands the page the dock's record itself: an image is
+        # already a data URL, and its entryId is all ocr.read needs. The page
+        # starts recognizing once the theme arrives, unless a draft restored
+        # this page's own state; a record that is not an image only gets a
+        # notice and leaves the empty state alone.
+        self.assertIn("carriedEntry = applyItem(message.item)", PAGE)
+        self.assertIn("state.preview !== item.dataURL", PAGE)
+        self.assertIn("if (carriedEntry && !draftRestored) recognize();", PAGE)
+        self.assertIn("这个条目没有图片", PAGE)
+        self.assertIn("draftRestored = applyDraft(value) || draftRestored", PAGE)
 
     def test_the_page_is_interactive_and_says_so(self) -> None:
         self.assertIn("可交互", PAGE)

@@ -234,6 +234,42 @@ class PackageTests(unittest.TestCase):
                 for output in command.get("output", []):
                     self.assertIn(output, packaging.FORMS)
 
+    def test_every_ui_package_opens_from_a_dock_entry(self) -> None:
+        """A UI package's own window opens on the dock's selected record.
+
+        Host D-1329 makes this the default contract for every UI package: the
+        host hands the page one `item` (kind, entryId, title, text or image)
+        when its own window opens from the dock. A surface satisfies it through
+        the entry window; a menu-only package puts `panelShortcut` on one menu.
+        Both read the record through `entity.read`. Packages that predate the
+        rule are exempt until they grow the entry; the set only shrinks.
+        """
+        legacy = {
+            "com.mypaste.colors",
+            "com.mypaste.data-settings",
+            "com.mypaste.data-stats",
+            "com.mypaste.hoppscotch",
+            "com.mypaste.hosts",
+            "com.mypaste.logs",
+            "com.mypaste.mail",
+            "com.mypaste.music",
+            "com.mypaste.sync",
+        }
+        packages = sorted(p for p in PLUGINS.iterdir()
+                          if p.is_dir() and not p.name.startswith("."))
+        for package in packages:
+            manifest = json.loads((package / "mypaste.plugin.json").read_text())
+            if manifest.get("kind") != "ui":
+                continue
+            pid = manifest["id"]
+            if pid in legacy:
+                continue
+            self.assertIn("entity.read", manifest.get("capabilities", []), pid)
+            menus = manifest.get("menus") or []
+            opens = manifest.get("surface") is not None or any(
+                menu.get("panelShortcut") for menu in menus)
+            self.assertTrue(opens, pid)
+
     def test_index_declares_each_package_runtime_protocol(self) -> None:
         # The host filters catalog entries by this field before listing them,
         # so a package built for another protocol never reaches the install

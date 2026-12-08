@@ -28,7 +28,7 @@ import (
 
 // Version is the extension version written into archive manifests. It must
 // equal the manifest's version.
-const Version = "1.0.0"
+const Version = "1.0.1"
 
 const (
 	commandID = "ocr.request"
