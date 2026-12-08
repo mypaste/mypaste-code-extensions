@@ -21,10 +21,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "plugins" / "com.mypaste.mail"
 MANIFEST = json.loads((PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
-# The package has two settings-window pages: 来信 reads and manages accounts
-# in one document, 概览 is its own first-level tab over the same cached
-# windows. The promises below hold across both pages and the code they share.
-PAGES = ("panel.html", "overview.html")
+# The package has one settings-window page: 来信 reads, manages accounts and
+# carries 概览 in its rail, all in one document. The promises below hold across
+# that page and the code it shares.
+PAGES = ("panel.html",)
 SOURCES = {
     name: (PACKAGE / "src" / name).read_text(encoding="utf-8") for name in PAGES
 }
@@ -74,9 +74,8 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(MANIFEST["capabilities"],
                          ["entity.read", "storage.plugin", "network.outbound",
                           "surface.network"])
-        # Two tabs in the settings window: 来信 reads and manages accounts as
-        # views of one document; 概览 is the statistics page, beside it in the
-        # title band rather than inside the rail.
+        # One settings-window entry: 来信 reads and manages accounts as views
+        # of one document, and 概览 is a destination inside its rail.
         self.assertEqual(MANIFEST["menus"], [{
             "id": "mail.panel",
             "title": "来信",
@@ -85,12 +84,6 @@ class ManifestTests(unittest.TestCase):
             "shortcut": "Ctrl+Alt+M",
             # The page also opens from the ⌘K launcher, so the menu opts in.
             "launcher": True,
-        }, {
-            "id": "mail.overview",
-            "title": "概览",
-            "entry": "overview.html",
-            "icon": "chart",
-            "order": 57,
         }])
         command = MANIFEST["commands"][0]
         self.assertEqual(len(MANIFEST["commands"]), 1)
@@ -302,10 +295,10 @@ class PageTests(unittest.TestCase):
                        'id="acc-address"', 'id="acc-callback"', "openForm(",
                        "renderList", "PROVIDERS", "邮箱账户", "管理邮箱账户"):
             self.assertIn(marker, panel)
-        # There is no accounts page: the manifest's two entries are the reading
-        # page and the statistics page, and accounts stay a view of the former.
+        # There is no accounts page: the manifest has one entry, the reading
+        # page, and accounts stay a view of it.
         self.assertEqual([menu["entry"] for menu in MANIFEST["menus"]],
-                         ["panel.html", "overview.html"])
+                         ["panel.html"])
         self.assertFalse((PACKAGE / "accounts.html").exists())
         self.assertFalse((PACKAGE / "src" / "accounts.html").exists())
 
@@ -579,32 +572,40 @@ class PageTests(unittest.TestCase):
         self.assertIn("readClock(row.account, message.uid)", SOURCE)
         self.assertIn("今天还没有读过信", SOURCE)
 
-    def test_the_overview_is_its_own_settings_page(self) -> None:
-        # 概览 is a first-level tab of the settings window, not a rail shelf:
-        # 通知 leaves the rail, the statistics leave the reading page, and the
-        # per-letter notice classification stays for the reader.
+    def test_the_overview_is_a_rail_destination(self) -> None:
+        # 概览 is not a settings tab and not a shelf: it is a destination in
+        # the rail's cross-mailbox group, ahead of 全部未读. The reading page
+        # carries it, and the letter's notice classification stays.
         panel = SOURCES["panel.html"]
         shelves = re.search(r"var SHELVES = \[(.*?)\n  \];", panel, re.S)
         self.assertIsNotNone(shelves)
         self.assertNotIn('id: "notice"', shelves.group(1))
+        self.assertNotIn('id: "overview"', shelves.group(1))
         match = re.search(
             r"function matchesShelf\(message, shelf\) \{(.*?)\n  \}", panel, re.S)
         self.assertIsNotNone(match)
         self.assertNotIn('"notice"', match.group(1))
-        self.assertNotIn("appendOverviewShelf", panel)
-        self.assertNotIn("OVERVIEW_AFTER", panel)
-        self.assertNotIn('id="overview"', panel)
-        self.assertNotIn("没有通知类的邮件", panel)
+        # No second settings tab and no page of its own: 来信 is the only entry.
+        self.assertEqual([menu["entry"] for menu in MANIFEST["menus"]],
+                         ["panel.html"])
+        self.assertFalse((PACKAGE / "overview.html").exists())
+        self.assertFalse((PACKAGE / "src" / "overview.html").exists())
+        # The 概览 entry sits inside the rail's cross-mailbox group, first.
+        scope = re.search(
+            r'<div class="rail-scope" id="rail-scope" hidden>(.*?)\n        </div>',
+            panel, re.S)
+        self.assertIsNotNone(scope)
+        block = scope.group(1)
+        self.assertIn('id="overview-shelf"', block)
+        self.assertIn('id="all-unread"', block)
+        self.assertLess(block.index('id="overview-shelf"'),
+                        block.index('id="all-unread"'))
+        self.assertIn("openOverview();", panel)
+        self.assertIn('enterMerged("overview")', panel)
         self.assertIn('message.notice ? "来信 · 通知" : "来信"', panel)
-        overview = SOURCES["overview.html"]
-        self.assertIn("<title>概览</title>", overview)
-        self.assertIn("概览 · 窗口内数据", overview)
-        # It is a page of its own, not the reading window with a rail.
-        self.assertNotIn("shelf", overview)
-        self.assertNotIn('id="reader"', overview)
 
     def test_the_loaded_window_has_no_shelf_badge(self) -> None:
-        # 来信 is the whole loaded window, not a filter: a badge there would
+        # 全部 is the whole loaded window, not a filter: a badge there would
         # repeat the band's sync note without saying anything new. The other
         # shelves keep their counts, and a search still reports its rows.
         panel = SOURCES["panel.html"]
@@ -614,41 +615,46 @@ class PageTests(unittest.TestCase):
                       panel)
 
     def test_the_overview_counts_the_loaded_windows(self) -> None:
-        # The page answers both scopes from data the runtime already holds:
-        # every mailbox's cached window. It never fetches a mailbox of its own,
-        # and it says the numbers are the loaded window, not the server's
-        # mailbox.
-        overview = SOURCES["overview.html"]
-        rows = re.search(r"function overviewRows\(\) \{(.*?)\n  \}", overview, re.S)
-        self.assertIsNotNone(rows)
-        self.assertIn("state.windows[accountId]", rows.group(1))
-        self.assertIn("state.accounts.map", rows.group(1))
+        # 概览 answers both scopes from data the runtime already holds: every
+        # mailbox's cached window. It never fetches a mailbox of its own, and
+        # it says the numbers are the loaded window, not the server's mailbox.
+        panel = SOURCES["panel.html"]
+        entries = re.search(
+            r"function overviewEntries\(all\) \{(.*?)\n  \}", panel, re.S)
+        self.assertIsNotNone(entries)
+        self.assertIn("state.accounts.map", entries.group(1))
+        self.assertIn("state.windows[accountId]", entries.group(1))
         # It reads the cached windows and the account list; it never syncs.
-        self.assertIn('ask("windows")', overview)
-        self.assertIn('ask("load")', overview)
+        # The page does sync elsewhere (opening a letter, refreshing a
+        # mailbox), so the rule is checked over the overview code itself.
+        overview = panel[panel.index("function overviewEntries(all) {"):
+                         panel.index("function renderMergedList() {")]
+        self.assertIn('ask("windows")', panel)
         self.assertNotIn('ask("sync"', overview)
-        # All mailboxes are the default; the select switches to one.
-        self.assertIn('scope: "all"', overview)
-        self.assertIn('all.textContent = "全部邮箱"', overview)
-        self.assertIn("option.value = entry.id", overview)
-        self.assertIn('state.scope = value === "all" ? "all" : value;', overview)
+        # All mailboxes are the default; the segmented switch narrows it.
+        self.assertIn("overviewAll: true,", panel)
+        self.assertIn('els.overviewSeg.hidden = state.accounts.length < 2;', panel)
+        self.assertIn("setOverviewScope(false)", panel)
+        self.assertIn("state.overviewAll = all === true && state.accounts.length > 1;",
+                      panel)
+        self.assertIn('id="overview-every"', panel)
+        self.assertIn('id="overview-single"', panel)
         # The page owns up to its window: scrolling or a fetch grows it.
-        self.assertIn("不是服务器上的总数", overview)
-        self.assertIn("窗口随之增长", overview)
+        self.assertIn("不是服务器上的总数", panel)
+        self.assertIn("窗口随之增长", panel)
         # Tiles, rings, the 30-day chart, senders, rhythm and the per-mailbox
         # list are all drawn by the page.
         for marker in ("statTile(", "ringBlock(", "daysCard(", "overviewSenders(",
                        "rhythmCard(", "accountsCard("):
-            self.assertIn(marker, overview)
-        self.assertIn('arc.setAttribute("pathLength", "100")', overview)
-        self.assertIn("近 30 天到达", overview)
-        self.assertIn("主要发件人", overview)
-        self.assertIn("按地址合并 · 共 ", overview)
-        # The sender rows stay level with the rhythm card at the default window.
-        self.assertIn("overviewSenders(rows, 3)", overview)
-        self.assertIn("function overviewRhythm(rows) {", overview)
-        # R re-reads the windows; the page has no reading keys.
-        self.assertIn('event.key !== "r" && event.key !== "R"', overview)
+            self.assertIn(marker, panel)
+        self.assertIn('arc.setAttribute("pathLength", "100")', panel)
+        self.assertIn("近 30 天到达", panel)
+        self.assertIn("主要发件人", panel)
+        self.assertIn("按地址合并 · 共 ", panel)
+        self.assertIn("overviewSenders(rows, 3)", panel)
+        self.assertIn("function overviewRhythm(rows) {", panel)
+        # R re-reads the windows; no reading key acts on a page without rows.
+        self.assertIn("refreshOverview();", panel)
 
     def test_the_first_sync_sees_the_window_it_replaces(self) -> None:
         # A letter another device read since the cached window was written is

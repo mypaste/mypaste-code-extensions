@@ -907,16 +907,16 @@ the page wide, and at 560px the work actions and response actions take a full
 row. Go source lives in
 `plugins/com.mypaste.hoppscotch/src/` (own `go.mod`).
 
-`com.mypaste.mail` — two menu pages in the settings window, `来信` (order 56,
-`Ctrl+Alt+M`) and `概览` (order 57) — is a menu package with a runtime of
+`com.mypaste.mail` — one menu page in the settings window, `来信` (order 56,
+`Ctrl+Alt+M`) — is a menu package with a runtime of
 its own: a read-first three-pane surface (shelves, the list, the letter) over an
 inbox the person connects once, with account management as a second view of the
-same window and a statistics page of its own. Each `menus` entry takes one slot
-in the settings title band, so accounts get no tab of their own: the band carries
-`来信` and `概览`, and the settings sheet's
+same window and 概览 as a destination in the rail. The single `menus` entry
+leaves the rest of the settings title band to the host, and accounts get no tab
+of their own: the settings sheet's
 「管理」, the empty-inbox 「添加邮箱」 and the switcher's 「管理邮箱账户…」 all
-open the same view; back or Escape returns to the inbox and reads the list
-again. That view owns the account list (test, reauthorize, edit, remove) and
+open the same account view; back or Escape returns to the inbox and reads the
+list again. That view owns the account list (test, reauthorize, edit, remove) and
 the form, so the reading view's settings sheet does not grow with the add/edit
 form. The page opens no socket; it asks the internal `mail.call` command for
 the saved accounts and preferences (`load`), the newest page of the inbox
@@ -928,7 +928,7 @@ folders (`folders`), a move between folders (`move`) and the local marks
 speaks IMAP: TLS on 993 to Gmail, QQ, 163, Outlook, iCloud or a custom server,
 `BODY.PEEK` for both the header fields and the text, so the read flag only
 moves when someone acts: opening an unread letter flips its row, its badge and
-the 来信 / 待读 counts on the click (the default preference "mark read on
+the 待读 count on the click (the default preference "mark read on
 open"), a letter that is already cached gets its own batched
 `UID STORE +FLAGS.SILENT`, and a refusal puts the flag back; U toggles it back.
 A shelf keeps the rows it showed for the whole visit: reading, starring or
@@ -962,10 +962,13 @@ registration carries that too; it rides in the archive like gcloud's does, and
 PKCE with the loopback redirect stays what actually protects the exchange. Google's `https://mail.google.com/` scope needs
 a verified app — while an app sits in Testing its refresh tokens last seven
 days, so the account has to sign in again weekly until verification. The shelves are
-来信 / 待读 / 稍后 / 标星; 稍后 and 标星 are local marks in `local.json`
+全部 / 待读 / 稍后 / 标星; 稍后 and 标星 are local marks in `local.json`
 keyed by account and UID, not server folders, so a shelf never moves mail on
-the server. Two scopes sit below the shelves rather than inside one mailbox's
-list: 今天已读, which covers every mailbox there is — one is enough — and, with
+the server. 全部 is the open mailbox's whole loaded window — the view the page
+opens in — and carries no badge: its size is already the band's sync note, and
+a search reports its own rows. Below the shelves, in a second rail group
+behind a rule, sit 概览 and the two cross-mailbox views: 今天已读, which covers
+every mailbox there is — one is enough — and, with
 two or more mailboxes, 全部未读: one list of every mailbox's unread letters,
 each row naming the mailbox it came from.
 Entering the view paints the cached rows at once, then syncs every mailbox it
@@ -1016,11 +1019,13 @@ so mail older than them is not fetched just to fill a day; removing a mailbox
 clears its stamps in the runtime, and the page drops its window when the
 account list reloads.
 
-概览 (Overview) is a first-level page of the settings window in its own right
-(order 57), not a shelf inside 来信. It counts only what the runtime already
+概览 (Overview) is a destination in the reading page's rail, in the second
+group with the cross-mailbox views and ahead of 全部未读 — not a shelf, since it
+counts windows instead of filtering one, and not a second settings tab. It
+counts only what the runtime already
 holds — the cached window of every mailbox — and never fetches on its own:
 entering it reads `load` for the accounts and window size and `windows` for the
-cached letters, and 重新读取 or R does the same, so no number costs a connection.
+cached letters, and R does the same, so no number costs a connection.
 The page says so beneath the charts: the figures describe the loaded windows,
 which grow as a list is scrolled or a fetch lands, not the server's mailbox. It
 opens on 全部邮箱 and, with two or more mailboxes, a 统计范围 switch narrows it to
@@ -1033,9 +1038,9 @@ total sender count beside the heading; a weekday-by-3-hour heatmap covers
 eight weeks; and a per-mailbox grid gives each mailbox's window, unread and
 today's arrivals. The charts are plain CSS and SVG, with no chart library.
 通知 remains a per-letter classification — named in the reader's eyebrow and
-counted by 概览 — but it is no longer a shelf, 来信 carries no 概览 shelf, and
-its whole-window 来信 row shows no badge (that row is the window itself, its
-size already in the band's sync note).
+counted by 概览 — but it is not a shelf; the 全部 row is the open mailbox's
+whole loaded window and shows no badge (its size is already the band's sync
+note).
 J K move, Enter opens, U toggles read, F stars, S snoozes an hour, until
 09:00 the next morning or a week, `/` filters the loaded page by sender,
 subject and preview, R fetches again, and Escape closes the sheet. The
