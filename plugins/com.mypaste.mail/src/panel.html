@@ -199,6 +199,14 @@
     color: var(--ink-soft); letter-spacing: .02em;
   }
   .shelf.on .count { color: var(--accent); }
+  /* A rail row can be selected and focused at once. Selection already owns
+     the wash and the pill, so focus is a slightly deeper tint behind it, not
+     the global boxed outline: a boxed ring on one selected row read as a
+     second selection style (D-1021, D-1056). */
+  .shelf:focus-visible {
+    outline: none;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
   /* The cross-mailbox views are scopes, not shelves: 今天已读 covers every
      mailbox there is — one is enough; 全部未读 needs a second to merge. */
   .rail-scope[hidden] { display: none; }
@@ -1551,7 +1559,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.4.4</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.4.5</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1622,7 +1630,7 @@
 
   var state = {
     view: "loading",
-    version: "1.4.4",
+    version: "1.4.5",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
