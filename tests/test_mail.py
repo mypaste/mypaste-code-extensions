@@ -624,32 +624,36 @@ class PageTests(unittest.TestCase):
                       panel)
 
     def test_the_overview_counts_the_loaded_windows(self) -> None:
-        # 概览 answers both scopes from data the runtime already holds: every
-        # mailbox's cached window. It never fetches a mailbox of its own, and
-        # it says the numbers are the loaded window, not the server's mailbox.
+        # 概览 answers from data the runtime already holds: every mailbox's
+        # cached window. It never fetches a mailbox of its own, and its inbox
+        # figure is the size the list band last reported, not the window.
         panel = SOURCES["panel.html"]
+        scope = re.search(
+            r"function overviewScopeAccounts\(\) \{(.*?)\n  \}", panel, re.S)
+        self.assertIsNotNone(scope)
+        self.assertIn("state.overviewAccount", scope.group(1))
         entries = re.search(
-            r"function overviewEntries\(all\) \{(.*?)\n  \}", panel, re.S)
+            r"function overviewEntries\(accounts\) \{(.*?)\n  \}", panel, re.S)
         self.assertIsNotNone(entries)
-        self.assertIn("state.accounts.map", entries.group(1))
-        self.assertIn("state.windows[accountId]", entries.group(1))
+        self.assertIn("overviewRowsFor(entry.id)", entries.group(1))
+        self.assertIn("state.windows[accountId]", panel)
         # It reads the cached windows and the account list; it never syncs.
         # The page does sync elsewhere (opening a letter, refreshing a
         # mailbox), so the rule is checked over the overview code itself.
-        overview = panel[panel.index("function overviewEntries(all) {"):
+        overview = panel[panel.index("function overviewScopeAccounts() {"):
                          panel.index("function renderMergedList() {")]
         self.assertIn('ask("windows")', panel)
         self.assertNotIn('ask("sync"', overview)
-        # All mailboxes are the default; the segmented switch narrows it.
-        self.assertIn("overviewAll: true,", panel)
-        self.assertIn('els.overviewSeg.hidden = state.accounts.length < 2;', panel)
-        self.assertIn("setOverviewScope(false)", panel)
-        self.assertIn("state.overviewAll = all === true && state.accounts.length > 1;",
+        # All mailboxes are the default; the 按邮箱 card switches the scope.
+        self.assertIn("overviewAccount: \"\",", panel)
+        self.assertIn('function setOverviewAccount(accountId) {', panel)
+        self.assertIn('var every = node("button", "ov-all", "全部邮箱");', panel)
+        self.assertIn('var row = node("button", "ov-account" + (on ? " on" : ""));',
                       panel)
-        self.assertIn('id="overview-every"', panel)
-        self.assertIn('id="overview-single"', panel)
-        # The page owns up to its window: scrolling or a fetch grows it.
-        self.assertIn("不是服务器上的总数", panel)
+        # The inbox total is the one the last select reported; the rest of
+        # the numbers are the window, and the page says so.
+        self.assertIn("Total    int           `json:\"total,omitempty\"`", MAIN)
+        self.assertIn("收件箱总数取自各邮箱上一次收取", panel)
         self.assertIn("窗口随之增长", panel)
         # Tiles, rings, the 30-day chart, senders, rhythm and the per-mailbox
         # list are all drawn by the page.

@@ -55,7 +55,12 @@ type Cache struct {
 	// Extra counts the older rows the person loaded by scrolling past the
 	// configured window. A sync keeps the configured limit plus these rows, so
 	// paging is not thrown away by the next refresh; a fresh window resets it.
-	Extra    int       `json:"extra,omitempty"`
+	Extra int `json:"extra,omitempty"`
+	// Total is how many messages the inbox held when it was last selected —
+	// the number the list band already shows. The window is a slice of those,
+	// so the statistics page can report the mailbox's real size without a new
+	// fetch, and without pretending the window is the whole inbox.
+	Total    int       `json:"total,omitempty"`
 	Messages []Message `json:"messages"`
 }
 
@@ -92,7 +97,10 @@ func DecodeCaches(raw []byte) (map[string]Cache, error) {
 func NormalizeCache(cache Cache) (Cache, error) {
 	clean := Cache{UIDValidity: cache.UIDValidity, High: cache.High,
 		SyncedAt: strings.TrimSpace(cache.SyncedAt), Extra: cache.Extra,
-		Messages: []Message{}}
+		Total: cache.Total, Messages: []Message{}}
+	if clean.Total < 0 {
+		clean.Total = 0
+	}
 	if clean.Extra < 0 {
 		clean.Extra = 0
 	}

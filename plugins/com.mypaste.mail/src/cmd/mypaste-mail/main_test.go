@@ -407,11 +407,11 @@ func TestWindowsCarryEachMailboxWholeWindow(t *testing.T) {
 	}
 	host.files["accounts.json"] = accounts
 	caches, err := store.EncodeCaches(map[string]store.Cache{
-		first: {Messages: []store.Message{
+		first: {Total: 2841, Messages: []store.Message{
 			{UID: 9, Subject: "读过的", Seen: true},
 			{UID: 8, Subject: "没读的", Seen: false},
 		}},
-		second: {Messages: []store.Message{{UID: 2, Subject: "也读过", Seen: true}}},
+		second: {Total: 77, Messages: []store.Message{{UID: 2, Subject: "也读过", Seen: true}}},
 	})
 	if err != nil {
 		t.Fatalf("encode caches: %v", err)
@@ -424,12 +424,13 @@ func TestWindowsCarryEachMailboxWholeWindow(t *testing.T) {
 	if len(reply.Windows) != 2 {
 		t.Fatalf("windows = %+v", reply.Windows)
 	}
-	if group := reply.Windows[0]; group.Account != first || len(group.Messages) != 2 ||
+	if group := reply.Windows[0]; group.Account != first || group.Total != 2841 ||
+		len(group.Messages) != 2 ||
 		group.Messages[0].UID != 9 || !group.Messages[0].Seen ||
 		group.Messages[1].UID != 8 || group.Messages[1].Seen {
 		t.Errorf("first window = %+v", group)
 	}
-	if group := reply.Windows[1]; group.Account != second ||
+	if group := reply.Windows[1]; group.Account != second || group.Total != 77 ||
 		len(group.Messages) != 1 || !group.Messages[0].Seen {
 		t.Errorf("second window = %+v", group)
 	}

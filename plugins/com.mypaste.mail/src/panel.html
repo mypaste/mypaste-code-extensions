@@ -873,19 +873,15 @@
     font-family: var(--font-display);
     font-size: 21px; font-weight: 600; line-height: 1.15;
   }
-  .ov-seg {
-    display: flex; gap: 2px; padding: 2px;
-    border: 1px solid var(--line); border-radius: var(--radius-sm);
-    background: var(--surface-raised);
-  }
-  .ov-seg button {
-    height: 26px; padding: 0 10px;
-    border: 0; border-radius: var(--radius-xs);
+  /* The 按邮箱 card is the scope switch: its rows are buttons, and this chip
+     returns the whole overview to every mailbox. */
+  .ov-all {
+    height: 22px; padding: 0 9px;
+    border: 1px solid var(--line); border-radius: var(--radius-pill);
     background: transparent; color: var(--ink-soft);
-    font-size: 11.5px; cursor: pointer;
+    font-size: 10.5px; font-weight: 600; cursor: pointer;
   }
-  .ov-seg button:hover { color: var(--ink); }
-  .ov-seg button.on { background: var(--wash); color: var(--ink); }
+  .ov-all:hover { background: var(--wash); color: var(--ink); }
   .ov-stats {
     display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
@@ -1027,10 +1023,24 @@
     column-gap: 18px; row-gap: 2px;
   }
   .ov-account {
+    position: relative;
     display: grid;
     grid-template-columns: 22px minmax(0, 1fr) repeat(3, auto);
     align-items: center; gap: 8px;
-    padding: 4px 2px;
+    padding: 4px 8px 4px 10px; margin: 0 -8px;
+    border: 0; border-radius: var(--radius-sm);
+    background: transparent; color: var(--ink);
+    text-align: left; cursor: pointer;
+    transition: background .15s var(--ease);
+  }
+  .ov-account:hover { background: var(--wash); }
+  .ov-account.on { background: var(--accent-wash); }
+  .ov-account.on::before {
+    content: "";
+    position: absolute; left: 0; top: 50%;
+    width: 3px; height: 16px; transform: translateY(-50%);
+    border-radius: var(--radius-pill);
+    background: var(--accent);
   }
   .ov-account:only-child { grid-column: 1 / -1; }
   .ov-account-mark {
@@ -1039,11 +1049,13 @@
     border: 1px solid var(--line); border-radius: 50%;
     color: var(--ink-soft); font-size: 10px; line-height: 1;
   }
+  .ov-account.on .ov-account-mark { border-color: var(--accent); color: var(--accent); }
   .ov-account-id { min-width: 0; }
   .ov-account-name {
     display: block; font-size: 11.5px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
+  .ov-account.on .ov-account-name { font-weight: 600; }
   .ov-account-addr {
     display: block;
     font-family: var(--font-mono); font-size: 9.5px;
@@ -1053,6 +1065,7 @@
     font-family: var(--font-mono); font-size: 10.5px;
     color: var(--ink-soft); white-space: nowrap; font-variant-numeric: tabular-nums;
   }
+  .ov-account-cell.lead { color: var(--ink); }
   .ov-rhythm {
     display: grid; grid-template-columns: 26px repeat(8, minmax(0, 1fr));
     gap: 2px;
@@ -1355,12 +1368,8 @@
       <section class="overview" id="overview" hidden>
         <header class="overview-head">
           <div>
-            <p class="eyebrow">概览 · 窗口内数据</p>
+            <p class="eyebrow">概览 · 收件箱与窗口</p>
             <h2 class="overview-title" id="overview-title">邮箱概览</h2>
-          </div>
-          <div class="ov-seg" id="overview-seg" role="group" aria-label="统计范围" hidden>
-            <button type="button" id="overview-every">全部邮箱</button>
-            <button type="button" id="overview-single">当前邮箱</button>
           </div>
         </header>
         <div class="ov-stats" id="ov-stats"></div>
@@ -1542,7 +1551,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.4.3</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.4.4</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1613,7 +1622,7 @@
 
   var state = {
     view: "loading",
-    version: "1.4.3",
+    version: "1.4.4",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
@@ -1648,11 +1657,11 @@
     // "todayRead" while a merged cross-mailbox view is on screen. The open
     // mailbox still answers syncs under a merged view.
     scope: "account",
-    // overviewAll switches the statistics between every mailbox with a cached
-    // window and the open mailbox; it only ever reads those windows. The
-    // cross-mailbox reading is the default: 概览 opens on 全部邮箱 and the
-    // switch narrows it to the mailbox in view.
-    overviewAll: true,
+    // overviewAccount is the mailbox the statistics page is narrowed to; an
+    // empty string is 全部邮箱. The 按邮箱 card switches it, so the scope is
+    // always the mailbox the person picked, never whichever one happens to be
+    // open. It only ever reads cached windows.
+    overviewAccount: "",
     // unread is 全部未读's data: one bucket per mailbox with a fetched window.
     // It comes from the runtime's cache, so opening the view costs no network;
     // only an explicit refresh fetches the mailboxes.
@@ -1662,6 +1671,10 @@
     // it to notice a read made on another device. Both merged views share it:
     // a refresh replaces the window of each mailbox it fetches.
     windows: {},
+    // windowsTotal is how many letters each mailbox's inbox held at its last
+    // fetch, as the runtime kept beside the window. It is the number the list
+    // band shows, so 概览 can name a mailbox's real size instead of its slice.
+    windowsTotal: {},
     mergedBusy: false,
     mergedError: "",
     mergedRefreshing: false,
@@ -2026,9 +2039,9 @@
 
   function renderBand() {
     var current = account();
+    var ovScope = state.scope === "overview" ? overviewScopeAccounts() : [];
     els.bandAccount.textContent = state.scope === "overview" ?
-      (state.overviewAll && state.accounts.length > 1 ? "全部邮箱" :
-        (current ? current.address : "概览")) :
+      (ovScope.length === 1 ? accountLabel(ovScope[0]) : "全部邮箱") :
       state.scope !== "account" ? "全部邮箱" :
       (current ? current.address : "通过 IMAP 直接读取");
     if (state.view !== "mail") {
@@ -2506,16 +2519,21 @@
     return ask("windows").then(function (data) {
       state.mergedBusy = false;
       var windows = {};
+      var totals = {};
       (data.windows || []).forEach(function (group) {
         if (!group || typeof group.account !== "string") return;
         windows[group.account] = group.messages || [];
+        totals[group.account] = Number(group.total) || 0;
       });
       // A removed mailbox must not keep rows in today's list.
       var kept = {};
+      var keptTotals = {};
       state.accounts.forEach(function (entry) {
         if (windows[entry.id]) kept[entry.id] = windows[entry.id];
+        if (totals[entry.id]) keptTotals[entry.id] = totals[entry.id];
       });
       state.windows = kept;
+      state.windowsTotal = keptTotals;
       if (state.scope === "todayRead") state.mergedError = "";
       renderShelves();
       if (state.scope === "overview") renderBand();
@@ -2535,24 +2553,50 @@
 
   /* ---- 概览: the window's statistics ---------------------------------- */
 
+  // overviewScopeAccounts is every mailbox, or the one the 按邮箱 card has
+  // selected. A selected mailbox that no longer exists falls back to all.
+  function overviewScopeAccounts() {
+    if (!state.overviewAccount) return state.accounts;
+    var picked = state.accounts.filter(function (entry) {
+      return entry.id === state.overviewAccount;
+    });
+    return picked.length ? picked : state.accounts;
+  }
+
+  // overviewMessages is one mailbox's loaded window: the open mailbox's live
+  // list, which paging older letters grows, or the cached window of any other.
+  function overviewMessages(accountId) {
+    return accountId === state.accountId && state.messages.length ?
+      state.messages : (state.windows[accountId] || []);
+  }
+
+  function overviewRowsFor(accountId) {
+    var rows = [];
+    overviewMessages(accountId).forEach(function (message) {
+      if (!message || typeof message.uid !== "number") return;
+      rows.push({ account: accountId, message: message });
+    });
+    return rows;
+  }
+
   // 概览 counts only what the runtime already holds: every mailbox's cached
   // window, plus the open mailbox's live window, which paging older letters
   // grows. It never fetches a mailbox of its own, so each number is honest
   // about its scope — the loaded window, not the server's mailbox.
-  function overviewEntries(all) {
+  function overviewEntries(accounts) {
     var rows = [];
-    var ids = all ? state.accounts.map(function (entry) { return entry.id; }) :
-      [state.accountId];
-    ids.forEach(function (accountId) {
-      if (!accountId) return;
-      var messages = accountId === state.accountId && state.messages.length ?
-        state.messages : (state.windows[accountId] || []);
-      messages.forEach(function (message) {
-        if (!message || typeof message.uid !== "number") return;
-        rows.push({ account: accountId, message: message });
-      });
+    accounts.forEach(function (entry) {
+      rows = rows.concat(overviewRowsFor(entry.id));
     });
     return rows;
+  }
+
+  // accountInboxTotal is how many letters the mailbox held at its last fetch:
+  // the open mailbox's live answer first, then the total the windows answer
+  // carried. Zero means it has never been fetched here.
+  function accountInboxTotal(entry) {
+    if (entry.id === state.accountId && state.total > 0) return state.total;
+    return state.windowsTotal[entry.id] || 0;
   }
 
   function formatCount(value) {
@@ -2850,39 +2894,60 @@
     return card;
   }
 
-  function overviewAccountRows(all) {
-    var entries = all ? state.accounts : state.accounts.filter(function (entry) {
-      return entry.id === state.accountId;
-    });
-    return entries.map(function (entry) {
-      var messages = entry.id === state.accountId && state.messages.length ?
-        state.messages : (state.windows[entry.id] || []);
-      var rows = messages.map(function (message) {
-        return { account: entry.id, message: message };
-      });
-      return { entry: entry, tally: overviewTally(rows) };
+  // overviewAccountRows tallies one selected mailbox or every mailbox. The
+  // first cell is the inbox's size at its last fetch — the same number the
+  // list band shows — with the loaded window as the fallback for a mailbox
+  // this machine has never fetched.
+  function overviewAccountRows(accounts) {
+    return accounts.map(function (entry) {
+      var rows = overviewRowsFor(entry.id);
+      var known = accountInboxTotal(entry);
+      return {
+        entry: entry,
+        tally: overviewTally(rows),
+        total: known > 0 ? known : rows.length,
+        exact: known > 0
+      };
     });
   }
 
-  function accountsCard(all) {
+  function accountsCard(selectedId) {
     var card = node("section", "ov-card ov-accounts-card");
-    card.appendChild(cardHead(all ? "按邮箱" : "这个邮箱",
-      "窗口 · 未读 · 今日新到"));
+    var head = node("div", "ov-card-head");
+    head.appendChild(node("h3", "", "按邮箱"));
+    if (selectedId && state.accounts.length > 1) {
+      var every = node("button", "ov-all", "全部邮箱");
+      every.type = "button";
+      every.addEventListener("click", function () { setOverviewAccount(""); });
+      head.appendChild(every);
+    } else {
+      head.appendChild(node("span", "ov-card-note",
+        state.accounts.length > 1 ? "点一行切换 · 收件箱 · 未读 · 今日" :
+          "收件箱 · 未读 · 今日"));
+    }
+    card.appendChild(head);
     var list = node("div", "ov-accounts");
-    overviewAccountRows(all).forEach(function (item) {
-      var row = node("div", "ov-account");
+    overviewAccountRows(state.accounts).forEach(function (item) {
+      var on = item.entry.id === selectedId;
+      var row = node("button", "ov-account" + (on ? " on" : ""));
+      row.type = "button";
+      row.setAttribute("aria-pressed", on ? "true" : "false");
+      row.title = on ? "正在按这个邮箱统计" : "只看这个邮箱";
       row.appendChild(node("span", "ov-account-mark",
         monogram(item.entry.name || item.entry.address)));
       var identity = node("span", "ov-account-id");
       identity.appendChild(node("span", "ov-account-name", accountLabel(item.entry)));
       identity.appendChild(node("span", "ov-account-addr", item.entry.address || ""));
       row.appendChild(identity);
-      row.appendChild(node("span", "ov-account-cell",
-        formatCount(item.tally.total) + " 封"));
+      row.appendChild(node("span", "ov-account-cell lead",
+        formatCount(item.total) + " 封"));
       row.appendChild(node("span", "ov-account-cell",
         formatCount(item.tally.unread) + " 未读"));
       row.appendChild(node("span", "ov-account-cell",
         formatCount(item.tally.today) + " 今日"));
+      row.addEventListener("click", function () {
+        setOverviewAccount(item.entry.id);
+      });
       list.appendChild(row);
     });
     card.appendChild(list);
@@ -2890,21 +2955,33 @@
   }
 
   function renderOverview() {
-    var all = state.overviewAll && state.accounts.length > 1;
-    var rows = overviewEntries(all);
+    // One mailbox has nothing to merge, so it is always the scope; with more
+    // than one, the 按邮箱 card's pick decides, and a stale pick falls back
+    // to 全部邮箱.
+    var single = state.accounts.length < 2;
+    var selected = single ? (state.accounts[0] ? state.accounts[0].id : "") :
+      state.overviewAccount;
+    if (!single && !state.accounts.some(function (entry) {
+      return entry.id === selected;
+    })) selected = "";
+    state.overviewAccount = single ? "" : selected;
+    var scope = selected ? state.accounts.filter(function (entry) {
+      return entry.id === selected;
+    }) : state.accounts;
+    var rows = overviewEntries(scope);
     var tally = overviewTally(rows);
-    var current = account();
-    els.overviewTitle.textContent = all ? "全部邮箱" :
-      (current ? accountLabel(current) : "邮箱概览");
-    els.overviewSeg.hidden = state.accounts.length < 2;
-    els.overviewSingle.classList.toggle("on", !all);
-    els.overviewEvery.classList.toggle("on", all);
+    var accounts = overviewAccountRows(scope);
+    var inbox = accounts.reduce(function (sum, item) { return sum + item.total; }, 0);
+    var exact = accounts.filter(function (item) { return item.exact; }).length;
+    els.overviewTitle.textContent = selected ?
+      accountLabel(scope[0]) : "全部邮箱";
 
     els.ovStats.textContent = "";
-    els.ovStats.appendChild(statTile("窗口信件", formatCount(tally.total),
-      "已加载的窗口，不是服务器总数"));
+    els.ovStats.appendChild(statTile("收件箱", formatCount(inbox),
+      exact && exact === accounts.length ? "服务器总数 · 上次收取" :
+        (exact ? "个别邮箱按已加载窗口" : "按已加载窗口")));
     els.ovStats.appendChild(statTile("未读", formatCount(tally.unread),
-      tally.total ? "占窗口 " + Math.round(tally.unread / tally.total * 100) + "%" :
+      tally.total ? "窗口内 · 占 " + Math.round(tally.unread / tally.total * 100) + "%" :
         "窗口里还没有信件"));
     els.ovStats.appendChild(statTile("今日新到", formatCount(tally.today), "本机日历日"));
     els.ovStats.appendChild(statTile("近 7 天新到", formatCount(tally.week), "含今日"));
@@ -2914,20 +2991,20 @@
     els.ovGrid.appendChild(composeCard(tally));
     els.ovGrid.appendChild(rhythmCard(rows));
     els.ovGrid.appendChild(sendersCard(rows));
-    els.ovGrid.appendChild(accountsCard(all));
+    els.ovGrid.appendChild(accountsCard(selected));
 
     var limit = Number(state.prefs.limit) || 40;
     els.ovNote.textContent = state.mergedError ?
       "读取窗口失败：" + state.mergedError :
-      "统计只覆盖本机已加载的窗口：每次收取取最近 " + limit +
-      " 封，滚动列表会载入更早的信，窗口随之增长；这些数字不是服务器上的总数。日期按本机时区。";
+      "收件箱总数取自各邮箱上一次收取；其余统计只覆盖本机已加载的窗口：每次收取取最近 " + limit +
+      " 封，滚动列表会载入更早的信，窗口随之增长。日期按本机时区。";
   }
 
   function openOverview() {
     if (!state.accounts.length) return;
-    // The page opens on 全部邮箱; with one mailbox there is nothing to merge,
-    // so the scope is that mailbox. The switch below narrows a merged view.
-    state.overviewAll = state.accounts.length > 1;
+    // The page opens on 全部邮箱; with one mailbox that is that mailbox. The
+    // 按邮箱 card narrows a merged view.
+    state.overviewAccount = "";
     enterMerged("overview");
     loadWindows().then(function () {
       if (state.scope === "overview") renderList();
@@ -2941,8 +3018,15 @@
     });
   }
 
-  function setOverviewScope(all) {
-    state.overviewAll = all === true && state.accounts.length > 1;
+  // setOverviewAccount switches the statistics to one mailbox, or back to
+  // every mailbox with an empty id. Only ids this page knows are accepted.
+  function setOverviewAccount(accountId) {
+    var next = "";
+    if (accountId && state.accounts.some(function (entry) {
+      return entry.id === accountId;
+    })) next = state.accounts.length > 1 ? accountId : "";
+    if (next === state.overviewAccount) return;
+    state.overviewAccount = next;
     if (state.scope !== "overview") return;
     renderBand();
     renderList();
@@ -5029,7 +5113,7 @@
       "switch-chord", "switch-edit", "picker", "picker-list", "picker-chord",
       "rail-scope", "overview-shelf", "all-unread", "all-unread-count",
       "today-read", "today-read-count",
-      "overview", "overview-title", "overview-seg", "overview-single", "overview-every",
+      "overview", "overview-title",
       "ov-stats", "ov-grid", "ov-note",
       "about-version", "about-keys", "toast"
     ];
@@ -5045,8 +5129,6 @@
     els.allUnread.addEventListener("click", function () { openAllUnread(); });
     els.todayRead.addEventListener("click", function () { openTodayRead(); });
     els.overviewShelf.addEventListener("click", function () { openOverview(); });
-    els.overviewSingle.addEventListener("click", function () { setOverviewScope(false); });
-    els.overviewEvery.addEventListener("click", function () { setOverviewScope(true); });
     els.settings.addEventListener("click", openSettings);
     els.pickRead.addEventListener("click", function () { markPicked(pickedUids(), true); });
     els.pickUnread.addEventListener("click", function () { markPicked(pickedUids(), false); });

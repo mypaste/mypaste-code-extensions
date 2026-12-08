@@ -1030,16 +1030,19 @@ holds — the cached window of every mailbox — and never fetches on its own:
 entering it reads `load` for the accounts and window size and `windows` for the
 cached letters, and R does the same, so no number costs a connection.
 The page says so beneath the charts: the figures describe the loaded windows,
-which grow as a list is scrolled or a fetch lands, not the server's mailbox. It
-opens on 全部邮箱 and, with two or more mailboxes, a 统计范围 switch narrows it to
-one; the heading names the mailbox in view and the per-mailbox block collapses
-to this mailbox alone. Four tiles give the window's letters, unread, arrivals
-today and arrivals in the last seven days; two SVG rings split read/unread and
-notice/ordinary; a CSS bar chart stacks 30 days of arrivals by ordinary and
-notice; the window's three most frequent senders merge by address, with the
-total sender count beside the heading; a weekday-by-3-hour heatmap covers
-eight weeks; and a per-mailbox grid gives each mailbox's window, unread and
-today's arrivals. The charts are plain CSS and SVG, with no chart library.
+which grow as a list is scrolled or a fetch lands, not the server's mailbox.
+The 收件箱 figure is the exception: it is the inbox size each mailbox's last
+select reported — the number the list band already shows — and a mailbox this
+machine has never fetched falls back to its window. It opens on 全部邮箱; the
+按邮箱 block lists every mailbox with its inbox, unread and today's arrivals,
+and clicking a row narrows every figure and the heading to that mailbox, while
+a 全部邮箱 chip in the block's head brings them all back. Four tiles give the
+inbox, unread, arrivals today and arrivals in the last seven days; two SVG
+rings split read/unread and notice/ordinary; a CSS bar chart stacks 30 days of
+arrivals by ordinary and notice; the window's three most frequent senders
+merge by address, with the total sender count beside the heading; a
+weekday-by-3-hour heatmap covers eight weeks. The charts are plain CSS and
+SVG, with no chart library.
 通知 remains a per-letter classification — named in the reader's eyebrow and
 counted by 概览 — but it is not a shelf; the 全部 row is the open mailbox's
 whole loaded window and shows no badge (its size is already the band's sync

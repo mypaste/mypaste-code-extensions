@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.4.3"
+const Version = "1.4.4"
 
 const (
 	commandRequest = "mail.call"
@@ -141,9 +141,12 @@ type messageView struct {
 // unreadView is one mailbox's contribution to the merged view: the mailbox's
 // identity for the row label, and the letters its last window saw unread.
 type unreadView struct {
-	Account  string        `json:"account"`
-	Name     string        `json:"name,omitempty"`
-	Address  string        `json:"address"`
+	Account string `json:"account"`
+	Name    string `json:"name,omitempty"`
+	Address string `json:"address"`
+	// Total is the inbox size the mailbox's last select reported, so the page
+	// can show a mailbox's real size beside the window it was given.
+	Total    int           `json:"total,omitempty"`
 	Messages []messageView `json:"messages"`
 }
 
@@ -913,6 +916,10 @@ func (r *repository) sync(ctx context.Context, id string) (answer, error) {
 	}
 	cache.UIDValidity = uidValidity
 	cache.SyncedAt = time.Now().UTC().Format(time.RFC3339)
+	// The inbox's size at this select is what the list band shows; keeping it
+	// in the window lets the statistics page report a mailbox's real size
+	// without asking the server again.
+	cache.Total = exists
 	caches[account.ID] = cache
 	// A cache that cannot be written costs a full fetch next time; it is not
 	// a reason to fail the fetch the person asked for.
@@ -966,6 +973,7 @@ func (r *repository) older(ctx context.Context, id string) (answer, error) {
 		return answer{}, err
 	}
 	if fetched > 0 {
+		cache.Total = exists
 		caches[account.ID] = cache
 		// As in sync, a cache that cannot be written only costs a refetch.
 		_ = r.saveCaches(ctx, caches)
@@ -1035,7 +1043,7 @@ func cacheViews(accounts []store.Account, caches map[string]store.Cache, keep fu
 		}
 		views = append(views, unreadView{
 			Account: account.ID, Name: account.Name, Address: account.Address,
-			Messages: messages,
+			Total: cache.Total, Messages: messages,
 		})
 	}
 	return views

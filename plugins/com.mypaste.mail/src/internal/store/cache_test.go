@@ -51,7 +51,7 @@ func TestCacheRejectsBadEntries(t *testing.T) {
 func TestCachesRoundTripAndEmptyWindowsVanish(t *testing.T) {
 	raw, err := EncodeCaches(map[string]Cache{
 		"abcdefabcdef": {UIDValidity: 7, High: 12, SyncedAt: "2026-11-26T09:00:00Z",
-			Messages: []Message{{UID: 12, From: "Ada", Sender: "ada@example.com",
+			Total: 2841, Messages: []Message{{UID: 12, From: "Ada", Sender: "ada@example.com",
 				Subject: "Hello", Seen: true, Preview: "Hi"}}},
 		"111111111111": {},
 	})
@@ -63,9 +63,13 @@ func TestCachesRoundTripAndEmptyWindowsVanish(t *testing.T) {
 		t.Fatalf("decoded = %+v, %v", decoded, err)
 	}
 	window := decoded["abcdefabcdef"]
-	if window.UIDValidity != 7 || window.High != 12 || len(window.Messages) != 1 ||
+	if window.UIDValidity != 7 || window.High != 12 || window.Total != 2841 ||
+		len(window.Messages) != 1 ||
 		!window.Messages[0].Seen || window.Messages[0].Preview != "Hi" {
 		t.Fatalf("window = %+v", window)
+	}
+	if clean, err := NormalizeCache(Cache{Total: -3}); err != nil || clean.Total != 0 {
+		t.Errorf("negative total = %d, %v", clean.Total, err)
 	}
 	if _, err := DecodeCaches([]byte(`{"NOT-AN-ID": {"messages": []}}`)); err == nil {
 		t.Error("accepted a bad account key")
