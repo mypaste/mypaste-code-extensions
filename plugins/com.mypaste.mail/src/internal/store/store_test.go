@@ -133,6 +133,7 @@ func TestLocalValidation(t *testing.T) {
 	clean, err := NormalizeLocal(Local{
 		Flagged: map[string]bool{key: true, "abcdefabcdef|7": false},
 		Snoozed: map[string]int64{key: 1_800_000_000_000},
+		ReadAt:  map[string]int64{key: 1_800_000_123_000},
 	})
 	if err != nil {
 		t.Fatalf("NormalizeLocal: %v", err)
@@ -143,11 +144,16 @@ func TestLocalValidation(t *testing.T) {
 	if clean.Snoozed[key] != 1_800_000_000_000 {
 		t.Errorf("snoozed = %+v", clean.Snoozed)
 	}
+	if clean.ReadAt[key] != 1_800_000_123_000 {
+		t.Errorf("readAt = %+v", clean.ReadAt)
+	}
 	bad := []Local{
 		{Flagged: map[string]bool{"nope": true}},
 		{Flagged: map[string]bool{"ABCDEFABCDEF|1": true}},
 		{Flagged: map[string]bool{"abcdefabcdef|0": true}},
 		{Snoozed: map[string]int64{key: 12}},
+		{ReadAt: map[string]int64{"nope": 1_800_000_000_000}},
+		{ReadAt: map[string]int64{key: 12}},
 	}
 	for _, candidate := range bad {
 		if _, err := NormalizeLocal(candidate); err == nil {
@@ -161,13 +167,20 @@ func TestLocalRoundTrip(t *testing.T) {
 	raw, err := EncodeLocal(Local{
 		Flagged: map[string]bool{key: true},
 		Snoozed: map[string]int64{key: 1_900_000_000_000},
+		ReadAt:  map[string]int64{key: 1_900_000_456_000},
 	})
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
 	decoded, err := DecodeLocal(raw)
-	if err != nil || !decoded.Flagged[key] || decoded.Snoozed[key] != 1_900_000_000_000 {
+	if err != nil || !decoded.Flagged[key] || decoded.Snoozed[key] != 1_900_000_000_000 ||
+		decoded.ReadAt[key] != 1_900_000_456_000 {
 		t.Fatalf("round trip = %+v, %v", decoded, err)
+	}
+	// A document written before 今天已读 has no readAt map at all.
+	old, err := DecodeLocal([]byte(`{"flagged":{},"snoozed":{}}`))
+	if err != nil || old.ReadAt == nil {
+		t.Fatalf("old document = %+v, %v", old, err)
 	}
 }
 

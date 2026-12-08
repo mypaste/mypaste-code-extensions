@@ -48,7 +48,7 @@ GO_MOD = (PACKAGE / "src" / "go.mod").read_text(encoding="utf-8")
 ACTIONS = {
     "load", "account.save", "account.remove", "account.test", "auth.begin",
     "auth.finish", "prefs.save", "local.save", "sync", "older", "message",
-    "mark", "folders", "move", "translate", "unread",
+    "mark", "folders", "move", "translate", "unread", "windows",
 }
 
 
@@ -543,6 +543,138 @@ class PageTests(unittest.TestCase):
         self.assertIn('node("span", "dot")', row.group(1))
         self.assertIn('item.classList.add("unread")', row.group(1))
 
+    def test_today_read_merges_every_mailbox(self) -> None:
+        # 今天已读 is a cross-mailbox scope, not a shelf of the open mailbox:
+        # a letter read in any mailbox belongs to today's list. It sits beside
+        # 全部未读 and, unlike that view, covers one mailbox as well as many.
+        shelves = re.search(r"var SHELVES = \[(.*?)\n  \];", SOURCE, re.S)
+        self.assertIsNotNone(shelves)
+        self.assertNotIn('id: "read"', shelves.group(1))
+        self.assertIn('id="today-read"', SOURCE)
+        self.assertIn("els.todayRead.addEventListener", SOURCE)
+        self.assertIn("els.allUnread.hidden = state.accounts.length < 2;", SOURCE)
+        opened = re.search(r"function openTodayRead\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        self.assertIn("if (!state.accounts.length) return;", opened.group(1))
+        self.assertIn('enterMerged("todayRead")', opened.group(1))
+        self.assertIn("loadWindows()", opened.group(1))
+        # The rows come from every mailbox's window, filtered by the local
+        # read time and ordered by it.
+        rows = re.search(r"function todayRows\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(rows)
+        body = rows.group(1)
+        self.assertIn("state.accounts.forEach", body)
+        self.assertIn("state.windows[entry.id]", body)
+        self.assertIn("isReadToday(entry.id, message.uid)", body)
+        self.assertIn("readAtOf(right.account, right.message.uid)", body)
+        self.assertIn("var rows = mergedRows();", SOURCE)
+        # A read row shows when it was read here, and the view says so when
+        # there is nothing.
+        self.assertIn('els.listTitle.textContent = today ? "今天已读" : "全部未读";', SOURCE)
+        self.assertIn("readClock(row.account, message.uid)", SOURCE)
+        self.assertIn("今天还没有读过信", SOURCE)
+
+    def test_the_first_sync_sees_the_window_it_replaces(self) -> None:
+        # A letter another device read since the cached window was written is
+        # only a transition against that window. The boot sync therefore waits
+        # for it; fetching first would replace the baseline and lose the read
+        # until some later refresh, possibly on the next day.
+        self.assertIn("loadWindows().then(function () { sync(); });", SOURCE)
+
+    def test_a_read_time_is_written_once_per_transition(self) -> None:
+        # noteRead is the one writer: seen stamps the moment, unread takes the
+        # stamp away, so a rollback cannot leave a false "read today".
+        note = re.search(r"function noteRead\(accountId, uid, seen\) \{(.*?)\n  \}",
+                         SOURCE, re.S)
+        self.assertIsNotNone(note)
+        self.assertIn("state.local.readAt[key] = Date.now();", note.group(1))
+        self.assertIn("delete state.local.readAt[key];", note.group(1))
+        # setRowsSeen is the one place a flag reaches the screen, so it is also
+        # where the transition is observed — from whichever copy of the row
+        # the page holds, the merged window included.
+        marked = re.search(r"function setRowsSeen\(uids, seen\) \{(.*?)\n  \}",
+                           SOURCE, re.S)
+        self.assertIsNotNone(marked)
+        body = marked.group(1)
+        self.assertIn("var known = row ? row.seen : cached ? cached.seen : windowed ? windowed.seen :",
+                      body)
+        self.assertIn("if (windowed && windowed.seen !== seen) { windowed.seen = seen; changed = true; }",
+                      body)
+        self.assertIn("known !== null && known !== seen && noteRead(state.accountId, uid, seen)",
+                      body)
+        self.assertIn("if (readChanged) saveLocal();", body)
+        # U, the batch buttons and their failures all pass through that one
+        # place.
+        self.assertIn("var changed = setRowsSeen([message.uid], seen);", SOURCE)
+        self.assertIn("var changed = setRowsSeen(uids, seen);", SOURCE)
+        self.assertIn("if (changed) setRowsSeen(uids, !seen);", SOURCE)
+        # A row of the merged view that this mailbox's window does not hold is
+        # still opened by the same path, and a failed fetch puts it back.
+        opened = re.search(r"function openMessage\(uid\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        self.assertIn("var mergedRow = row ? null : unreadMessage(accountId, uid);",
+                      opened.group(1))
+        self.assertIn("if (state.prefs.markSeen && !wasSeen)", opened.group(1))
+
+    def test_a_sync_learns_reads_from_the_window_it_replaces(self) -> None:
+        # IMAP has no read timestamp; the moment this machine learns of a
+        # flag is the sync that changes it. The window about to be replaced is
+        # the only record of what it knew before.
+        sync = re.search(r"function sync\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(sync)
+        body = sync.group(1)
+        self.assertIn("var previous = state.windows[accountId] || state.messages;", body)
+        self.assertIn("state.windows[accountId] = state.messages;", body)
+        self.assertIn("noteWindowReads(accountId, previous, state.messages)", body)
+        compare = re.search(r"function noteWindowReads\(accountId, previous, messages\) \{(.*?)\n  \}",
+                            SOURCE, re.S)
+        self.assertIsNotNone(compare)
+        self.assertIn("before[message.uid] = message.seen;", compare.group(1))
+        self.assertIn("noteRead(accountId, message.uid, message.seen)", compare.group(1))
+        # A merged refresh runs the same comparison for every mailbox it
+        # fetches, so a read made on another device is stamped for that
+        # mailbox too.
+        refresh = re.search(r"function refreshMerged\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(refresh)
+        self.assertIn("noteWindowReads(entry.id, previous, messages)", refresh.group(1))
+        self.assertIn("if (noteWindowReads(entry.id, previous, messages)) saveLocal();",
+                      refresh.group(1))
+
+    def test_windows_hand_the_page_every_cached_window(self) -> None:
+        # 今天已读 filters windows by a local mark, so the page needs the read
+        # letters as well as the unread ones. The runtime answers from the
+        # same cache and sync channel; it opens no connection.
+        self.assertIn('case "windows":', MAIN)
+        self.assertIn("func (r *repository) windows(ctx context.Context) (answer, error)", MAIN)
+        self.assertIn('Windows []unreadView `json:"windows,omitempty"`', MAIN)
+        self.assertIn("cacheViews(accounts, caches, nil)", MAIN)
+        # loadWindows keeps only mailboxes that still exist, so a removed
+        # account cannot leave rows in today's list.
+        loaded = re.search(r"function loadWindows\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(loaded)
+        self.assertIn("state.accounts.forEach", loaded.group(1))
+        self.assertIn("state.windows = kept;", loaded.group(1))
+
+    def test_the_read_time_is_local_and_kept_to_the_day(self) -> None:
+        # "Today" is the local calendar day this machine read the letter in.
+        self.assertIn("new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime()",
+                      SOURCE)
+        self.assertIn('readAt: value.readAt && typeof value.readAt === "object" ? value.readAt : {}',
+                      SOURCE)
+        self.assertIn("readAt: {}", SOURCE)
+        # Older stamps can never be shown again, so saving prunes them.
+        saved = re.search(r"function saveLocal\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(saved)
+        self.assertIn("pruneReadAt();", saved.group(1))
+        self.assertIn("function pruneReadAt()", SOURCE)
+        # The runtime stores and bounds the same map; no second document, no
+        # second channel.
+        self.assertIn("ReadAt map[string]int64", STORE_GO)
+        self.assertIn('json:"readAt"', STORE_GO)
+        self.assertIn("len(local.Flagged)+len(local.Snoozed)+len(local.ReadAt)", STORE_GO)
+        self.assertIn("已读时间无效", STORE_GO)
+        self.assertIn("for key := range local.ReadAt", MAIN)
+
     def test_a_letter_fetched_after_a_quick_switch_still_updates_its_row(self) -> None:
         # Switching to the next row before the first fetch answers used to
         # drop the first letter's flags with the stale reader token. The answer
@@ -711,15 +843,18 @@ class PageTests(unittest.TestCase):
         self.assertIn("state.accounts.length < 2", SOURCE)
         self.assertIn('ask("unread")', SOURCE)
         self.assertIn('case "unread":', MAIN)
-        self.assertIn("function refreshUnreadAll(", SOURCE)
+        self.assertIn("function refreshMerged(", SOURCE)
         self.assertIn("function openMergedMessage(", SOURCE)
         body = re.search(r"func \(r \*repository\) unread\(.*?\n\}", MAIN, re.S)
         self.assertIsNotNone(body)
         # The view is read from the cache and never opens a connection.
         self.assertIn("r.caches(ctx)", body.group(0))
+        self.assertIn("cacheViews(accounts, caches", body.group(0))
         self.assertNotIn("connect(", body.group(0))
-        # A mailbox with nothing unread contributes no group.
-        self.assertIn("if len(messages) == 0 {", body.group(0))
+        # A mailbox with nothing to contribute is left out.
+        views = re.search(r"func cacheViews\(.*?\n\}", MAIN, re.S)
+        self.assertIsNotNone(views)
+        self.assertIn("if len(messages) == 0 {", views.group(0))
 
     def test_opening_the_unread_view_syncs_the_mailboxes_it_covers(self) -> None:
         # Clicking 全部未读 asks for the latest mail, not only for the cache:
@@ -732,33 +867,34 @@ class PageTests(unittest.TestCase):
             r"function openAllUnread\(\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(opened)
         body = opened.group(1)
-        self.assertEqual(body.count("refreshUnreadAll()"), 1)
-        self.assertLess(body.index("loadUnread()"), body.index("refreshUnreadAll()"))
+        self.assertIn('enterMerged("allUnread");', body)
+        self.assertEqual(body.count("refreshMerged()"), 1)
+        self.assertLess(body.index("loadUnread()"), body.index("refreshMerged()"))
         self.assertRegex(
             body,
             r"loadUnread\(\)\.then\(function \(\) \{\s*"
-            r'if \(state\.scope === "allUnread"\) refreshUnreadAll\(\);')
+            r'if \(state\.scope === "allUnread"\) refreshMerged\(\);')
         # The scope is the accounts the merged view covers — all of them, not
         # just the open mailbox — and each is fetched through the one existing
         # sync action, in turn, with the progress the band shows.
         refresh = re.search(
-            r"function refreshUnreadAll\(\) \{(.*?)\n  \}", SOURCE, re.S)
+            r"function refreshMerged\(\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(refresh)
         synced = refresh.group(1)
         self.assertIn("var accounts = state.accounts.slice();", synced)
         self.assertEqual(synced.count('ask("sync", { id: entry.id })'), 1)
         self.assertIn(
             '"正在收取 " + (index + 1) + "/" + accounts.length', synced)
-        self.assertIn("state.unreadRefreshing = true;", synced)
+        self.assertIn("state.mergedRefreshing = true;", synced)
         # A failed mailbox keeps the rows it last contributed: only a
         # successful answer replaces them, and the failure is reported while
         # the other mailboxes keep being fetched.
         fetch = synced.split('ask("sync", { id: entry.id })')[1]
         self.assertLess(
-            fetch.index("replaceUnreadGroup(entry, data.messages"),
+            fetch.index("replaceUnreadGroup(entry, messages)"),
             fetch.index(".catch("))
         self.assertIn("failed.push(accountLabel(entry)", fetch)
-        self.assertIn("state.unreadError = failed.length === 0", synced)
+        self.assertIn("state.mergedError = failed.length === 0", synced)
         self.assertIn("toast(", synced)
 
     def test_reading_a_merged_row_leaves_the_view_where_it_is(self) -> None:
@@ -801,7 +937,7 @@ class PageTests(unittest.TestCase):
         # it; the reader follows the row the person chose.
         synced = re.search(r"function sync\(\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(synced)
-        self.assertIn('if (state.scope !== "allUnread") {', synced.group(1))
+        self.assertIn('if (state.scope === "account") {', synced.group(1))
         self.assertIn("state.readerState = \"idle\";", synced.group(1))
 
     def test_a_slow_answer_never_paints_another_mailbox(self) -> None:
@@ -860,9 +996,9 @@ class PageTests(unittest.TestCase):
         self.assertIsNotNone(rows)
         self.assertNotIn("message.seen ||", rows.group(1))
         self.assertIn("laterIn(group.account, message.uid)", rows.group(1))
-        self.assertIn("state.unreadHeld", rows.group(1))
+        self.assertIn("state.mergedHeld", rows.group(1))
         node = re.search(
-            r"function unreadRowNode\(row\) \{(.*?)\n  \}", SOURCE, re.S)
+            r"function mergedRowNode\(row, read\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(node)
         self.assertIn('message.seen ? "row" : "row unread"', node.group(1))
         self.assertIn('if (!message.seen) side.appendChild(node("span", "dot"))',
@@ -874,20 +1010,20 @@ class PageTests(unittest.TestCase):
             r"function openMergedMessage\(accountId, uid\) \{(.*?)\n  \}",
             SOURCE, re.S)
         self.assertIsNotNone(opened)
-        self.assertIn("state.unreadSelectedKey = mergedKey(accountId, uid)",
+        self.assertIn("state.mergedSelectedKey = mergedKey(accountId, uid)",
                       opened.group(1))
         self.assertIn("function holdUnread(accountId, message)", SOURCE)
         self.assertIn("holdUnread(state.accountId, merged)", SOURCE)
-        self.assertIn("state.unreadHeld = {};", SOURCE)
+        self.assertIn("state.mergedHeld = {};", SOURCE)
         # Counts follow what is still unread, not the held rows.
         self.assertIn("function unreadCount(rows)", SOURCE)
         self.assertIn("unreadCount(unreadRows())", SOURCE)
-        self.assertIn("var unread = unreadCount(rows);", SOURCE)
+        self.assertIn("today ? rows.length : unreadCount(rows)", SOURCE)
         # Escape closes the letter first and only then leaves the view; it
         # never opens (and so reads) a letter on the way out.
         self.assertIn('if (state.readerState !== "idle") { clearReader(); return; }',
                       SOURCE)
-        left = re.search(r"function closeAllUnread\(\) \{(.*?)\n  \}",
+        left = re.search(r"function closeMerged\(\) \{(.*?)\n  \}",
                         SOURCE, re.S)
         self.assertIsNotNone(left)
         self.assertNotIn("openMessage(", left.group(1))

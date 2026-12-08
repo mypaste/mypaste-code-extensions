@@ -32,7 +32,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.2.12"
+const Version = "1.3.0"
 
 const (
 	commandRequest = "mail.call"
@@ -170,6 +170,10 @@ type answer struct {
 	// with the letters that window saw without the seen flag. Mailboxes with
 	// nothing unread are left out.
 	Unread []unreadView `json:"unread,omitempty"`
+	// Windows is every mailbox's whole cached window. 今天已读 filters it by
+	// the page's local read times; the page keeps it typed and never sees a
+	// path. Mailboxes that have never been synced are left out.
+	Windows []unreadView `json:"windows,omitempty"`
 	// Fetched counts the messages this sync downloaded: zero means the window
 	// was already current and only flags moved. Skipped counts the older ones
 	// of a burst too wide for the window; they stay on the server.
@@ -259,6 +263,8 @@ func dispatch(ctx context.Context, repo *repository, asked request) (answer, err
 		return repo.older(ctx, asked.ID)
 	case "unread":
 		return repo.unread(ctx)
+	case "windows":
+		return repo.windows(ctx)
 	case "message":
 		return repo.message(ctx, asked.ID, asked.UID)
 	case "translate":
@@ -505,6 +511,13 @@ func (r *repository) removeAccount(ctx context.Context, id string) (answer, erro
 		for key := range local.Snoozed {
 			if strings.HasPrefix(key, prefix) {
 				delete(local.Snoozed, key)
+			}
+		}
+		// The read times belong to the mailbox just as the flags do; a removed
+		// account must not leave rows in 今天已读.
+		for key := range local.ReadAt {
+			if strings.HasPrefix(key, prefix) {
+				delete(local.ReadAt, key)
 			}
 		}
 		if raw, encodeErr := store.EncodeLocal(local); encodeErr == nil {
@@ -981,12 +994,38 @@ func (r *repository) unread(ctx context.Context) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
+	return answer{OK: true, Unread: cacheViews(accounts, caches, func(entry store.Message) bool {
+		return !entry.Seen
+	})}, nil
+}
+
+// windows answers 今天已读 with every mailbox's whole cached window. The page
+// owns the read times — they are local marks — so the runtime cannot do the
+// filtering; it only hands over the letters the last sync left, without
+// opening a connection. This answer is larger than the unread one, which is
+// why it has an action of its own instead of riding along on every merged
+// view.
+func (r *repository) windows(ctx context.Context) (answer, error) {
+	accounts, err := r.accounts(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	caches, err := r.caches(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	return answer{OK: true, Windows: cacheViews(accounts, caches, nil)}, nil
+}
+
+// cacheViews groups the cached windows by mailbox, keeping the letters keep
+// accepts and leaving out a mailbox that contributes none.
+func cacheViews(accounts []store.Account, caches map[string]store.Cache, keep func(store.Message) bool) []unreadView {
 	views := make([]unreadView, 0, len(accounts))
 	for _, account := range accounts {
 		cache := caches[account.ID]
 		messages := make([]messageView, 0, len(cache.Messages))
 		for _, entry := range cache.Messages {
-			if entry.Seen {
+			if keep != nil && !keep(entry) {
 				continue
 			}
 			messages = append(messages, viewOf(entry))
@@ -999,7 +1038,7 @@ func (r *repository) unread(ctx context.Context) (answer, error) {
 			Messages: messages,
 		})
 	}
-	return answer{OK: true, Unread: views}, nil
+	return views
 }
 
 // folder is the part of the IMAP client a fetch reads: what the server lists,

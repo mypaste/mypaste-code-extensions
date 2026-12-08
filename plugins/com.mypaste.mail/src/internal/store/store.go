@@ -136,6 +136,12 @@ type Prefs struct {
 type Local struct {
 	Flagged map[string]bool  `json:"flagged"`
 	Snoozed map[string]int64 `json:"snoozed"`
+	// ReadAt remembers when this machine last saw a letter become read, in
+	// milliseconds since the epoch. IMAP carries no read time, so this is the
+	// only "when" there is: the click that marked a letter, or the sync that
+	// first observed the server's flag. The page keeps it to the local day;
+	// the runtime only bounds it and clears the keys of a removed mailbox.
+	ReadAt map[string]int64 `json:"readAt"`
 }
 
 // DefaultPrefs is the reader before the person changes anything.
@@ -146,7 +152,10 @@ func DefaultPrefs() Prefs {
 
 // DefaultLocal is an empty set of marks.
 func DefaultLocal() Local {
-	return Local{Flagged: map[string]bool{}, Snoozed: map[string]int64{}}
+	return Local{
+		Flagged: map[string]bool{}, Snoozed: map[string]int64{},
+		ReadAt: map[string]int64{},
+	}
 }
 
 // Key names one message in the local marks.
@@ -492,6 +501,7 @@ func EncodePrefs(prefs Prefs) ([]byte, error) {
 type localJSON struct {
 	Flagged map[string]bool  `json:"flagged"`
 	Snoozed map[string]int64 `json:"snoozed"`
+	ReadAt  map[string]int64 `json:"readAt"`
 }
 
 // DecodeLocal reads the stored marks.
@@ -510,13 +520,16 @@ func DecodeLocal(raw []byte) (Local, error) {
 	if decoded.Snoozed != nil {
 		local.Snoozed = decoded.Snoozed
 	}
+	if decoded.ReadAt != nil {
+		local.ReadAt = decoded.ReadAt
+	}
 	return NormalizeLocal(local)
 }
 
 // NormalizeLocal validates and copies the page's marks.
 func NormalizeLocal(local Local) (Local, error) {
 	clean := DefaultLocal()
-	if len(local.Flagged)+len(local.Snoozed) > MaxLocalEntries {
+	if len(local.Flagged)+len(local.Snoozed)+len(local.ReadAt) > MaxLocalEntries {
 		return Local{}, fmt.Errorf("本地标记最多 %d 条", MaxLocalEntries)
 	}
 	for key, value := range local.Flagged {
@@ -537,6 +550,17 @@ func NormalizeLocal(local Local) (Local, error) {
 			return Local{}, errors.New("稍后提醒的时间无效")
 		}
 		clean.Snoozed[key] = value
+	}
+	for key, value := range local.ReadAt {
+		if !validLocalKey(key) {
+			return Local{}, errors.New("本地标记的键无效")
+		}
+		// A read time is a past moment, but a clock that is a little ahead is
+		// no reason to refuse the mark; the page prunes it at the local day.
+		if value < 1_000_000_000_000 || value > 4_000_000_000_000 {
+			return Local{}, errors.New("已读时间无效")
+		}
+		clean.ReadAt[key] = value
 	}
 	encoded, err := EncodeLocal(clean)
 	if err != nil {
@@ -566,13 +590,16 @@ func validLocalKey(key string) bool {
 	return uid > 0
 }
 
-// EncodeLocal writes the two maps.
+// EncodeLocal writes the three maps.
 func EncodeLocal(local Local) ([]byte, error) {
 	if local.Flagged == nil {
 		local.Flagged = map[string]bool{}
 	}
 	if local.Snoozed == nil {
 		local.Snoozed = map[string]int64{}
+	}
+	if local.ReadAt == nil {
+		local.ReadAt = map[string]int64{}
 	}
 	return json.Marshal(local)
 }

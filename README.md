@@ -961,10 +961,12 @@ registration carries that too; it rides in the archive like gcloud's does, and
 PKCE with the loopback redirect stays what actually protects the exchange. Google's `https://mail.google.com/` scope needs
 a verified app — while an app sits in Testing its refresh tokens last seven
 days, so the account has to sign in again weekly until verification. The shelves are
-来信 / 待读 / 通知 / 稍后 / 标星; the last two are local marks in `local.json`
+来信 / 待读 / 通知 / 稍后 / 标星; 稍后 and 标星 are local marks in `local.json`
 keyed by account and UID, not server folders, so a shelf never moves mail on
-the server. With two or more mailboxes the rail grows 全部未读: one list of
-every mailbox's unread letters, each row naming the mailbox it came from.
+the server. Two scopes sit below the shelves rather than inside one mailbox's
+list: 今天已读, which covers every mailbox there is — one is enough — and, with
+two or more mailboxes, 全部未读: one list of every mailbox's unread letters,
+each row naming the mailbox it came from.
 Entering the view paints the cached rows at once, then syncs every mailbox it
 covers in turn over the same channel an open mailbox uses, with the progress
 in the band; a mailbox that fails keeps the rows it last contributed and the
@@ -984,6 +986,34 @@ move, and a right-click on any row opens the same choices. A move is one
 exactly the moved UIDs so nothing else flagged `\Deleted` is swept; a server
 with neither is refused. Folder names come from `LIST` and are decoded from
 modified UTF-7, and the special folders sort first.
+今天已读 is the only view that records a time, and the only one that merges
+every mailbox by design. IMAP carries no read timestamp — a letter is either
+`\Seen` or not — so the page keeps `readAt` in the same `local.json`: one
+millisecond stamp per account and UID. It is written when a letter becomes read
+here (opening it with 「打开即已读」, U, or a batch 已读) and when a sync finds the
+server's flag on a letter this machine still had as unread — for the open
+mailbox, or for any mailbox a merged refresh fetches, because the window the
+page held before the answer is what makes the change visible. It is deleted
+when the letter goes back to unread (U, a batch 未读, or a sync that reports
+another device's change). A letter first loaded as already read gets no stamp:
+the view answers what was read today, not what happened to be old mail inside
+the window. "Today" is the machine's local calendar day; the document is pruned
+to that day on every save, so it cannot grow into a history, and it holds only
+the stamp, never a body, subject or preview.
+
+Because the filter is a local mark, the runtime cannot answer this view by
+itself. A `windows` action hands the page every mailbox's whole cached window —
+read letters included — from the same `cache.json` a sync writes, over the same
+command channel; it opens no connection, and it is a separate action only
+because its answer is larger than the unread one. Entering 今天已读 paints those
+windows at once and then refreshes every mailbox in turn, exactly as 全部未读
+does, so a letter read on another device appears with the moment this machine
+saw it. Rows merge all mailboxes, are ordered by read time newest first, show
+the clock they were read at, name their mailbox and open in it; marking a
+letter unread again leaves the list at once. The view lists the loaded windows,
+so mail older than them is not fetched just to fill a day; removing a mailbox
+clears its stamps in the runtime, and the page drops its window when the
+account list reloads.
 J K move, Enter opens, U toggles read, F stars, S snoozes an hour, until
 09:00 the next morning or a week, `/` filters the loaded page by sender,
 subject and preview, R fetches again, and Escape closes the sheet. The

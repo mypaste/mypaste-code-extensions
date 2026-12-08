@@ -180,7 +180,8 @@ func TestLoadDefaults(t *testing.T) {
 	if reply.Prefs == nil || reply.Prefs.Limit != 40 || !reply.Prefs.Preview {
 		t.Errorf("prefs = %+v", reply.Prefs)
 	}
-	if reply.Local == nil || reply.Local.Flagged == nil || reply.Local.Snoozed == nil {
+	if reply.Local == nil || reply.Local.Flagged == nil || reply.Local.Snoozed == nil ||
+		reply.Local.ReadAt == nil {
 		t.Errorf("local = %+v", reply.Local)
 	}
 }
@@ -280,9 +281,10 @@ func TestRemoveAccountClearsItsMarks(t *testing.T) {
 		"local": map[string]any{
 			"flagged": map[string]bool{key: true},
 			"snoozed": map[string]int64{key: 1_800_000_000_000},
+			"readAt":  map[string]int64{key: 1_800_000_123_000},
 		},
 	})
-	if !saved.OK || !saved.Local.Flagged[key] {
+	if !saved.OK || !saved.Local.Flagged[key] || saved.Local.ReadAt[key] != 1_800_000_123_000 {
 		t.Fatalf("local save = %+v", saved)
 	}
 	removed, _ := invoke(t, host, map[string]any{"action": "account.remove", "id": id})
@@ -290,7 +292,8 @@ func TestRemoveAccountClearsItsMarks(t *testing.T) {
 		t.Fatalf("remove = %+v", removed)
 	}
 	loaded, _ := invoke(t, host, map[string]any{"action": "load"})
-	if loaded.Local == nil || len(loaded.Local.Flagged) != 0 || len(loaded.Local.Snoozed) != 0 {
+	if loaded.Local == nil || len(loaded.Local.Flagged) != 0 || len(loaded.Local.Snoozed) != 0 ||
+		len(loaded.Local.ReadAt) != 0 {
 		t.Errorf("marks survived the removal: %+v", loaded.Local)
 	}
 }
@@ -384,6 +387,54 @@ func TestUnreadMergesEachMailboxWindow(t *testing.T) {
 	// connection or touch the network.
 	if len(host.networked) != 0 {
 		t.Errorf("the merged view went to the network: %+v", host.networked)
+	}
+}
+
+// 今天已读 is merged across every mailbox, so the page needs each mailbox's
+// whole window — read letters included — not just its unread ones.
+func TestWindowsCarryEachMailboxWholeWindow(t *testing.T) {
+	host := newHost(t)
+	first := store.AccountID("imap.example.com", "first@example.com")
+	second := store.AccountID("imap.example.com", "second@example.com")
+	accounts, err := store.EncodeAccounts([]store.Account{
+		{ID: first, Name: "工作", Address: "first@example.com",
+			Host: "imap.example.com", Username: "first@example.com"},
+		{ID: second, Address: "second@example.com",
+			Host: "imap.example.com", Username: "second@example.com"},
+	})
+	if err != nil {
+		t.Fatalf("encode accounts: %v", err)
+	}
+	host.files["accounts.json"] = accounts
+	caches, err := store.EncodeCaches(map[string]store.Cache{
+		first: {Messages: []store.Message{
+			{UID: 9, Subject: "读过的", Seen: true},
+			{UID: 8, Subject: "没读的", Seen: false},
+		}},
+		second: {Messages: []store.Message{{UID: 2, Subject: "也读过", Seen: true}}},
+	})
+	if err != nil {
+		t.Fatalf("encode caches: %v", err)
+	}
+	host.files["cache.json"] = caches
+	reply, _ := invoke(t, host, map[string]any{"action": "windows"})
+	if !reply.OK {
+		t.Fatalf("windows = %+v", reply)
+	}
+	if len(reply.Windows) != 2 {
+		t.Fatalf("windows = %+v", reply.Windows)
+	}
+	if group := reply.Windows[0]; group.Account != first || len(group.Messages) != 2 ||
+		group.Messages[0].UID != 9 || !group.Messages[0].Seen ||
+		group.Messages[1].UID != 8 || group.Messages[1].Seen {
+		t.Errorf("first window = %+v", group)
+	}
+	if group := reply.Windows[1]; group.Account != second ||
+		len(group.Messages) != 1 || !group.Messages[0].Seen {
+		t.Errorf("second window = %+v", group)
+	}
+	if len(host.networked) != 0 {
+		t.Errorf("the window answer went to the network: %+v", host.networked)
 	}
 }
 
