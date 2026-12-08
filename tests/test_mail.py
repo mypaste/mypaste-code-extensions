@@ -574,6 +574,69 @@ class PageTests(unittest.TestCase):
         self.assertIn("readClock(row.account, message.uid)", SOURCE)
         self.assertIn("今天还没有读过信", SOURCE)
 
+    def test_the_overview_replaces_the_notice_shelf(self) -> None:
+        # 概览 is a statistics page, not a shelf: 通知 leaves the rail, while
+        # the per-letter notice classification stays for the reader and the
+        # overview's counts.
+        shelves = re.search(r"var SHELVES = \[(.*?)\n  \];", SOURCE, re.S)
+        self.assertIsNotNone(shelves)
+        self.assertNotIn('id: "notice"', shelves.group(1))
+        match = re.search(
+            r"function matchesShelf\(message, shelf\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(match)
+        self.assertNotIn('"notice"', match.group(1))
+        self.assertIn("appendOverviewShelf", SOURCE)
+        self.assertIn('node("span", "shelf-name", "概览")', SOURCE)
+        self.assertIn("var OVERVIEW_AFTER = \"unread\";", SOURCE)
+        self.assertNotIn("没有通知类的邮件", SOURCE)
+        self.assertIn('message.notice ? "来信 · 通知" : "来信"', SOURCE)
+
+    def test_the_overview_counts_the_loaded_windows(self) -> None:
+        # The page answers both scopes from data it already holds: the open
+        # mailbox's live window and every mailbox's cached window. It never
+        # fetches a mailbox of its own, and it says the numbers are the
+        # loaded window, not the server's mailbox.
+        entries = re.search(
+            r"function overviewEntries\(all\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(entries)
+        self.assertIn("state.windows[accountId]", entries.group(1))
+        self.assertIn("state.messages", entries.group(1))
+        self.assertIn("state.accountId", entries.group(1))
+        self.assertIn("state.overviewAll", SOURCE)
+        self.assertIn('id="overview-single"', SOURCE)
+        self.assertIn('id="overview-every"', SOURCE)
+        self.assertIn("function setOverviewScope(all) {", SOURCE)
+        self.assertIn('if (state.scope === "overview") { renderOverview(); return; }',
+                      SOURCE)
+        # The page owns up to its window: scrolling or a fetch grows it.
+        self.assertIn("不是服务器上的总数", SOURCE)
+        self.assertIn("窗口随之增长", SOURCE)
+        opened = re.search(r"function openOverview\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        self.assertIn('enterMerged("overview")', opened.group(1))
+        self.assertIn("loadWindows()", opened.group(1))
+        self.assertNotIn("refreshMerged", opened.group(1))
+        refreshed = re.search(
+            r"function refreshOverview\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(refreshed)
+        self.assertIn("loadWindows()", refreshed.group(1))
+        self.assertNotIn("sync(", refreshed.group(1))
+        # Tiles, rings, the 30-day chart, senders, rhythm and the per-mailbox
+        # list are all drawn by the page.
+        for marker in ("statTile(", "ringBlock(", "daysCard(", "overviewSenders(",
+                       "rhythmCard(", "accountsCard("):
+            self.assertIn(marker, SOURCE)
+        self.assertIn('arc.setAttribute("pathLength", "100")', SOURCE)
+        self.assertIn("近 30 天到达", SOURCE)
+        self.assertIn("主要发件人", SOURCE)
+        self.assertIn("按地址合并 · 共 ", SOURCE)
+        # The sender rows stay level with the rhythm card at the default window.
+        self.assertIn("overviewSenders(rows, 3)", SOURCE)
+        self.assertIn("function overviewRhythm(rows) {", SOURCE)
+        # Reading keys do not act on a page that has no rows.
+        self.assertIn('if (state.scope === "overview") {', SOURCE)
+        self.assertIn("概览 is a read-only page", SOURCE)
+
     def test_the_first_sync_sees_the_window_it_replaces(self) -> None:
         # A letter another device read since the cached window was written is
         # only a transition against that window. The boot sync therefore waits

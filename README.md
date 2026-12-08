@@ -927,7 +927,7 @@ folders (`folders`), a move between folders (`move`) and the local marks
 speaks IMAP: TLS on 993 to Gmail, QQ, 163, Outlook, iCloud or a custom server,
 `BODY.PEEK` for both the header fields and the text, so the read flag only
 moves when someone acts: opening an unread letter flips its row, its badge and
-the 来信 / 待读 / 通知 counts on the click (the default preference "mark read on
+the 来信 / 待读 counts on the click (the default preference "mark read on
 open"), a letter that is already cached gets its own batched
 `UID STORE +FLAGS.SILENT`, and a refusal puts the flag back; U toggles it back.
 A shelf keeps the rows it showed for the whole visit: reading, starring or
@@ -961,9 +961,10 @@ registration carries that too; it rides in the archive like gcloud's does, and
 PKCE with the loopback redirect stays what actually protects the exchange. Google's `https://mail.google.com/` scope needs
 a verified app — while an app sits in Testing its refresh tokens last seven
 days, so the account has to sign in again weekly until verification. The shelves are
-来信 / 待读 / 通知 / 稍后 / 标星; 稍后 and 标星 are local marks in `local.json`
+来信 / 待读 / 稍后 / 标星; 稍后 and 标星 are local marks in `local.json`
 keyed by account and UID, not server folders, so a shelf never moves mail on
-the server. Two scopes sit below the shelves rather than inside one mailbox's
+the server. 概览 (Overview), the statistics page described below, sits between
+待读 and 稍后. Two scopes sit below the shelves rather than inside one mailbox's
 list: 今天已读, which covers every mailbox there is — one is enough — and, with
 two or more mailboxes, 全部未读: one list of every mailbox's unread letters,
 each row naming the mailbox it came from.
@@ -1014,6 +1015,24 @@ letter unread again leaves the list at once. The view lists the loaded windows,
 so mail older than them is not fetched just to fill a day; removing a mailbox
 clears its stamps in the runtime, and the page drops its window when the
 account list reloads.
+
+概览 (Overview) is the statistics page that took 通知's place between 待读 and
+稍后. It counts only what the page already holds — the open mailbox's live
+window, or every mailbox's cached window — and never fetches on its own:
+entering it re-reads the `windows` answer and R does the same, so no number
+costs a connection. The page says so beneath the charts: the figures describe
+the loaded window, which grows as the list is scrolled or a fetch lands, not
+the server's mailbox. Four tiles give the window's letters, unread, arrivals
+today and arrivals in the last seven days; two SVG rings split read/unread and
+notice/ordinary; a CSS bar chart stacks 30 days of arrivals by ordinary and
+notice; the window's three most frequent senders merge by address, with the
+total sender count beside the heading; a weekday-by-3-hour heatmap covers
+eight weeks; and a per-mailbox list gives each mailbox's window, unread and
+today's arrivals. With two or more mailboxes a 当前邮箱 / 全部邮箱 switch
+chooses between the open mailbox and every mailbox with a cached window. The
+charts are plain CSS and SVG, with no chart library. 通知 remains a per-letter
+classification — named in the reader's eyebrow and counted by 概览 — but it is
+no longer a shelf.
 J K move, Enter opens, U toggles read, F stars, S snoozes an hour, until
 09:00 the next morning or a week, `/` filters the loaded page by sender,
 subject and preview, R fetches again, and Escape closes the sheet. The

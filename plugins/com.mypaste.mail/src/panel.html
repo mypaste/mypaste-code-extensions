@@ -836,6 +836,220 @@
     font-size: 11px; color: var(--ink-soft); line-height: 1.85;
   }
 
+  /* ---- overview: the window's statistics ------------------------------ */
+  .mail.overview-mode {
+    grid-template-columns: 172px minmax(0, 1fr);
+    grid-template-areas: "rail overview";
+  }
+  .mail.overview-mode .list-pane,
+  .mail.overview-mode .reader { display: none; }
+  .overview {
+    grid-area: overview;
+    min-width: 0; min-height: 0; overflow-y: auto;
+    padding: 14px 22px 4px;
+  }
+  .overview-head {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 12px; margin-bottom: 10px;
+  }
+  .overview-title {
+    margin: 2px 0 0;
+    font-family: var(--font-display);
+    font-size: 22px; font-weight: 500; line-height: 1.2;
+  }
+  .ov-seg {
+    display: flex; gap: 2px; padding: 2px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface-raised);
+  }
+  .ov-seg button {
+    height: 26px; padding: 0 10px;
+    border: 0; border-radius: var(--radius-xs);
+    background: transparent; color: var(--ink-soft);
+    font-size: 11.5px; cursor: pointer;
+  }
+  .ov-seg button:hover { color: var(--ink); }
+  .ov-seg button.on { background: var(--wash); color: var(--ink); }
+  .ov-stats {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px; margin-bottom: 6px;
+  }
+  .ov-stat {
+    padding: 5px 12px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: var(--surface-raised);
+  }
+  .ov-stat-label {
+    margin: 0;
+    font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+  .ov-stat-value {
+    margin: 2px 0 0;
+    font-size: 22px; font-weight: 500; line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .ov-stat-note { margin: 2px 0 0; font-size: 10.5px; color: var(--ink-soft); }
+  .ov-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    grid-template-areas: "days compose" "rhythm senders" "accounts accounts";
+    gap: 8px; align-items: start;
+  }
+  .ov-card {
+    min-width: 0; padding: 9px 12px 8px;
+    border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: var(--surface-raised);
+  }
+  .ov-card-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 8px; margin-bottom: 8px;
+  }
+  .ov-card-head h3 { margin: 0; font-size: 12.5px; font-weight: 600; }
+  .ov-card-note {
+    font-family: var(--font-mono); font-size: 9.5px;
+    color: var(--ink-soft); text-align: right;
+  }
+  .ov-days-card { grid-area: days; }
+  .ov-compose-card { grid-area: compose; }
+  .ov-rhythm-card { grid-area: rhythm; }
+  .ov-senders-card { grid-area: senders; }
+  .ov-accounts-card { grid-area: accounts; }
+  .ov-days {
+    display: flex; align-items: flex-end; gap: 2px;
+    height: 70px; padding-top: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .ov-day { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; }
+  .ov-day-bar {
+    position: relative; width: 100%;
+    border-radius: var(--radius-xs);
+    background: color-mix(in srgb, var(--accent) 26%, transparent);
+  }
+  .ov-day-bar.empty { background: var(--wash); height: 2px; }
+  .ov-day-notice {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    border-radius: var(--radius-xs); background: var(--success);
+  }
+  .ov-axis { display: flex; gap: 2px; margin-top: 4px; }
+  .ov-axis span {
+    flex: 1; min-width: 0;
+    font-family: var(--font-mono); font-size: 8.5px;
+    color: var(--ink-soft); text-align: center; white-space: nowrap;
+  }
+  .ov-legend {
+    display: flex; flex-wrap: wrap; gap: 3px 12px;
+    margin-top: 7px; font-size: 10.5px; color: var(--ink-soft);
+  }
+  .ov-key { display: inline-flex; align-items: center; gap: 5px; }
+  .ov-key i {
+    width: 8px; height: 8px;
+    border-radius: var(--radius-xs); background: var(--line-strong);
+  }
+  .ov-key i.plain { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+  .ov-key i.notice { background: var(--success); }
+  .ov-key i.unread { background: var(--accent); }
+  .ov-key b { color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .ov-rings { display: flex; align-items: center; justify-content: space-around; gap: 12px; }
+  .ov-ring-block {
+    display: flex; flex-direction: column; align-items: center;
+    gap: 4px; min-width: 0;
+  }
+  .ov-ring-wrap { position: relative; width: 72px; height: 72px; }
+  .ov-ring { width: 72px; height: 72px; transform: rotate(-90deg); }
+  .ov-ring circle { fill: none; stroke-width: 6; }
+  .ov-ring .track { stroke: var(--line); }
+  .ov-ring .unread { stroke: var(--accent); }
+  .ov-ring .read, .ov-ring .plain { stroke: var(--line-strong); }
+  .ov-ring .notice { stroke: var(--success); }
+  .ov-ring-center {
+    position: absolute; inset: 0;
+    display: grid; place-items: center; text-align: center;
+  }
+  .ov-ring-center strong {
+    display: block; font-size: 15px; font-weight: 500; line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+  .ov-ring-center span { display: block; font-size: 9px; color: var(--ink-soft); }
+  .ov-ring-label { margin: 0; font-size: 10.5px; color: var(--ink-soft); }
+  .ov-senders { list-style: none; margin: 0; padding: 0; }
+  .ov-sender {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px 10px; padding: 3px 2px;
+  }
+  .ov-sender + .ov-sender { border-top: 1px solid var(--line); }
+  .ov-sender-name {
+    font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ov-sender-count {
+    font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--ink-soft); font-variant-numeric: tabular-nums;
+  }
+  .ov-sender-addr {
+    grid-column: 1 / -1;
+    font-family: var(--font-mono); font-size: 9.5px;
+    color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ov-sender-bar {
+    grid-column: 1 / -1; height: 3px; margin-top: 1px;
+    border-radius: var(--radius-pill); background: var(--wash); overflow: hidden;
+  }
+  .ov-sender-bar i {
+    display: block; height: 100%;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  .ov-empty { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-soft); }
+  .ov-accounts { display: flex; flex-direction: column; }
+  .ov-account {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr) repeat(3, auto);
+    align-items: center; gap: 10px;
+    padding: 4px 2px;
+  }
+  .ov-account + .ov-account { border-top: 1px solid var(--line); }
+  .ov-account-mark {
+    display: inline-grid; place-items: center;
+    width: 26px; height: 26px;
+    border: 1px solid var(--line); border-radius: 50%;
+    color: var(--ink-soft); font-size: 10.5px; line-height: 1;
+  }
+  .ov-account-id { min-width: 0; }
+  .ov-account-name {
+    display: block; font-size: 11.5px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ov-account-addr {
+    display: block;
+    font-family: var(--font-mono); font-size: 9.5px;
+    color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .ov-account-cell {
+    font-family: var(--font-mono); font-size: 10.5px;
+    color: var(--ink-soft); white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .ov-rhythm {
+    display: grid; grid-template-columns: 30px repeat(8, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .ov-rhythm-label {
+    font-family: var(--font-mono); font-size: 9px;
+    color: var(--ink-soft); line-height: 12px;
+  }
+  .ov-rhythm-cell { height: 12px; border-radius: var(--radius-xs); }
+  .ov-rhythm-cell.empty { background: var(--wash); }
+  .ov-rhythm-axis {
+    display: grid; grid-template-columns: 30px repeat(8, minmax(0, 1fr));
+    gap: 2px; margin-top: 4px;
+    font-family: var(--font-mono); font-size: 8.5px;
+    color: var(--ink-soft); text-align: center;
+  }
+  .ov-note {
+    margin: 2px 0 0;
+    font-size: 10.5px; line-height: 1.6; color: var(--ink-soft);
+  }
+
   /* ---- responsive ---------------------------------------------------- */
   @media (max-width: 880px) {
     .mail {
@@ -863,6 +1077,14 @@
     .shelf.on::before { display: none; }
     .reader-inner { padding: 0 24px 48px; }
     .brand-line { display: none; }
+    /* The statistics page keeps the rail as its top strip and gives the rest
+       of the window to the numbers. */
+    .mail.overview-mode {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: "rail" "overview";
+    }
+    .overview { padding: 14px 16px 20px; }
   }
   @media (max-width: 640px) {
     .mail {
@@ -874,6 +1096,11 @@
     .reader-inner { padding: 0 18px 40px; }
     .letter-subject { font-size: 20px; }
     .sync-note { display: none; }
+    .ov-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ov-grid {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "days" "compose" "rhythm" "senders" "accounts";
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
@@ -1081,6 +1308,22 @@
           </article>
         </div>
       </section>
+
+      <section class="overview" id="overview" hidden>
+        <header class="overview-head">
+          <div>
+            <p class="eyebrow">概览 · 窗口内数据</p>
+            <h2 class="overview-title" id="overview-title">邮箱概览</h2>
+          </div>
+          <div class="ov-seg" id="overview-seg" role="group" aria-label="统计范围" hidden>
+            <button type="button" id="overview-single">当前邮箱</button>
+            <button type="button" id="overview-every">全部邮箱</button>
+          </div>
+        </header>
+        <div class="ov-stats" id="ov-stats"></div>
+        <div class="ov-grid" id="ov-grid"></div>
+        <p class="ov-note" id="ov-note"></p>
+      </section>
     </section>
 
     <section class="view accounts" id="view-accounts" hidden>
@@ -1256,7 +1499,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.3.0</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.4.0</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1295,10 +1538,12 @@
   var SHELVES = [
     { id: "all", label: "来信" },
     { id: "unread", label: "待读" },
-    { id: "notice", label: "通知" },
     { id: "later", label: "稍后" },
     { id: "flagged", label: "标星" }
   ];
+  /* 概览 sits where 通知 used to: after 待读, before 稍后. It is not a shelf —
+     it counts windows instead of filtering one — so it is built beside them. */
+  var OVERVIEW_AFTER = "unread";
   var LIMITS = [20, 40, 60, 80, 100];
   /* Minutes between unattended fetches; 0 fetches only when asked. The set
      matches store.SyncIntervals, which is what the runtime accepts. */
@@ -1328,7 +1573,7 @@
 
   var state = {
     view: "loading",
-    version: "1.3.0",
+    version: "1.4.0",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
@@ -1358,10 +1603,14 @@
     // a row only leaves the list when the person leaves the shelf: a row
     // vanishing under the pointer would shift every row below it.
     shelfHeld: {},
-    // scope is "account" while the shelves filter the open mailbox, and
-    // "allUnread" or "todayRead" while a merged cross-mailbox view is on
-    // screen. The open mailbox still answers syncs under a merged view.
+    // scope is "account" while the shelves filter the open mailbox,
+    // "overview" while the statistics page is on screen, and "allUnread" or
+    // "todayRead" while a merged cross-mailbox view is on screen. The open
+    // mailbox still answers syncs under a merged view.
     scope: "account",
+    // overviewAll switches the statistics between the open mailbox and every
+    // mailbox with a cached window; it only ever reads those windows.
+    overviewAll: false,
     // unread is 全部未读's data: one bucket per mailbox with a fetched window.
     // It comes from the runtime's cache, so opening the view costs no network;
     // only an explicit refresh fetches the mailboxes.
@@ -1689,7 +1938,6 @@
     if (shelf === "later") return later;
     if (later) return false;
     if (shelf === "unread") return !message.seen;
-    if (shelf === "notice") return message.notice === true;
     if (shelf === "flagged") return isFlagged(message.uid);
     return true;
   }
@@ -1736,11 +1984,19 @@
 
   function renderBand() {
     var current = account();
-    els.bandAccount.textContent = state.scope !== "account" ? "全部邮箱" :
+    els.bandAccount.textContent = state.scope === "overview" ?
+      (state.overviewAll ? "全部邮箱" : (current ? current.address : "概览")) :
+      state.scope !== "account" ? "全部邮箱" :
       (current ? current.address : "通过 IMAP 直接读取");
     if (state.view !== "mail") {
       els.syncNote.textContent = "";
       els.syncNote.classList.remove("bad");
+      return;
+    }
+    if (state.scope === "overview") {
+      els.syncNote.classList.toggle("bad", !!state.mergedError);
+      els.syncNote.textContent = state.mergedError ? state.mergedError :
+        (state.mergedBusy ? "正在读取窗口…" : "窗口内数据 · 随滚动与收取增长");
       return;
     }
     if (state.scope !== "account") {
@@ -1771,6 +2027,9 @@
   }
 
   function renderShelves() {
+    var overview = state.scope === "overview";
+    els.viewMail.classList.toggle("overview-mode", overview);
+    els.overview.hidden = !overview;
     els.shelves.textContent = "";
     SHELVES.forEach(function (shelf) {
       var button = node("button", "shelf" +
@@ -1798,6 +2057,7 @@
         if (first) openMessage(first.uid); else clearReader();
       });
       els.shelves.appendChild(button);
+      if (shelf.id === OVERVIEW_AFTER) appendOverviewShelf();
     });
     // 今天已读 merges every mailbox there is — one is enough; 全部未读 only
     // makes sense with a second one to merge.
@@ -1807,6 +2067,17 @@
     els.allUnreadCount.textContent = unreadTotal() ? String(unreadTotal()) : "";
     els.todayRead.classList.toggle("on", state.scope === "todayRead");
     els.todayReadCount.textContent = todayTotal() ? String(todayTotal()) : "";
+  }
+
+  // appendOverviewShelf is the rail's 概览 entry: a destination, not a filter,
+  // so it carries no count of its own.
+  function appendOverviewShelf() {
+    var button = node("button", "shelf" + (state.scope === "overview" ? " on" : ""));
+    button.type = "button";
+    button.id = "overview-shelf";
+    button.appendChild(node("span", "shelf-name", "概览"));
+    button.addEventListener("click", function () { openOverview(); });
+    els.shelves.appendChild(button);
   }
 
   function renderAccountFoot() {
@@ -1821,6 +2092,7 @@
   /* ---- rendering: list ---------------------------------------------- */
 
   function renderList() {
+    if (state.scope === "overview") { renderOverview(); return; }
     // A merged view has its own rows, selection and foot; every line below
     // belongs to one mailbox's window.
     if (state.scope !== "account") { renderMergedList(); return; }
@@ -1854,7 +2126,6 @@
       if (state.query.trim()) emptyText = "没有找到匹配「" + state.query.trim() + "」的来信。";
       else if (state.syncing) emptyText = "正在收取…";
       else if (state.shelf === "unread") emptyText = "都读过了。新的来信会出现在这里。";
-      else if (state.shelf === "notice") emptyText = "没有通知类的邮件。验证码、回执与订单会归到这里。";
       else if (state.shelf === "later") emptyText = "没有稍后处理的书信。按 S 可以把一封信放到这里。";
       else if (state.shelf === "flagged") emptyText = "还没有标星的信。按 F 可以标记一封。";
       else emptyText = "收件箱是空的。";
@@ -2192,6 +2463,7 @@
   function loadWindows() {
     if (state.mergedRefreshing) return Promise.resolve();
     state.mergedBusy = true;
+    if (state.scope === "overview") renderBand();
     if (state.scope === "todayRead") { renderBand(); renderList(); }
     return ask("windows").then(function (data) {
       state.mergedBusy = false;
@@ -2208,17 +2480,432 @@
       state.windows = kept;
       if (state.scope === "todayRead") state.mergedError = "";
       renderShelves();
+      if (state.scope === "overview") renderBand();
       if (state.scope === "todayRead") { renderBand(); renderList(); }
     }).catch(function (error) {
       state.mergedBusy = false;
       state.mergedError = error && error.message ? error.message : "读取已读列表失败";
       renderBand();
       if (state.scope === "todayRead") renderList();
+      if (state.scope === "overview") renderList();
     });
   }
 
   function mergedRows() {
     return state.scope === "todayRead" ? todayRows() : unreadRows();
+  }
+
+  /* ---- 概览: the window's statistics ---------------------------------- */
+
+  // 概览 counts only what the runtime already holds: every mailbox's cached
+  // window, plus the open mailbox's live window, which paging older letters
+  // grows. It never fetches a mailbox of its own, so each number is honest
+  // about its scope — the loaded window, not the server's mailbox.
+  function overviewEntries(all) {
+    var rows = [];
+    var ids = all ? state.accounts.map(function (entry) { return entry.id; }) :
+      [state.accountId];
+    ids.forEach(function (accountId) {
+      if (!accountId) return;
+      var messages = accountId === state.accountId && state.messages.length ?
+        state.messages : (state.windows[accountId] || []);
+      messages.forEach(function (message) {
+        if (!message || typeof message.uid !== "number") return;
+        rows.push({ account: accountId, message: message });
+      });
+    });
+    return rows;
+  }
+
+  function formatCount(value) {
+    return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  }
+
+  // overviewWindowStart is local midnight, `days` days ago. Calendar arithmetic
+  // through Date keeps it right across a daylight-saving change.
+  function overviewWindowStart(days) {
+    var at = new Date();
+    return new Date(at.getFullYear(), at.getMonth(), at.getDate() - days).getTime();
+  }
+
+  function overviewTally(rows) {
+    var today = startOfDay(Date.now());
+    var week = overviewWindowStart(6);
+    var tally = { total: rows.length, unread: 0, today: 0, week: 0, notice: 0 };
+    rows.forEach(function (row) {
+      var message = row.message;
+      if (!message.seen) tally.unread += 1;
+      if (message.notice === true) tally.notice += 1;
+      var when = timeOf(message.date);
+      if (!when) return;
+      var day = startOfDay(when);
+      if (day === today) tally.today += 1;
+      if (day >= week) tally.week += 1;
+    });
+    return tally;
+  }
+
+  // overviewDayBuckets returns one bucket per local calendar day, oldest
+  // first, each counting its arrivals and how many of them read like machine
+  // mail.
+  function overviewDayBuckets(rows, days) {
+    var buckets = [];
+    var index = {};
+    for (var offset = days - 1; offset >= 0; offset -= 1) {
+      var at = new Date(overviewWindowStart(offset));
+      index[at.getTime()] = buckets.length;
+      buckets.push({
+        label: (at.getMonth() + 1) + "/" + at.getDate(),
+        total: 0, notice: 0
+      });
+    }
+    rows.forEach(function (row) {
+      var when = timeOf(row.message.date);
+      if (!when) return;
+      var slot = index[startOfDay(when)];
+      if (slot === undefined) return;
+      buckets[slot].total += 1;
+      if (row.message.notice === true) buckets[slot].notice += 1;
+    });
+    return buckets;
+  }
+
+  // overviewSenders merges senders by address, falling back to the display
+  // name for a letter whose header carried no address.
+  function overviewSenders(rows, limit) {
+    var groups = {};
+    var order = [];
+    rows.forEach(function (row) {
+      var from = row.message.from || {};
+      var address = (from.address || "").toLowerCase();
+      var key = address || (from.name || "").toLowerCase() || "?";
+      if (!groups[key]) {
+        groups[key] = {
+          name: from.name || from.address || "未知发件人",
+          address: from.address || "", count: 0
+        };
+        order.push(key);
+      }
+      groups[key].count += 1;
+    });
+    order.sort(function (left, right) {
+      var delta = groups[right].count - groups[left].count;
+      if (delta) return delta;
+      return groups[left].name < groups[right].name ? -1 : 1;
+    });
+    return order.slice(0, limit).map(function (key) { return groups[key]; });
+  }
+
+  // overviewRhythm counts the last eight weeks in 3-hour blocks, Monday
+  // first, so the week's shape is visible at a glance.
+  function overviewRhythm(rows) {
+    var buckets = [];
+    var max = 0;
+    for (var row = 0; row < 7; row += 1) {
+      buckets.push([0, 0, 0, 0, 0, 0, 0, 0]);
+    }
+    var since = overviewWindowStart(55);
+    rows.forEach(function (item) {
+      var when = timeOf(item.message.date);
+      if (!when || when < since) return;
+      var at = new Date(when);
+      var weekday = (at.getDay() + 6) % 7;
+      var slot = Math.min(7, Math.floor(at.getHours() / 3));
+      buckets[weekday][slot] += 1;
+      if (buckets[weekday][slot] > max) max = buckets[weekday][slot];
+    });
+    return { buckets: buckets, max: max };
+  }
+
+  function cardHead(title, note) {
+    var head = node("div", "ov-card-head");
+    head.appendChild(node("h3", "", title));
+    if (note) head.appendChild(node("span", "ov-card-note", note));
+    return head;
+  }
+
+  function statTile(label, value, note) {
+    var tile = node("div", "ov-stat");
+    tile.appendChild(node("p", "ov-stat-label", label));
+    tile.appendChild(node("p", "ov-stat-value", value));
+    tile.appendChild(node("p", "ov-stat-note", note));
+    return tile;
+  }
+
+  function legendKey(color, label, value) {
+    var item = node("span", "ov-key");
+    item.appendChild(node("i", color));
+    item.appendChild(document.createTextNode(label + " "));
+    if (value !== null && value !== undefined) {
+      item.appendChild(node("b", "", formatCount(value)));
+    }
+    return item;
+  }
+
+  // ringBlock draws one composition ring as SVG: a flat track plus one arc per
+  // segment, measured with pathLength so the dash maths stays in percent.
+  function ringBlock(title, segments, center, unit) {
+    var total = 0;
+    segments.forEach(function (segment) { total += segment.value; });
+    var block = node("div", "ov-ring-block");
+    var wrap = node("div", "ov-ring-wrap");
+    var svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ov-ring");
+    svg.setAttribute("viewBox", "0 0 42 42");
+    svg.setAttribute("aria-hidden", "true");
+    var track = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    track.setAttribute("class", "track");
+    track.setAttribute("cx", "21");
+    track.setAttribute("cy", "21");
+    track.setAttribute("r", "15.9155");
+    svg.appendChild(track);
+    var offset = 0;
+    segments.forEach(function (segment) {
+      if (!segment.value || !total) return;
+      var arc = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      arc.setAttribute("class", segment.color);
+      arc.setAttribute("cx", "21");
+      arc.setAttribute("cy", "21");
+      arc.setAttribute("r", "15.9155");
+      arc.setAttribute("pathLength", "100");
+      var share = segment.value / total * 100;
+      arc.setAttribute("stroke-dasharray", share + " " + (100 - share));
+      arc.setAttribute("stroke-dashoffset", String(-offset));
+      offset += share;
+      svg.appendChild(arc);
+    });
+    wrap.appendChild(svg);
+    var middle = node("div", "ov-ring-center");
+    middle.appendChild(node("strong", "", formatCount(center)));
+    middle.appendChild(node("span", "", unit));
+    wrap.appendChild(middle);
+    block.appendChild(wrap);
+    block.appendChild(node("p", "ov-ring-label", title));
+    return block;
+  }
+
+  function daysCard(rows) {
+    var card = node("section", "ov-card ov-days-card");
+    card.appendChild(cardHead("近 30 天到达", "每天新到 · 本机日期"));
+    var buckets = overviewDayBuckets(rows, 30);
+    var max = 1;
+    buckets.forEach(function (bucket) {
+      if (bucket.total > max) max = bucket.total;
+    });
+    var chart = node("div", "ov-days");
+    buckets.forEach(function (bucket) {
+      var column = node("div", "ov-day");
+      column.title = bucket.label + " · " + bucket.total + " 封" +
+        (bucket.notice ? "（通知 " + bucket.notice + "）" : "");
+      var bar = node("div", "ov-day-bar" + (bucket.total ? "" : " empty"));
+      if (bucket.total) {
+        bar.style.height = Math.max(3, Math.round(bucket.total / max * 100)) + "%";
+        if (bucket.notice) {
+          var notice = node("span", "ov-day-notice");
+          notice.style.height = Math.round(bucket.notice / bucket.total * 100) + "%";
+          bar.appendChild(notice);
+        }
+      }
+      column.appendChild(bar);
+      chart.appendChild(column);
+    });
+    card.appendChild(chart);
+    var axis = node("div", "ov-axis");
+    var last = buckets.length - 1;
+    buckets.forEach(function (bucket, index) {
+      /* A weekly label next to the final day collides with it; leave the last
+         few days to the closing label alone. */
+      var show = index === 0 || index === last ||
+        (index % 7 === 0 && last - index >= 4);
+      axis.appendChild(node("span", "", show ? bucket.label : ""));
+    });
+    card.appendChild(axis);
+    var legend = node("div", "ov-legend");
+    legend.appendChild(legendKey("plain", "普通", null));
+    legend.appendChild(legendKey("notice", "通知", null));
+    card.appendChild(legend);
+    return card;
+  }
+
+  function composeCard(tally) {
+    var card = node("section", "ov-card ov-compose-card");
+    card.appendChild(cardHead("构成", "窗口内占比"));
+    var rings = node("div", "ov-rings");
+    rings.appendChild(ringBlock("已读 / 未读", [
+      { value: tally.unread, color: "unread" },
+      { value: tally.total - tally.unread, color: "read" }
+    ], tally.total, "封"));
+    rings.appendChild(ringBlock("通知 / 普通", [
+      { value: tally.notice, color: "notice" },
+      { value: tally.total - tally.notice, color: "plain" }
+    ], tally.notice, "封通知"));
+    card.appendChild(rings);
+    var legend = node("div", "ov-legend");
+    legend.appendChild(legendKey("unread", "未读", tally.unread));
+    legend.appendChild(legendKey("plain", "已读", tally.total - tally.unread));
+    legend.appendChild(legendKey("notice", "通知", tally.notice));
+    card.appendChild(legend);
+    return card;
+  }
+
+  function rhythmCard(rows) {
+    var card = node("section", "ov-card ov-rhythm-card");
+    card.appendChild(cardHead("记录节律", "近 8 周 · 本机时间"));
+    var rhythm = overviewRhythm(rows);
+    var names = ["一", "二", "三", "四", "五", "六", "日"];
+    var grid = node("div", "ov-rhythm");
+    for (var row = 0; row < 7; row += 1) {
+      grid.appendChild(node("span", "ov-rhythm-label", "周" + names[row]));
+      for (var slot = 0; slot < 8; slot += 1) {
+        var value = rhythm.buckets[row][slot];
+        var cell = node("span", "ov-rhythm-cell" + (value ? "" : " empty"));
+        cell.title = "周" + names[row] + " " + (slot * 3) + "–" + (slot * 3 + 3) +
+          " 时 · " + value + " 封";
+        if (value) {
+          var share = rhythm.max ? value / rhythm.max : 0;
+          cell.style.background = "color-mix(in srgb, var(--accent) " +
+            Math.round(18 + share * 62) + "%, transparent)";
+        }
+        grid.appendChild(cell);
+      }
+    }
+    card.appendChild(grid);
+    var axis = node("div", "ov-rhythm-axis");
+    axis.appendChild(node("span", ""));
+    for (var cursor = 0; cursor < 8; cursor += 1) {
+      axis.appendChild(node("span", "",
+        cursor === 0 || cursor === 2 || cursor === 4 || cursor === 6 || cursor === 7 ?
+          String(cursor * 3) : ""));
+    }
+    card.appendChild(axis);
+    return card;
+  }
+
+  function sendersCard(rows) {
+    var card = node("section", "ov-card ov-senders-card");
+    /* Three rows keep the card level with the rhythm card at the default menu
+       window; the count in the note still says how many senders the window has. */
+    var senders = overviewSenders(rows, 3);
+    var total = overviewSenders(rows, 1000).length;
+    card.appendChild(cardHead("主要发件人", "按地址合并 · 共 " + total + " 位"));
+    if (!senders.length) {
+      card.appendChild(node("p", "ov-empty", "窗口里还没有信件。"));
+      return card;
+    }
+    var max = senders[0].count;
+    var list = node("ol", "ov-senders");
+    senders.forEach(function (sender) {
+      var item = node("li", "ov-sender");
+      item.appendChild(node("span", "ov-sender-name", sender.name));
+      item.appendChild(node("span", "ov-sender-count", formatCount(sender.count)));
+      if (sender.address) {
+        item.appendChild(node("span", "ov-sender-addr", sender.address));
+      }
+      var bar = node("span", "ov-sender-bar");
+      var fill = node("i");
+      fill.style.width = Math.max(4, Math.round(sender.count / max * 100)) + "%";
+      bar.appendChild(fill);
+      item.appendChild(bar);
+      list.appendChild(item);
+    });
+    card.appendChild(list);
+    return card;
+  }
+
+  function overviewAccountRows(all) {
+    var entries = all ? state.accounts : state.accounts.filter(function (entry) {
+      return entry.id === state.accountId;
+    });
+    return entries.map(function (entry) {
+      var messages = entry.id === state.accountId && state.messages.length ?
+        state.messages : (state.windows[entry.id] || []);
+      var rows = messages.map(function (message) {
+        return { account: entry.id, message: message };
+      });
+      return { entry: entry, tally: overviewTally(rows) };
+    });
+  }
+
+  function accountsCard(all) {
+    var card = node("section", "ov-card ov-accounts-card");
+    card.appendChild(cardHead(all ? "按邮箱" : "这个邮箱",
+      "窗口 · 未读 · 今日新到"));
+    var list = node("div", "ov-accounts");
+    overviewAccountRows(all).forEach(function (item) {
+      var row = node("div", "ov-account");
+      row.appendChild(node("span", "ov-account-mark",
+        monogram(item.entry.name || item.entry.address)));
+      var identity = node("span", "ov-account-id");
+      identity.appendChild(node("span", "ov-account-name", accountLabel(item.entry)));
+      identity.appendChild(node("span", "ov-account-addr", item.entry.address || ""));
+      row.appendChild(identity);
+      row.appendChild(node("span", "ov-account-cell",
+        formatCount(item.tally.total) + " 封"));
+      row.appendChild(node("span", "ov-account-cell",
+        formatCount(item.tally.unread) + " 未读"));
+      row.appendChild(node("span", "ov-account-cell",
+        formatCount(item.tally.today) + " 今日"));
+      list.appendChild(row);
+    });
+    card.appendChild(list);
+    return card;
+  }
+
+  function renderOverview() {
+    var all = state.overviewAll && state.accounts.length > 1;
+    var rows = overviewEntries(all);
+    var tally = overviewTally(rows);
+    var current = account();
+    els.overviewTitle.textContent = all ? "全部邮箱" :
+      (current ? accountLabel(current) : "邮箱概览");
+    els.overviewSeg.hidden = state.accounts.length < 2;
+    els.overviewSingle.classList.toggle("on", !all);
+    els.overviewEvery.classList.toggle("on", all);
+
+    els.ovStats.textContent = "";
+    els.ovStats.appendChild(statTile("窗口信件", formatCount(tally.total),
+      "已加载的窗口，不是服务器总数"));
+    els.ovStats.appendChild(statTile("未读", formatCount(tally.unread),
+      tally.total ? "占窗口 " + Math.round(tally.unread / tally.total * 100) + "%" :
+        "窗口里还没有信件"));
+    els.ovStats.appendChild(statTile("今日新到", formatCount(tally.today), "本机日历日"));
+    els.ovStats.appendChild(statTile("近 7 天新到", formatCount(tally.week), "含今日"));
+
+    els.ovGrid.textContent = "";
+    els.ovGrid.appendChild(daysCard(rows));
+    els.ovGrid.appendChild(composeCard(tally));
+    els.ovGrid.appendChild(rhythmCard(rows));
+    els.ovGrid.appendChild(sendersCard(rows));
+    els.ovGrid.appendChild(accountsCard(all));
+
+    var limit = Number(state.prefs.limit) || 40;
+    els.ovNote.textContent = state.mergedError ?
+      "读取窗口失败：" + state.mergedError :
+      "统计只覆盖本机已加载的窗口：每次收取取最近 " + limit +
+      " 封，滚动列表会载入更早的信，窗口随之增长；这些数字不是服务器上的总数。日期按本机时区。";
+  }
+
+  function openOverview() {
+    if (!state.accounts.length) return;
+    if (state.overviewAll && state.accounts.length < 2) state.overviewAll = false;
+    enterMerged("overview");
+    loadWindows().then(function () {
+      if (state.scope === "overview") renderList();
+    });
+  }
+
+  // refreshOverview re-reads the cached windows; it never fetches a mailbox.
+  function refreshOverview() {
+    return loadWindows().then(function () {
+      if (state.scope === "overview") renderList();
+    });
+  }
+
+  function setOverviewScope(all) {
+    state.overviewAll = all === true && state.accounts.length > 1;
+    if (state.scope !== "overview") return;
+    renderBand();
+    renderList();
   }
 
   function renderMergedList() {
@@ -4301,18 +4988,23 @@
       "pref-trans-service",
       "switch-chord", "switch-edit", "picker", "picker-list", "picker-chord",
       "rail-scope", "all-unread", "all-unread-count", "today-read", "today-read-count",
+      "overview", "overview-title", "overview-seg", "overview-single", "overview-every",
+      "ov-stats", "ov-grid", "ov-note",
       "about-version", "about-keys", "toast"
     ];
     names.forEach(function (name) {
       els[name.replace(/-([a-z])/g, function (_, c) { return c.toUpperCase(); })] = id(name);
     });
     els.refresh.addEventListener("click", function () {
+      if (state.scope === "overview") { refreshOverview(); return; }
       // In a merged view a refresh means every mailbox, not just the open one.
       if (state.scope !== "account") { refreshMerged(); return; }
       sync();
     });
     els.allUnread.addEventListener("click", function () { openAllUnread(); });
     els.todayRead.addEventListener("click", function () { openTodayRead(); });
+    els.overviewSingle.addEventListener("click", function () { setOverviewScope(false); });
+    els.overviewEvery.addEventListener("click", function () { setOverviewScope(true); });
     els.settings.addEventListener("click", openSettings);
     els.pickRead.addEventListener("click", function () { markPicked(pickedUids(), true); });
     els.pickUnread.addEventListener("click", function () { markPicked(pickedUids(), false); });
@@ -4475,7 +5167,7 @@
     }
     // Selecting the whole shelf is the one other place a modifier belongs.
     if (!typing && (event.metaKey || event.ctrlKey) && (event.key === "a" || event.key === "A") &&
-      state.view === "mail" && els.sheet.hidden) {
+      state.view === "mail" && state.scope === "account" && els.sheet.hidden) {
       event.preventDefault();
       items().forEach(function (message) { state.picked[message.uid] = true; });
       renderList();
@@ -4503,6 +5195,16 @@
     }
     if (typing) return;
     if (state.view !== "mail" || !els.sheet.hidden) return;
+
+    // 概览 is a read-only page: R re-reads the windows, Escape leaves, and no
+    // reading key acts on a row that is not there.
+    if (state.scope === "overview") {
+      if (event.key === "r" || event.key === "R") {
+        event.preventDefault();
+        refreshOverview();
+      }
+      return;
+    }
 
     if (event.key === "/") {
       event.preventDefault();
