@@ -8,6 +8,8 @@ contract:
   name once and leaves the status bar quiet;
 - an entry keeps the document's identity in the one band and fills the status
   bar with its size and caret;
+- a statement that is its own title is named by the statement — its verb and
+  the relation it works on — while a title the reader gave is kept;
 - the findings rail exists only when it has something to report, so a clean
   document hands the whole width to the editor and a syntax error opens the
   rail (and closing the error closes it again);
@@ -237,6 +239,20 @@ async function settle() {
   assert.equal(blank.text("finding"), "");
 }
 
+// A statement whose title is only the statement echoed back is named by the
+// statement: the band carries the verb and the relation, not a wall of
+// truncated SQL. A title the reader gave stays as it is.
+{
+  const page = await open();
+  const sql = "select SQL_BIG_RESULT `date` as `alias_date` from `data_market_deep_player` where `date` >= '20261207' group by `dl_channel_id`";
+  page.deliver({ title: sql.slice(0, 60), text: sql });
+  await until(() => page.text("doc-title") === "SELECT · data_market_deep_player", "the named statement");
+  assert.equal(document.title, "SELECT · data_market_deep_player · SQL");
+  const named = await open();
+  named.deliver({ title: "留存报表", text: sql });
+  await until(() => named.text("doc-title") === "留存报表", "the reader's title");
+  assert.equal(document.title, "留存报表 · SQL");
+}
 console.log("sql surface page: ok");
 """
 

@@ -94,6 +94,32 @@ function currentDialect() {
   return dialectById(dialectSelect.value);
 }
 
+/** The verbs a statement can open with, and the words that name its relation. */
+const VERB = /^(select|insert\s+into|replace\s+into|update|delete\s+from|create\s+table|alter\s+table|drop\s+table|merge|with)\b/i;
+const RELATION = /\b(?:from|join|into|update|table)\s+(`[^`]+`|"[^"]+"|\[[^\]]+\]|[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*)*)/i;
+
+/**
+ * The document's own name.
+ *
+ * A SQL entry's title is usually the statement itself, and a statement cut in
+ * half is not a name: the band would carry a wall of truncated SQL. So the
+ * page names the statement instead — its verb and the relation it works on —
+ * and the entry's own title is kept only when the reader gave one (a saved
+ * note, a file name) rather than the host echoing the text back.
+ */
+function documentName(title: string, text: string): string {
+  const given = title.trim();
+  const body = text.trim();
+  const echoes = given !== "" && body.slice(0, 20).trim() === given.slice(0, 20).trim();
+  if (given !== "" && !echoes) return given;
+  const verb = VERB.exec(body);
+  const relation = RELATION.exec(body);
+  const name = relation === null ? "" : relation[1]!.replace(/[`"\[\]]/g, "");
+  if (name === "") return verb === null ? "SQL 语句" : `${verb[0]!.toUpperCase()} 语句`;
+  const lead = verb === null ? "SQL" : verb[0]!.toUpperCase();
+  return `${lead} · ${name}`;
+}
+
 function selectedWidth(): number {
   const value = Number(widthSelect.value);
   return Number.isFinite(value) && value >= 40 && value <= 400 ? value : 80;
@@ -558,8 +584,9 @@ bridge.onMenu(() => {
 });
 
 bridge.onItem(({ item }) => {
-  docTitle.textContent = item.title.trim() === "" ? "未命名 SQL" : item.title;
-  document.title = `${item.title.trim() === "" ? "SQL" : item.title} · SQL`;
+  const name = documentName(item.title, item.text);
+  docTitle.textContent = name;
+  document.title = `${name} · SQL`;
   setIdle("这条条目是空的", "粘贴或输入 SQL，⌘⇧F 美化；复制只写入剪贴板。");
   editor.value = item.text;
   previousText = null;

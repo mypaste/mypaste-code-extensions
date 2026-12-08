@@ -137,7 +137,10 @@
     align-self: stretch;
     gap: 8px;
     min-width: 0;
-    flex: 1 1 auto;
+    /* The identity block hugs its title: the accent rule under it marks the
+       document, and a rule that reached for the tools would underline the
+       whole band instead. */
+    flex: 0 1 auto;
     position: relative;
   }
   /* The document's own mark, the accent rule the host's pages give the name
@@ -423,8 +426,9 @@
   .problems-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    /* The count belongs to the heading: a badge alone in the far corner reads
+       as an ornament, not as how many findings there are. */
+    gap: 7px;
     min-height: 24px;
     padding: 0 2px 8px;
     flex: none;
@@ -510,8 +514,9 @@
     flex: none;
   }
 
-  /* Status bar: what the last action said, then the first finding, the size of
-     the buffer and the caret — one place for everything the editor reports.
+  /* Status bar: the size of the buffer on the left, then what the last action
+     said, and the first finding with the caret on the right. The strip reads
+     as one line with two ends, not as a cluster of numbers in one corner.
      The lower chrome strip, matched to the band above so the canvas reads as
      the page between them. */
   .statusbar {
@@ -524,6 +529,12 @@
     color: var(--muted);
     font-size: 11px;
     flex: none;
+  }
+  .status-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
   }
   .status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .status.ok { color: var(--success); }
@@ -687,10 +698,12 @@
   </main>
 
   <footer class="statusbar">
-    <span class="status" id="status" role="status" aria-live="polite"></span>
+    <div class="status-left">
+      <span class="counts" id="counts">1 行 · 0 字符</span>
+      <span class="status" id="status" role="status" aria-live="polite"></span>
+    </div>
     <div class="status-right">
       <span class="finding clean" id="finding"></span>
-      <span class="counts" id="counts">1 行 · 0 字符</span>
       <span id="position">1:1</span>
     </div>
   </footer>
