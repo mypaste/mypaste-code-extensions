@@ -163,8 +163,12 @@
     min-height: 0;
   }
   /* Two labeled groups: the cross-mailbox views, then the open mailbox's
-     shelves. The label owns the separation, so no rule sits between them. */
-  .rail-scope, .rail-group {
+     shelves. The label owns the separation, so no rule sits between them.
+     The shelves block is a column of its own for the same reason the scope
+     group is: a button is sized by its content, so a row that is not a flex
+     item hugs its label and the selected row's wash stops short of the
+     rail while the scope group's spans it. Both groups read one width. */
+  .rail-scope, .rail-group, #shelves {
     display: flex; flex-direction: column; gap: 1px; min-width: 0;
   }
   .rail-label { padding: 0 10px 6px; }
@@ -1114,7 +1118,7 @@
     .rail-group {
       order: 1; flex-direction: row; align-items: center; gap: 4px;
     }
-    #shelves { display: flex; align-items: center; gap: 4px; }
+    #shelves { display: flex; flex-direction: row; align-items: center; gap: 4px; }
     .rail-scope {
       order: 2;
       flex-direction: row; align-items: center; gap: 4px;
@@ -1559,7 +1563,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.4.6</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.4.7</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1630,7 +1634,7 @@
 
   var state = {
     view: "loading",
-    version: "1.4.6",
+    version: "1.4.7",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },

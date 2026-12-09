@@ -638,6 +638,23 @@ class PageTests(unittest.TestCase):
         self.assertNotIn("background", focus.group(1))
         self.assertNotIn("outline", focus.group(1).replace("outline: none;", ""))
 
+    def test_both_rail_groups_draw_their_rows_at_one_width(self) -> None:
+        # A button is sized by its content, so a row that is not a flex item
+        # hugs its label. The 收件箱 rows sat in a plain block and their
+        # selected wash stopped short of the rail, while the 全部邮箱 rows —
+        # flex items of their group — spanned it. Both groups must stretch,
+        # and the narrow layout's horizontal strip must keep them as they are.
+        panel = SOURCES["panel.html"]
+        column = re.search(r"\.rail-scope, \.rail-group, #shelves \{(.*?)\n  \}",
+                           panel, re.S)
+        self.assertIsNotNone(column)
+        self.assertIn("flex-direction: column;", column.group(1))
+        narrow = re.search(r"@media \(max-width: 880px\) \{(.*?)\n  \}", panel, re.S)
+        self.assertIsNotNone(narrow)
+        strip = re.search(r"#shelves \{(.*?)\}", narrow.group(1), re.S)
+        self.assertIsNotNone(strip)
+        self.assertIn("flex-direction: row;", strip.group(1))
+
     def test_the_overview_counts_the_loaded_windows(self) -> None:
         # 概览 answers from data the runtime already holds: every mailbox's
         # cached window. It never fetches a mailbox of its own, and its inbox
