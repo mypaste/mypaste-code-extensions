@@ -626,14 +626,16 @@ class PageTests(unittest.TestCase):
     def test_a_selected_rail_row_focuses_without_a_second_frame(self) -> None:
         # Selection already owns the wash and the pill. A keyboard focus ring
         # drawn on top of a selected row read as a second selection style in
-        # one window but not the other, so focus is only a deeper tint and no
-        # boxed outline (D-1021, D-1056).
+        # one window but not the other, so the boxed outline is gone. Focus
+        # must not paint a ground of its own either: a filled focused row made
+        # the 收件箱 items sit on a different color than the 全部邮箱 ones
+        # (D-1021, D-1056).
         panel = SOURCES["panel.html"]
         focus = re.search(r"\.shelf:focus-visible \{(.*?)\n  \}", panel, re.S)
         self.assertIsNotNone(focus)
         self.assertIn("outline: none;", focus.group(1))
-        self.assertIn("color-mix(in srgb, var(--accent) 14%, transparent)",
-                      focus.group(1))
+        self.assertIn("box-shadow: inset 0 0 0 1px", focus.group(1))
+        self.assertNotIn("background", focus.group(1))
         self.assertNotIn("outline", focus.group(1).replace("outline: none;", ""))
 
     def test_the_overview_counts_the_loaded_windows(self) -> None:
