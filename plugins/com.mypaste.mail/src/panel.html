@@ -1563,7 +1563,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.4.7</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.4.9</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1634,7 +1634,7 @@
 
   var state = {
     view: "loading",
-    version: "1.4.7",
+    version: "1.4.9",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
@@ -1696,6 +1696,12 @@
     // where they stood, marked read, even when an unread answer is rebuilt.
     mergedHeld: {},
     query: "",
+    // search is the search box's own state. It covers every mailbox, not just
+    // the open one: rows carry their mailbox, and the runtime is asked for the
+    // hits that the cached windows cannot hold. rows paint the local hits at
+    // once; the server's answer replaces them when it lands (stamp ignores a
+    // late answer for a query the person has already left).
+    search: { query: "", rows: [], busy: false, error: "", selectedKey: "", stamp: 0 },
     selectedUid: 0,
     // picked maps a uid to true for the rows a batch action will touch; the
     // anchor is where a shift-click range starts. folders caches the move
@@ -2153,6 +2159,9 @@
   /* ---- rendering: list ---------------------------------------------- */
 
   function renderList() {
+    // A search owns the list whatever the scope was: its rows come from every
+    // mailbox, so no shelf or merged view can filter them.
+    if (state.query.trim()) { renderSearchList(); return; }
     if (state.scope === "overview") { renderOverview(); return; }
     // A merged view has its own rows, selection and foot; every line below
     // belongs to one mailbox's window.
@@ -2297,6 +2306,8 @@
   // Ask for the next page when the list's foot comes into view. Chaining after
   // a page keeps a short window filled instead of leaving the foot mid-screen.
   function maybeLoadOlder() {
+    // A search list is not a mailbox window; scrolling it never loads older.
+    if (state.query.trim()) return;
     if (state.scope !== "account") return;
     if (state.view !== "mail" || !state.accountId) return;
     if (state.syncing || state.olderBusy || state.atEnd || state.olderError) return;
@@ -2561,6 +2572,207 @@
 
   function mergedRows() {
     return state.scope === "todayRead" ? todayRows() : unreadRows();
+  }
+
+  /* ---- searching every mailbox ---------------------------------------- */
+
+  // Search covers every mailbox, not the list in view: the rows name their
+  // mailbox the way the merged views' do. The cached windows answer at once;
+  // the runtime is then asked so hits older than any window are found too.
+  var SEARCH_LULL = 280;
+
+  function searchKey(accountId, uid) { return accountId + "|" + uid; }
+
+  // messageMatches is the one test a letter takes to appear: its subject, its
+  // snippet and its sender, whatever shape the row's from field has.
+  function messageMatches(message, query) {
+    var from = message.from || {};
+    var name = typeof from === "string" ? from : (from.name || "");
+    var address = typeof from === "string" ? "" : (from.address || "");
+    var haystack = [message.subject || "", message.preview || "", name, address]
+      .join(" ").toLowerCase();
+    return haystack.indexOf(query) >= 0;
+  }
+
+  function searchRowsOf(accountId, entry, messages, query) {
+    var rows = [];
+    (messages || []).forEach(function (message) {
+      if (!message || typeof message.uid !== "number") return;
+      if (!messageMatches(message, query)) return;
+      rows.push({
+        key: searchKey(accountId, message.uid),
+        account: accountId,
+        label: accountLabel(entry),
+        message: message
+      });
+    });
+    return rows;
+  }
+
+  // localSearchRows is what every mailbox already holds: the open one's live
+  // list, and the cached window of the rest. A familiar letter appears before
+  // any connection is made.
+  function localSearchRows(query) {
+    var rows = [];
+    state.accounts.forEach(function (entry) {
+      rows = rows.concat(searchRowsOf(entry.id, entry, overviewMessages(entry.id), query));
+    });
+    return sortSearchRows(rows);
+  }
+
+  function searchTime(row) {
+    var parsed = Date.parse(row.message.date || "");
+    return isNaN(parsed) ? 0 : parsed;
+  }
+
+  // sortSearchRows puts the newest letter first across mailboxes.
+  function sortSearchRows(rows) {
+    rows.sort(function (left, right) {
+      var difference = searchTime(right) - searchTime(left);
+      return difference || right.message.uid - left.message.uid;
+    });
+    return rows;
+  }
+
+  // serverSearchRows flattens the runtime's per-mailbox answer. A mailbox that
+  // could not be asked keeps the hits its cached window already gave, and its
+  // failure is reported beside them instead of replacing them.
+  function serverSearchRows(groups, query) {
+    var rows = [];
+    var errors = [];
+    (groups || []).forEach(function (group) {
+      if (!group || typeof group.account !== "string") return;
+      var entry = accountById(group.account) ||
+        { id: group.account, name: group.name || "", address: group.address || "" };
+      if (group.error) {
+        errors.push(accountLabel(entry) + "：" + group.error);
+        rows = rows.concat(searchRowsOf(group.account, entry,
+          overviewMessages(group.account), query));
+        return;
+      }
+      rows = rows.concat(searchRowsOf(group.account, entry, group.messages, query));
+    });
+    return { rows: sortSearchRows(rows), errors: errors };
+  }
+
+  // runSearch paints the local hits, then asks the runtime for every mailbox's
+  // newest hits. A later keystroke bumps the stamp and the old answer is
+  // dropped instead of repainting under the new query.
+  function runSearch() {
+    var query = state.query.trim();
+    var search = state.search;
+    if (!query) {
+      search.query = "";
+      search.rows = [];
+      search.busy = false;
+      search.error = "";
+      search.selectedKey = "";
+      renderList();
+      return;
+    }
+    search.query = query;
+    search.stamp += 1;
+    var stamp = search.stamp;
+    search.rows = localSearchRows(query);
+    search.busy = true;
+    search.error = "";
+    search.selectedKey = "";
+    renderList();
+    ask("search", { query: query }).then(function (data) {
+      if (stamp !== search.stamp) return;
+      var answered = serverSearchRows(data.search, query);
+      search.rows = answered.rows;
+      search.error = answered.errors.join("；");
+      search.busy = false;
+      renderList();
+    }).catch(function (error) {
+      if (stamp !== search.stamp) return;
+      search.busy = false;
+      search.error = error && error.message ? error.message : "搜索没有完成";
+      renderList();
+    });
+  }
+
+  function renderSearchList() {
+    var list = els.list;
+    var search = state.search;
+    var query = state.query.trim();
+    var rows = searchRows();
+    var scroll = list.scrollTop;
+    list.textContent = "";
+    els.listTitle.textContent = "搜索「" + query + "」";
+    els.listCount.textContent = rows.length ? rows.length + " 封" : "";
+    els.listError.hidden = !search.error;
+    els.listErrorText.textContent = search.error || "";
+    if (!rows.length) {
+      els.listEmpty.textContent = search.busy ? "正在搜索全部邮箱…" :
+        ("没有找到匹配「" + query + "」的来信。");
+      els.listEmpty.hidden = false;
+    } else {
+      els.listEmpty.hidden = true;
+    }
+    rows.forEach(function (row) {
+      list.appendChild(mergedRowNode(row, false, openSearchMessage, search.selectedKey));
+    });
+    if (rows.length && search.busy) {
+      var foot = node("li", "list-foot busy");
+      foot.appendChild(node("span", "list-foot-dot"));
+      foot.appendChild(node("span", "", "正在搜索全部邮箱…"));
+      list.appendChild(foot);
+    }
+    list.scrollTop = scroll;
+    if (els.pickBar) els.pickBar.hidden = true;
+  }
+
+  // searchRowMessage is the search list's copy of one letter, if it has one.
+  function searchRowMessage(accountId, uid) {
+    for (var index = 0; index < state.search.rows.length; index += 1) {
+      var row = state.search.rows[index];
+      if (row.account === accountId && row.message.uid === uid) return row.message;
+    }
+    return null;
+  }
+
+  // openSearchMessage opens a hit in the reader and leaves the search where it
+  // is: the row names its mailbox, and one from another mailbox becomes the
+  // open one so the reader can fetch it.
+  function openSearchMessage(accountId, uid) {
+    if (!accountId || !uid) return;
+    state.search.selectedKey = searchKey(accountId, uid);
+    if (accountId !== state.accountId) {
+      selectAccount(accountId);
+    }
+    openMessage(uid);
+  }
+
+  // searchRows is the list as drawn: an answer to an older query is not it.
+  function searchRows() {
+    return state.search.query === state.query.trim() ? state.search.rows : [];
+  }
+
+  function moveSearch(step) {
+    var rows = searchRows();
+    if (!rows.length) return;
+    var index = -1;
+    for (var cursor = 0; cursor < rows.length; cursor += 1) {
+      if (rows[cursor].key === state.search.selectedKey) { index = cursor; break; }
+    }
+    if (index < 0) index = step > 0 ? -1 : rows.length;
+    var next = index + step;
+    if (next < 0 || next >= rows.length) return;
+    openSearchMessage(rows[next].account, rows[next].message.uid);
+  }
+
+  function openSelectedSearch() {
+    var rows = searchRows();
+    if (!rows.length) return;
+    for (var index = 0; index < rows.length; index += 1) {
+      if (rows[index].key === state.search.selectedKey) {
+        openSearchMessage(rows[index].account, rows[index].message.uid);
+        return;
+      }
+    }
+    openSearchMessage(rows[0].account, rows[0].message.uid);
   }
 
   /* ---- 概览: the window's statistics ---------------------------------- */
@@ -3074,12 +3286,13 @@
 
   // mergedRowNode draws a row of either merged view. 今天已读 reads as a
   // record: its time is when the letter was read here, not when it arrived.
-  function mergedRowNode(row, read) {
+  function mergedRowNode(row, read, open, selectedKey) {
     var message = row.message;
     // A row read during the visit keeps its place but loses the unread marks,
     // exactly as the same letter would in its own mailbox's list.
     var item = node("li", message.seen ? "row" : "row unread");
-    if (row.key === state.mergedSelectedKey) item.classList.add("on");
+    var selected = selectedKey === undefined ? state.mergedSelectedKey : selectedKey;
+    if (row.key === selected) item.classList.add("on");
     var button = node("button", "row-btn");
     button.type = "button";
     button.setAttribute("aria-label", message.subject || "（无主题）");
@@ -3102,7 +3315,7 @@
     }
     button.appendChild(main);
     button.addEventListener("click", function () {
-      openMergedMessage(row.account, message.uid);
+      (open || openMergedMessage)(row.account, message.uid);
     });
     item.appendChild(button);
     return item;
@@ -3382,12 +3595,15 @@
       var cached = cacheGet(uid);
       var merged = unreadMessage(state.accountId, uid);
       var windowed = windowMessage(state.accountId, uid);
+      // A search hit can be older than any window, so its row is the only copy
+      // the page holds of some letters.
+      var hit = searchRowMessage(state.accountId, uid);
       var shown = state.message && state.message.uid === uid ? state.message : null;
       // What the page knew before the call, from whichever copy it holds: a
       // letter already read is not read again, and a rollback is a transition
       // back to unread, which takes the stamp away.
       var known = row ? row.seen : cached ? cached.seen : windowed ? windowed.seen :
-        merged ? merged.seen : shown ? shown.seen : null;
+        merged ? merged.seen : hit ? hit.seen : shown ? shown.seen : null;
       if (row && row.seen !== seen) { row.seen = seen; changed = true; }
       if (cached && cached.seen !== seen) cached.seen = seen;
       // The merged views keep the message objects their windows hold; marking
@@ -5214,12 +5430,24 @@
     var searchTimer = 0;
     els.search.addEventListener("input", function () {
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(function () {
-        state.query = els.search.value;
+      // The list under the box follows the keystrokes at once from what the
+      // page holds; the mailboxes themselves are asked once typing pauses.
+      state.query = els.search.value;
+      searchTimer = setTimeout(runSearch, SEARCH_LULL);
+      if (!state.query.trim()) {
+        state.search.query = "";
+        state.search.rows = [];
+        state.search.busy = false;
+        state.search.error = "";
         renderList();
-        var first = items()[0];
-        if (first) openMessage(first.uid); else clearReader();
-      }, 120);
+      }
+    });
+    els.search.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && els.search.value) {
+        event.stopPropagation();
+        els.search.value = "";
+        els.search.dispatchEvent(new Event("input"));
+      }
     });
 
     els.prefLimit.textContent = "";
@@ -5317,6 +5545,13 @@
       if (!els.snoozePopover.hidden) { els.snoozePopover.hidden = true; return; }
       if (typing && target !== els.search) return;
       if (typing && target === els.search) { target.blur(); return; }
+      // A search list is left the way it was entered: Escape empties the box
+      // and the list returns to the mailbox it was covering.
+      if (state.query.trim()) {
+        els.search.value = "";
+        els.search.dispatchEvent(new Event("input"));
+        return;
+      }
       if (state.view !== "mail") return;
       // In the merged view Escape first closes the letter, as it does in a
       // mailbox; a second Escape leaves the view.
@@ -5350,7 +5585,13 @@
     }
     if (event.key === "r" || event.key === "R") {
       event.preventDefault();
-      if (state.scope !== "account") refreshMerged(); else sync();
+      if (state.query.trim()) runSearch();
+      else if (state.scope !== "account") refreshMerged(); else sync();
+      return;
+    }
+    if (event.key === "Enter" && state.query.trim()) {
+      event.preventDefault();
+      openSelectedSearch();
       return;
     }
     if (event.key === "Enter" && state.scope !== "account") {
@@ -5393,6 +5634,7 @@
   }
 
   function move(step) {
+    if (state.query.trim()) { moveSearch(step); return; }
     if (state.scope !== "account") { moveMerged(step); return; }
     var visible = items();
     if (!visible.length) return;

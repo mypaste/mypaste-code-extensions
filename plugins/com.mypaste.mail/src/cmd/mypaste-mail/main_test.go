@@ -1024,3 +1024,77 @@ func TestFinishAuthRefusesAnExpiredLogin(t *testing.T) {
 		t.Error("an expired login stayed in storage")
 	}
 }
+
+// --- search ---------------------------------------------------------------
+
+type fakeSearcher struct {
+	hits    []uint32
+	term    string
+	fetched []uint32
+	preview int
+	from    string
+}
+
+func (f *fakeSearcher) Search(_ context.Context, term string) ([]uint32, error) {
+	f.term = term
+	return append([]uint32(nil), f.hits...), nil
+}
+
+func (f *fakeSearcher) FetchSummaries(_ context.Context, uids []uint32, preview int) ([]imap.Record, error) {
+	f.fetched = append([]uint32(nil), uids...)
+	f.preview = preview
+	from := f.from
+	if from == "" {
+		from = "billing@racknerd.example"
+	}
+	out := make([]imap.Record, 0, len(uids))
+	for _, uid := range uids {
+		out = append(out, imap.Record{UID: uid, Header: []byte(
+			"From: RackNerd <" + from + ">\r\n" +
+				"Subject: Payment " + strconv.FormatUint(uint64(uid), 10) + "\r\n" +
+				"Date: Fri, 27 Nov 2026 10:00:00 +0800\r\n\r\n")})
+	}
+	return out, nil
+}
+
+func TestSearchReadsTheNewestHitsOfOneMailbox(t *testing.T) {
+	searcher := &fakeSearcher{}
+	for uid := uint32(1); uid <= 80; uid++ {
+		searcher.hits = append(searcher.hits, uid)
+	}
+	views, err := searchMailbox(context.Background(), searcher, "racknerd", 512, 50)
+	if err != nil {
+		t.Fatalf("searchMailbox: %v", err)
+	}
+	if searcher.term != "racknerd" || searcher.preview != 512 {
+		t.Fatalf("term = %q, preview = %d", searcher.term, searcher.preview)
+	}
+	// Only the newest hits are read; the nine oldest stay on the server.
+	if len(searcher.fetched) != 50 || searcher.fetched[0] != 31 || searcher.fetched[49] != 80 {
+		t.Fatalf("fetched = %v", searcher.fetched)
+	}
+	if len(views) != 50 || views[0].UID != 80 || views[49].UID != 31 {
+		t.Fatalf("views = %d, first %d, last %d", len(views), views[0].UID, views[len(views)-1].UID)
+	}
+	if views[0].From.Address != "billing@racknerd.example" || views[0].Subject != "Payment 80" {
+		t.Fatalf("first view = %+v", views[0])
+	}
+}
+
+func TestCleanSearchTerm(t *testing.T) {
+	if query, err := cleanSearchTerm("  racknerd  "); err != nil || query != "racknerd" {
+		t.Fatalf("trimmed = %q, %v", query, err)
+	}
+	if _, err := cleanSearchTerm("账单"); err != nil {
+		t.Fatalf("a Chinese term was refused: %v", err)
+	}
+	if _, err := cleanSearchTerm("   "); err == nil {
+		t.Fatal("an empty term was accepted")
+	}
+	if _, err := cleanSearchTerm("bad\nterm"); err == nil {
+		t.Fatal("a control character was accepted")
+	}
+	if _, err := cleanSearchTerm(strings.Repeat("信", 129)); err == nil {
+		t.Fatal("a term past the line budget was accepted")
+	}
+}

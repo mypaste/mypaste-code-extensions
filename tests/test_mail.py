@@ -48,7 +48,7 @@ GO_MOD = (PACKAGE / "src" / "go.mod").read_text(encoding="utf-8")
 ACTIONS = {
     "load", "account.save", "account.remove", "account.test", "auth.begin",
     "auth.finish", "prefs.save", "local.save", "sync", "older", "message",
-    "mark", "folders", "move", "translate", "unread", "windows",
+    "mark", "folders", "move", "translate", "unread", "windows", "search",
 }
 
 
@@ -1042,8 +1042,10 @@ class PageTests(unittest.TestCase):
         self.assertIn("selectAccount(accountId);", body)
         self.assertIn("openMessage(uid);", body)
         self.assertNotIn("pendingOpen", body)
-        # The row carries the mailbox it was listed under into the click.
-        self.assertIn("openMergedMessage(row.account, message.uid)", SOURCE)
+        # The row carries the mailbox it was listed under into the click. The
+        # same row serves the search list, whose own opener takes the hit.
+        self.assertIn("(open || openMergedMessage)(row.account, message.uid)",
+                      SOURCE)
         self.assertIn(
             "openMergedMessage(rows[index].account, rows[index].message.uid)",
             SOURCE)
@@ -1125,7 +1127,8 @@ class PageTests(unittest.TestCase):
         self.assertIn("laterIn(group.account, message.uid)", rows.group(1))
         self.assertIn("state.mergedHeld", rows.group(1))
         node = re.search(
-            r"function mergedRowNode\(row, read\) \{(.*?)\n  \}", SOURCE, re.S)
+            r"function mergedRowNode\(row, read, open, selectedKey\) "
+            r"\{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(node)
         self.assertIn('message.seen ? "row" : "row unread"', node.group(1))
         self.assertIn('if (!message.seen) side.appendChild(node("span", "dot"))',
@@ -1154,6 +1157,48 @@ class PageTests(unittest.TestCase):
                         SOURCE, re.S)
         self.assertIsNotNone(left)
         self.assertNotIn("openMessage(", left.group(1))
+
+    def test_search_covers_every_mailbox_and_asks_the_server(self) -> None:
+        # The box used to filter the open mailbox's loaded window, so a letter
+        # outside it was never found — the page now paints cached hits from
+        # every mailbox and asks the runtime, which runs an IMAP search in
+        # each one and keeps the newest hits.
+        self.assertIn(
+            'if (state.query.trim()) { renderSearchList(); return; }', SOURCE)
+        self.assertIn('ask("search", { query: query })', SOURCE)
+        self.assertIn("function localSearchRows(query)", SOURCE)
+        self.assertIn("overviewMessages(entry.id)", SOURCE)
+        found = re.search(
+            r"function serverSearchRows\(groups, query\) \{(.*?)\n  \}",
+            SOURCE, re.S)
+        self.assertIsNotNone(found)
+        # A mailbox that could not be asked keeps its cached hits and reports
+        # why; its failure never takes the list away.
+        self.assertIn("group.error", found.group(1))
+        self.assertIn("searchRowsOf(group.account, entry,\n          "
+                      "overviewMessages(group.account), query)",
+                      found.group(1))
+        self.assertIn('case "search":', MAIN)
+        self.assertIn("return repo.search(ctx, asked.Query)", MAIN)
+        self.assertIn('"CHARSET UTF-8 TEXT "', IMAP_GO)
+        self.assertIn('c.search(ctx, "TEXT "+quoted)', IMAP_GO)
+        # Opening a hit from another mailbox makes it the open one and reads
+        # the letter by its own id; the search list stays as it was.
+        opened = re.search(
+            r"function openSearchMessage\(accountId, uid\) \{(.*?)\n  \}",
+            SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        self.assertIn("selectAccount(accountId);", opened.group(1))
+        self.assertIn("openMessage(uid);", opened.group(1))
+        self.assertNotIn("state.query =", opened.group(1))
+        # One answer per keystroke burst: an answer to a query that has since
+        # been retyped is dropped rather than painted under the new one.
+        self.assertIn("if (stamp !== search.stamp) return;", SOURCE)
+        # The search list never asks for older mail from the mailbox window.
+        older = re.search(r"function maybeLoadOlder\(\) \{(.*?)\n  \}",
+                          SOURCE, re.S)
+        self.assertIsNotNone(older)
+        self.assertIn("if (state.query.trim()) return;", older.group(1))
 
     def test_the_translation_is_asked_for_one_letter_at_a_time(self) -> None:
         # Translation rides on the host proxy: the manifest names both hosts,

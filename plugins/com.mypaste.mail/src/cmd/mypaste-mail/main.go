@@ -21,6 +21,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/classify"
 	"github.com/zhanghuid/mypaste-code-extensions/plugins/com.mypaste.mail/src/internal/hook"
@@ -32,7 +33,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.4.7"
+const Version = "1.4.9"
 
 const (
 	commandRequest = "mail.call"
@@ -52,6 +53,14 @@ const (
 	bodyLimit = 2 << 20
 	// mailbox is the only mailbox this reader opens in this version.
 	mailbox = "INBOX"
+	// searchPreviewBytes is the snippet a search row may carry. It is shorter
+	// than a window's because one answer holds many mailboxes' hits.
+	searchPreviewBytes = 512
+	// searchPerMailbox bounds one mailbox's share of a search answer, and
+	// searchTotal bounds the whole answer; both exist so a common word in a
+	// large inbox cannot grow past the host's text ceiling.
+	searchPerMailbox = 50
+	searchTotal      = 200
 )
 
 // input is the text one invocation carries: the page's JSON request.
@@ -124,6 +133,19 @@ type request struct {
 	// letter and the language to render it into.
 	Text   string `json:"text,omitempty"`
 	Target string `json:"target,omitempty"`
+	// Query is the search action's one term.
+	Query string `json:"query,omitempty"`
+}
+
+// searchView is one mailbox's answer to the search action: the newest letters
+// its inbox returned for the term, or why it could not be asked. A mailbox
+// with neither is left out of the answer.
+type searchView struct {
+	Account  string        `json:"account"`
+	Name     string        `json:"name,omitempty"`
+	Address  string        `json:"address"`
+	Messages []messageView `json:"messages,omitempty"`
+	Error    string        `json:"error,omitempty"`
 }
 
 type messageView struct {
@@ -177,6 +199,9 @@ type answer struct {
 	// the page's local read times; the page keeps it typed and never sees a
 	// path. Mailboxes that have never been synced are left out.
 	Windows []unreadView `json:"windows,omitempty"`
+	// Search is the search action's answer: each mailbox's newest hits, or the
+	// mailbox's own failure. It never touches the cached windows.
+	Search []searchView `json:"search,omitempty"`
 	// Fetched counts the messages this sync downloaded: zero means the window
 	// was already current and only flags moved. Skipped counts the older ones
 	// of a burst too wide for the window; they stay on the server.
@@ -268,6 +293,8 @@ func dispatch(ctx context.Context, repo *repository, asked request) (answer, err
 		return repo.unread(ctx)
 	case "windows":
 		return repo.windows(ctx)
+	case "search":
+		return repo.search(ctx, asked.Query)
 	case "message":
 		return repo.message(ctx, asked.ID, asked.UID)
 	case "translate":
@@ -1047,6 +1074,111 @@ func cacheViews(accounts []store.Account, caches map[string]store.Cache, keep fu
 		})
 	}
 	return views
+}
+
+// search asks every mailbox's inbox for one term and answers each mailbox's
+// newest hits. Nothing is written to the cached windows: these letters may be
+// older than the window or outside it, and the reader opens one at a time.
+// A mailbox that fails is reported on its own row instead of taking the whole
+// search down, so one signed-out mailbox cannot hide every other hit.
+func (r *repository) search(ctx context.Context, raw string) (answer, error) {
+	query, err := cleanSearchTerm(raw)
+	if err != nil {
+		return answer{}, err
+	}
+	accounts, err := r.accounts(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	prefs, err := r.prefs(ctx)
+	if err != nil {
+		return answer{}, err
+	}
+	preview := 0
+	if prefs.Preview {
+		preview = searchPreviewBytes
+	}
+	groups := make([]searchView, 0, len(accounts))
+	left := searchTotal
+	for _, account := range accounts {
+		if left <= 0 {
+			break
+		}
+		group := searchView{Account: account.ID, Name: account.Name, Address: account.Address}
+		messages, err := searchAccount(ctx, r, account, query, preview, minInt(searchPerMailbox, left))
+		if err != nil {
+			group.Error = failureOf(err).Message
+			groups = append(groups, group)
+			continue
+		}
+		if len(messages) == 0 {
+			continue
+		}
+		left -= len(messages)
+		group.Messages = messages
+		groups = append(groups, group)
+	}
+	return answer{OK: true, Search: groups}, nil
+}
+
+func searchAccount(ctx context.Context, r *repository, account store.Account, query string, preview, limit int) ([]messageView, error) {
+	client, _, _, err := r.connect(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Logout()
+	return searchMailbox(ctx, client, query, preview, limit)
+}
+
+// searcher is the part of the IMAP client a search reads: the matching UIDs
+// and the headers of the newest ones. *imap.Client is the only implementation.
+type searcher interface {
+	Search(ctx context.Context, term string) ([]uint32, error)
+	FetchSummaries(ctx context.Context, uids []uint32, preview int) ([]imap.Record, error)
+}
+
+// searchMailbox reads the newest limit hits from one open inbox.
+func searchMailbox(ctx context.Context, client searcher, query string, preview, limit int) ([]messageView, error) {
+	uids, err := client.Search(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	if len(uids) > limit {
+		uids = uids[len(uids)-limit:]
+	}
+	records, err := client.FetchSummaries(ctx, uids, preview)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]store.Message, 0, len(records))
+	for _, record := range records {
+		entries = append(entries, cacheEntry(record, preview))
+	}
+	sortEntries(entries)
+	views := make([]messageView, 0, len(entries))
+	for _, entry := range entries {
+		views = append(views, viewOf(entry))
+	}
+	return views, nil
+}
+
+// cleanSearchTerm rejects a term the IMAP grammar cannot carry: an empty one,
+// one longer than a query line should hold, or one with control characters.
+// The runtime quotes what is left; the page never builds IMAP itself.
+func cleanSearchTerm(raw string) (string, error) {
+	query := strings.TrimSpace(raw)
+	if query == "" {
+		return "", errors.New("搜索内容为空")
+	}
+	if utf8.RuneCountInString(query) > 128 {
+		return "", errors.New("搜索内容最多 128 个字")
+	}
+	for _, r := range query {
+		if r < 0x20 || r == 0x7f {
+			return "", errors.New("搜索内容不能包含控制字符")
+		}
+	}
+	return query, nil
 }
 
 // folder is the part of the IMAP client a fetch reads: what the server lists,

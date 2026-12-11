@@ -414,6 +414,68 @@ func (c *Client) SearchSince(ctx context.Context, uid uint32) ([]uint32, error) 
 	}
 }
 
+// Search returns the UIDs whose headers or body contain term, oldest first.
+// The term is one quoted string, so spaces are part of it. UTF-8 is asked for
+// explicitly: a Chinese term is not ASCII, and the server has to know how to
+// read it. A server that refuses the charset is asked again without it.
+func (c *Client) Search(ctx context.Context, term string) ([]uint32, error) {
+	quoted := quoteSearchTerm(term)
+	uids, err := c.search(ctx, "CHARSET UTF-8 TEXT "+quoted)
+	if err == nil {
+		return uids, nil
+	}
+	var command *CommandError
+	if !errors.As(err, &command) {
+		return nil, err
+	}
+	return c.search(ctx, "TEXT "+quoted)
+}
+
+func (c *Client) search(ctx context.Context, criteria string) ([]uint32, error) {
+	tag := c.nextTag()
+	if err := c.writeLine(tag + " UID SEARCH " + criteria); err != nil {
+		return nil, err
+	}
+	uids := []uint32{}
+	for {
+		line, err := c.readLine()
+		if err != nil {
+			return nil, err
+		}
+		upper := strings.ToUpper(line)
+		if strings.HasPrefix(line, tag+" ") {
+			status, text := statusOf(line)
+			if status != "OK" {
+				return nil, &CommandError{Command: "SEARCH", Status: status, Message: text}
+			}
+			return uids, nil
+		}
+		if strings.HasPrefix(upper, "* SEARCH") {
+			for _, word := range strings.Fields(line[len("* SEARCH"):]) {
+				value, err := strconv.ParseUint(word, 10, 32)
+				if err == nil && value > 0 {
+					uids = append(uids, uint32(value))
+				}
+			}
+		}
+	}
+}
+
+// quoteSearchTerm wraps one search term as an IMAP quoted string. A backslash
+// or quote inside it is escaped; control characters never reach here.
+func quoteSearchTerm(term string) string {
+	var quoted strings.Builder
+	quoted.WriteByte('"')
+	for _, r := range term {
+		if r == '\\' || r == '"' {
+			quoted.WriteByte('\\')
+		}
+		quoted.WriteRune(r)
+	}
+	quoted.WriteByte('"')
+	return quoted.String()
+}
+
 // Record is one FETCH answer.
 type Record struct {
 	UID          uint32
@@ -1096,7 +1158,7 @@ func (p *fetchParser) literal() (string, []byte, error) {
 	if err != nil || size < 0 {
 		return "", nil, errors.New("服务器的字面量长度无效")
 	}
-	if size > MaxLiteral || (p.literalLimit > 0 && size > p.literalLimit) {
+	if size > MaxLiteral {
 		return "", nil, errors.New("服务器返回的邮件内容过大")
 	}
 	// The literal begins after this line's CRLF. Anything left on the line is
@@ -1106,6 +1168,17 @@ func (p *fetchParser) literal() (string, []byte, error) {
 	}
 	p.buffer = ""
 	p.pos = 0
+	if p.literalLimit > 0 && size > p.literalLimit {
+		// A server may ignore the octet range, or send a header it was asked
+		// to narrow (QQ answers BODY.PEEK[TEXT]<0.512> with the whole body).
+		// The field is dropped rather than the batch: one oversized letter
+		// must not hide every other one in the mailbox.
+		p.client.conn.SetDeadline(time.Now().Add(p.client.timeout))
+		if _, err := io.CopyN(io.Discard, p.client.reader, int64(size)); err != nil {
+			return "", nil, err
+		}
+		return "", nil, nil
+	}
 	data := make([]byte, size)
 	p.client.conn.SetDeadline(time.Now().Add(p.client.timeout))
 	if _, err := io.ReadFull(p.client.reader, data); err != nil {

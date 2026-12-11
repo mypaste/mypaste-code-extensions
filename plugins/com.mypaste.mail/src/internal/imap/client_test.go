@@ -27,9 +27,15 @@ type fakeIMAP struct {
 	pool     *x509.CertPool
 	port     int
 	reject   bool
-	commands chan string
-	text     []byte
-	caps     string
+	// rejectCharset makes the box answer BAD to a SEARCH that names a charset,
+	// as servers without CHARSET support do.
+	rejectCharset bool
+	// oversized makes the second record's body far larger than the octet range
+	// asked for, as QQ answers BODY.PEEK[TEXT]<0.n> with the whole body.
+	oversized bool
+	commands  chan string
+	text      []byte
+	caps      string
 }
 
 func newFakeIMAP(t *testing.T) *fakeIMAP {
@@ -105,6 +111,10 @@ func (s *fakeIMAP) serveConn(conn net.Conn) {
 			writeLine(writer, "* OK [UIDVALIDITY 7] ok")
 			writeLine(writer, tag+" OK [READ-WRITE] SELECT done")
 		case command == "UID" && strings.HasPrefix(strings.ToUpper(argument), "SEARCH"):
+			if s.rejectCharset && strings.Contains(strings.ToUpper(argument), "CHARSET") {
+				writeLine(writer, tag+" BAD CHARSET not supported")
+				continue
+			}
 			writeLine(writer, "* SEARCH 1 2 5")
 			writeLine(writer, tag+" OK SEARCH done")
 		case command == "UID" && strings.HasPrefix(strings.ToUpper(argument), "FETCH"):
@@ -141,8 +151,12 @@ func (s *fakeIMAP) writeRecords(writer *bufio.Writer) {
 		"Subject: 一封测试来信\r\n" +
 		"Date: Tue, 25 Nov 2025 10:00:00 +0800\r\n" +
 		"Content-Type: text/plain; charset=utf-8\r\n\r\n")
+	body := s.text
+	if s.oversized {
+		body = []byte(strings.Repeat("x", 600<<10))
+	}
 	s.writeRecord(writer, 1, 2, "", header, nil)
-	s.writeRecord(writer, 2, 5, "\\Seen", header, s.text)
+	s.writeRecord(writer, 2, 5, "\\Seen", header, body)
 }
 
 func (s *fakeIMAP) writeRecord(writer *bufio.Writer, sequence, uid int, flags string, header, text []byte) {
@@ -434,6 +448,58 @@ func TestSearchSinceAndFlagRefresh(t *testing.T) {
 		t.Fatalf("empty FetchFlags = %+v, %v", empty, err)
 	}
 	client.Logout()
+}
+
+// One letter the server inflates past what was asked for must not fail the
+// whole batch: the field is dropped and every other record still arrives.
+func TestAnOversizedLiteralDropsTheFieldNotTheBatch(t *testing.T) {
+	server := newFakeIMAP(t)
+	server.oversized = true
+	client, ctx := dialInbox(t, server)
+	records, err := client.FetchSummaries(ctx, []uint32{1, 2}, 64)
+	if err != nil {
+		t.Fatalf("FetchSummaries: %v", err)
+	}
+	if len(records) != 2 {
+		t.Fatalf("records = %d", len(records))
+	}
+	if len(records[1].Text) != 0 {
+		t.Errorf("oversized text kept %d bytes", len(records[1].Text))
+	}
+	if !strings.Contains(string(records[1].Header), "一封测试来信") {
+		t.Errorf("header = %q", records[1].Header)
+	}
+	if len(records[0].Header) == 0 {
+		t.Error("first record lost its header")
+	}
+}
+
+func TestSearchQuotesTheTermAndParsesTheBox(t *testing.T) {
+	server := newFakeIMAP(t)
+	client, ctx := dialInbox(t, server)
+	uids, err := client.Search(ctx, `rack "nerd"`)
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	server.assertCommand(t, `UID SEARCH CHARSET UTF-8 TEXT "rack \"nerd\""`)
+	if len(uids) != 3 || uids[0] != 1 || uids[2] != 5 {
+		t.Fatalf("uids = %v", uids)
+	}
+}
+
+func TestSearchRetriesWithoutCharsetWhenTheBoxRefusesIt(t *testing.T) {
+	server := newFakeIMAP(t)
+	server.rejectCharset = true
+	client, ctx := dialInbox(t, server)
+	uids, err := client.Search(ctx, "账单")
+	if err != nil {
+		t.Fatalf("Search: %v", err)
+	}
+	server.assertCommand(t, `UID SEARCH CHARSET UTF-8 TEXT "账单"`)
+	server.assertCommand(t, `UID SEARCH TEXT "账单"`)
+	if len(uids) != 3 {
+		t.Fatalf("uids = %v", uids)
+	}
 }
 
 func dialInbox(t *testing.T, server *fakeIMAP) (*Client, context.Context) {
