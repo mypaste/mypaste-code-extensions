@@ -123,6 +123,19 @@ func TestPrefsDefaultsAndBounds(t *testing.T) {
 	if err != nil || partial.Limit != 25 || !partial.MarkSeen || partial.SyncEvery != DefaultSyncEvery {
 		t.Errorf("partial document = %+v, %v", partial, err)
 	}
+	cache, err := DecodePrefs([]byte(`{"bodyCacheDays": 7}`))
+	if err != nil || cache.BodyCacheDays != 7 {
+		t.Errorf("body cache term = %+v, %v", cache, err)
+	}
+	// A document from before the cache existed gets the default term, and a
+	// term outside the closed set is refused like the fetch intervals.
+	if DefaultPrefs().BodyCacheDays != DefaultBodyCacheDays {
+		t.Errorf("default body cache term = %d", DefaultPrefs().BodyCacheDays)
+	}
+	if _, err := NormalizePrefs(Prefs{Limit: 40, SyncEvery: 15,
+		BodyCacheDays: 45}); err == nil {
+		t.Error("accepted a body cache term outside the closed set")
+	}
 }
 
 func TestLocalValidation(t *testing.T) {

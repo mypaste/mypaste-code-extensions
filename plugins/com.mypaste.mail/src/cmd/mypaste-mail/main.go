@@ -33,7 +33,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.5.1"
+const Version = "1.6.0"
 
 const (
 	commandRequest = "mail.call"
@@ -224,9 +224,13 @@ type answer struct {
 	Target      string    `json:"target,omitempty"`
 	Service     string    `json:"service,omitempty"`
 	Message     *bodyView `json:"message,omitempty"`
-	SavedID     string    `json:"savedId,omitempty"`
-	Exists      int       `json:"exists,omitempty"`
-	Error       *failure  `json:"error,omitempty"`
+	// Cached marks a letter answered from the body cache instead of the
+	// server; CachedAt is when that copy was read, in Unix seconds.
+	Cached   bool     `json:"cached,omitempty"`
+	CachedAt int64    `json:"cachedAt,omitempty"`
+	SavedID  string   `json:"savedId,omitempty"`
+	Exists   int      `json:"exists,omitempty"`
+	Error    *failure `json:"error,omitempty"`
 }
 
 func main() {
@@ -557,13 +561,14 @@ func (r *repository) removeAccount(ctx context.Context, id string) (answer, erro
 		}
 	}
 	// The cached window belongs to the account too; removing the mailbox
-	// removes the mail list it left behind.
+	// removes the mail list it left behind, and the letters it had on disk.
 	if caches, err := r.caches(ctx); err == nil {
 		if _, found := caches[id]; found {
 			delete(caches, id)
 			_ = r.saveCaches(ctx, caches)
 		}
 	}
+	purgeBodies(ctx, r.client, id)
 	return answer{OK: true, Accounts: store.Views(kept)}, nil
 }
 
@@ -581,6 +586,14 @@ func (r *repository) savePrefs(ctx context.Context, prefs *store.Prefs) (answer,
 	}
 	if err := r.client.Write(ctx, prefsKey, raw); err != nil {
 		return answer{}, errors.New("保存偏好失败：" + err.Error())
+	}
+	// The stored letters follow the lifetime just chosen: switched off they
+	// are deleted, shortened they are trimmed, lengthened they stay.
+	if normalized.BodyCacheDays == 0 {
+		purgeBodies(ctx, r.client, "")
+	} else if listed, err := r.client.List(ctx); err == nil {
+		sweepBodies(ctx, r.client, bodyEntries(listed.Entries),
+			bodyTTL(normalized.BodyCacheDays), time.Now())
 	}
 	return answer{OK: true, Prefs: &normalized}, nil
 }
@@ -1480,7 +1493,21 @@ func (r *repository) message(ctx context.Context, id string, uid uint32) (answer
 	if err != nil {
 		return answer{}, err
 	}
-	client, _, _, err := r.connect(ctx, account)
+	// A letter already read is answered from its copy when the lifetime and
+	// the mailbox generation still match. The generation comes from the
+	// cached window, because a UID from another generation names another
+	// letter; with no window known the server is asked instead.
+	if prefs.BodyCacheDays > 0 {
+		if caches, err := r.caches(ctx); err == nil {
+			if validity := caches[account.ID].UIDValidity; validity != 0 {
+				if view, savedAt, ok := loadCachedBody(ctx, r.client, account.ID, uid,
+					validity, bodyTTL(prefs.BodyCacheDays), time.Now()); ok {
+					return answer{OK: true, Message: view, Cached: true, CachedAt: savedAt}, nil
+				}
+			}
+		}
+	}
+	client, _, uidValidity, err := r.connect(ctx, account)
 	if err != nil {
 		return answer{}, err
 	}
@@ -1519,6 +1546,12 @@ func (r *repository) message(ctx context.Context, id string, uid uint32) (answer
 		if view.Note == "" {
 			view.Note = "这封邮件没有可显示的内容。"
 		}
+	}
+	// The copy is best effort: a storage that refuses it only costs the next
+	// open its shortcut, never this answer.
+	if prefs.BodyCacheDays > 0 {
+		_ = saveCachedBody(ctx, r.client, account.ID, uid, uidValidity, &view,
+			bodyTTL(prefs.BodyCacheDays), time.Now())
 	}
 	return answer{OK: true, Message: &view}, nil
 }

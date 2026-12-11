@@ -1580,6 +1580,13 @@
       </div>
       <div class="setting">
         <span class="grow">
+          <span class="name">正文缓存</span>
+          <span class="why">读过的信在本机的扩展私有目录里留一份正文副本，再打开时不必联网；到期、开关关闭或邮箱的信件编号代次变了就重新读取。关闭会清空已经存下的副本。</span>
+        </span>
+        <select id="pref-body-cache" aria-label="正文缓存的期限"></select>
+      </div>
+      <div class="setting">
+        <span class="grow">
           <span class="name">打开时标为已读</span>
           <span class="why">会同步到邮件服务器。</span>
         </span>
@@ -1604,8 +1611,8 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.5.1</span> · 通过 IMAP 直接读取收件箱。</p>
-        <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
+        <p>来信 <span class="mono" id="about-version">1.6.0</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，读过的信按设置里的期限留一份副本，方便再次打开，到期或关闭缓存就会被删除。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
       <div class="setting">
@@ -1650,6 +1657,15 @@
   /* Minutes between unattended fetches; 0 fetches only when asked. The set
      matches store.SyncIntervals, which is what the runtime accepts. */
   var SYNC_EVERY = [0, 5, 15, 30, 60];
+  /* Days a read letter's body stays cached; 0 keeps no copy. The set matches
+     store.BodyCacheTerms, which is what the runtime accepts. */
+  var BODY_CACHE = [
+    { days: 0, label: "关闭" },
+    { days: 7, label: "7 天" },
+    { days: 30, label: "30 天" },
+    { days: 90, label: "90 天" },
+    { days: 365, label: "365 天" }
+  ];
   /* The services the runtime accepts, in the order the settings sheet offers
      them; the runtime refuses any other name. */
   var TRANS_SERVICES = [
@@ -1675,10 +1691,10 @@
 
   var state = {
     view: "loading",
-    version: "1.5.1",
+    version: "1.6.0",
     accounts: [],
     accountId: "",
-    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
+    prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "", bodyCacheDays: 30 },
     pickerHot: 0,
     capturing: false,
     // readAt holds the moment each letter was read here, in milliseconds since
@@ -4359,6 +4375,7 @@
   function renderSettings() {
     els.prefLimit.value = String(state.prefs.limit);
     els.prefSync.value = String(state.prefs.syncEvery);
+    els.prefBodyCache.value = String(state.prefs.bodyCacheDays);
     els.prefSeen.setAttribute("aria-checked", state.prefs.markSeen ? "true" : "false");
     els.prefPreview.setAttribute("aria-checked", state.prefs.preview ? "true" : "false");
     els.prefTransService.value = state.prefs.translateService;
@@ -5036,9 +5053,25 @@
       // The letter goes into the cache whatever the reader is showing now: a
       // quick switch to the next row must not leave this row's flags stale.
       cachePut(data.message);
-      // The fetched flags are the server's answer: the mark that opened the
-      // letter may have landed after the list was last drawn.
-      setRowsSeen([uid], data.message.seen);
+      if (data.cached) {
+        // A copy answers what was true when it was read. The runtime marked
+        // the letter then, so the optimistic flag stays; only a copy saved
+        // before the mark landed still needs that mark sent now.
+        if (state.prefs.markSeen && !data.message.seen) {
+          data.message.seen = true;
+          setRowsSeen([uid], true);
+          ask("mark", { id: accountId, uids: [uid], seen: true }).catch(function (error) {
+            if (accountId !== state.accountId) return;
+            data.message.seen = false;
+            setRowsSeen([uid], false);
+            toastError(error);
+          });
+        }
+      } else {
+        // The fetched flags are the server's answer: the mark that opened the
+        // letter may have landed after the list was last drawn.
+        setRowsSeen([uid], data.message.seen);
+      }
       if (token !== state.loadToken) return;
       state.message = data.message;
       state.readerState = "ready";
@@ -5417,7 +5450,8 @@
       limit: state.prefs.limit, markSeen: state.prefs.markSeen,
       preview: state.prefs.preview, syncEvery: state.prefs.syncEvery,
       switchChord: state.prefs.switchChord, translateService: state.prefs.translateService,
-      activeAccount: state.prefs.activeAccount || ""
+      activeAccount: state.prefs.activeAccount || "",
+      bodyCacheDays: state.prefs.bodyCacheDays
     };
     Object.assign(next, changes || {});
     return next;
@@ -5456,7 +5490,7 @@
       "letter-files-title", "file-list", "tool-read", "tool-read-label", "tool-flag",
       "tool-flag-label", "tool-snooze", "tool-trans", "tool-trans-label", "tool-copy",
       "snooze-popover", "sheet", "sheet-close",
-      "pref-limit", "pref-sync", "pref-seen", "pref-preview",
+      "pref-limit", "pref-sync", "pref-seen", "pref-preview", "pref-body-cache",
       "pref-trans-service",
       "switch-chord", "switch-edit", "picker", "picker-list", "picker-chord",
       "rail-scope", "overview-shelf", "all-unread", "all-unread-count",
@@ -5608,6 +5642,15 @@
     });
     els.prefSync.addEventListener("change", function () {
       savePrefs({ syncEvery: parseInt(els.prefSync.value, 10) || 0 });
+    });
+    els.prefBodyCache.textContent = "";
+    BODY_CACHE.forEach(function (term) {
+      var option = node("option", "", term.label);
+      option.value = String(term.days);
+      els.prefBodyCache.appendChild(option);
+    });
+    els.prefBodyCache.addEventListener("change", function () {
+      savePrefs({ bodyCacheDays: parseInt(els.prefBodyCache.value, 10) || 0 });
     });
     els.prefTransService.textContent = "";
     TRANS_SERVICES.forEach(function (service) {

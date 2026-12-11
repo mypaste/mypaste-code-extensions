@@ -910,6 +910,37 @@ class PageTests(unittest.TestCase):
         self.assertEqual(declared.group(1).replace(" ", ""), "0,5,15,30,60")
         self.assertIn("var SYNC_EVERY = [0, 5, 15, 30, 60];", SOURCE)
 
+    def test_read_bodies_are_cached_for_the_chosen_term(self) -> None:
+        # One lifetime set on both sides: the page draws the sheet from it and
+        # the runtime refuses anything else.
+        store = (PACKAGE / "src" / "internal" / "store" / "store.go").read_text(
+            encoding="utf-8")
+        declared = re.search(r"var BodyCacheTerms = \[\]int\{([^}]*)\}", store)
+        self.assertIsNotNone(declared)
+        self.assertEqual(declared.group(1).replace(" ", ""), "0,7,30,90,365")
+        self.assertIn('id="pref-body-cache"', SOURCE)
+        self.assertIn("var BODY_CACHE = [", SOURCE)
+        self.assertIn("savePrefs({ bodyCacheDays:", SOURCE)
+        self.assertIn('"bodyCacheDays":    prefs.BodyCacheDays', store)
+        main = (PACKAGE / "src" / "cmd" / "mypaste-mail" / "main.go").read_text(
+            encoding="utf-8")
+        self.assertIn("loadCachedBody(ctx, r.client, account.ID, uid,", main)
+        self.assertIn("saveCachedBody(ctx, r.client, account.ID, uid, uidValidity,", main)
+        self.assertIn("Cached: true", main)
+        # Turning the cache off, lowering the term and removing a mailbox all
+        # take the copies with them.
+        self.assertIn('if normalized.BodyCacheDays == 0 {', main)
+        self.assertIn("purgeBodies(ctx, r.client, \"\")", main)
+        self.assertIn("purgeBodies(ctx, r.client, id)", main)
+        cache = (PACKAGE / "src" / "cmd" / "mypaste-mail" / "bodycache.go").read_text(
+            encoding="utf-8")
+        self.assertIn("bodyKeyPattern", cache)
+        self.assertIn("entry.Validity != validity", cache)
+        self.assertIn("if (data.cached) {", SOURCE)
+        # A copy saved before its mark landed must paint the row read at once,
+        # not wait for the list the next fetch draws.
+        self.assertIn("setRowsSeen([uid], true);", SOURCE)
+
     def test_a_fetch_downloads_only_what_arrived(self) -> None:
         # The list window lives between fetches, so a sync above it asks the
         # server which UIDs exist and reads headers only for the new ones.
@@ -1094,11 +1125,12 @@ class PageTests(unittest.TestCase):
             r"function openMessage\(uid\) \{(.*?)\n  \}", SOURCE, re.S)
         self.assertIsNotNone(opened)
         self.assertIn("var accountId = state.accountId;", opened.group(1))
-        # Both the fetch's answer and a refused mark are dropped after a
-        # switch: the letter belongs to the mailbox that asked for it.
+        # The fetch's answer, the mark that opened an uncached letter and the
+        # mark a cached letter still needs are all dropped after a switch: the
+        # letter belongs to the mailbox that asked for it.
         self.assertEqual(
             opened.group(1).count(
-                "if (accountId !== state.accountId) return;"), 2)
+                "if (accountId !== state.accountId) return;"), 3)
 
     def test_each_merged_row_is_updated_where_it_is_listed(self) -> None:
         # The merged view keeps its own message objects; reading a letter must

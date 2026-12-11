@@ -112,6 +112,15 @@ type View struct {
 // means the panel fetches only when the person asks (opening it, or R).
 var SyncIntervals = []int{0, 5, 15, 30, 60}
 
+// BodyCacheTerms are the only lifetimes a cached letter body may have, in
+// days. Zero turns the cache off and clears what it held: a reader who does
+// not want copies of their mail on disk keeps none.
+var BodyCacheTerms = []int{0, 7, 30, 90, 365}
+
+// DefaultBodyCacheDays is how long a read letter's body is kept when the
+// person never changes it.
+const DefaultBodyCacheDays = 30
+
 // Prefs are the reader's choices.
 type Prefs struct {
 	Limit     int  `json:"limit"`
@@ -129,6 +138,9 @@ type Prefs struct {
 	// id on every switch; one that no longer names an account is ignored and
 	// the first mailbox is used instead.
 	ActiveAccount string `json:"activeAccount"`
+	// BodyCacheDays is how long a read letter's body is kept in private
+	// storage, in days. Zero means no copy is kept.
+	BodyCacheDays int `json:"bodyCacheDays"`
 }
 
 // Local holds the marks that belong to this machine, not to the server. Keys
@@ -147,7 +159,8 @@ type Local struct {
 // DefaultPrefs is the reader before the person changes anything.
 func DefaultPrefs() Prefs {
 	return Prefs{Limit: 40, MarkSeen: true, Preview: true, SyncEvery: DefaultSyncEvery,
-		SwitchChord: DefaultSwitchChord, TranslateService: translate.DefaultService}
+		SwitchChord: DefaultSwitchChord, TranslateService: translate.DefaultService,
+		BodyCacheDays: DefaultBodyCacheDays}
 }
 
 // DefaultLocal is an empty set of marks.
@@ -362,6 +375,7 @@ type prefsJSON struct {
 	SwitchChord      *string `json:"switchChord"`
 	TranslateService *string `json:"translateService"`
 	ActiveAccount    *string `json:"activeAccount"`
+	BodyCacheDays    *int    `json:"bodyCacheDays"`
 }
 
 // DecodePrefs reads the stored preferences, applying defaults for keys a
@@ -396,6 +410,9 @@ func DecodePrefs(raw []byte) (Prefs, error) {
 	if decoded.ActiveAccount != nil {
 		prefs.ActiveAccount = *decoded.ActiveAccount
 	}
+	if decoded.BodyCacheDays != nil {
+		prefs.BodyCacheDays = *decoded.BodyCacheDays
+	}
 	return NormalizePrefs(prefs)
 }
 
@@ -413,6 +430,16 @@ func NormalizePrefs(prefs Prefs) (Prefs, error) {
 	}
 	if !valid {
 		return Prefs{}, errors.New("自动收取的间隔只能是 0、5、15、30 或 60 分钟")
+	}
+	valid = false
+	for _, days := range BodyCacheTerms {
+		if prefs.BodyCacheDays == days {
+			valid = true
+			break
+		}
+	}
+	if !valid {
+		return Prefs{}, errors.New("正文缓存的期限只能是 0、7、30、90 或 365 天")
 	}
 	chord, err := NormalizeChord(prefs.SwitchChord)
 	if err != nil {
@@ -495,6 +522,7 @@ func EncodePrefs(prefs Prefs) ([]byte, error) {
 		"syncEvery": prefs.SyncEvery, "switchChord": prefs.SwitchChord,
 		"translateService": prefs.TranslateService,
 		"activeAccount":    prefs.ActiveAccount,
+		"bodyCacheDays":    prefs.BodyCacheDays,
 	})
 }
 

@@ -1101,7 +1101,17 @@ lowest UID, appends it to the same window up to 200 messages, and the list's
 foot says whether the next page is loading, the mailbox has nothing older, or
 the fetch failed and can be retried. The depth the person scrolled to is kept
 in `cache.json` as `extra`, so the next fetch keeps at least that much instead
-of shrinking the list back. ⌘P (changeable in the
+of shrinking the list back. A letter's body is cached as well: the first open
+fetches it once and the runtime keeps a copy under `bodies/` in the private
+directory, so opening the same letter again — later in the session, or after a
+restart — answers `cached` without a connection. The term is a setting
+(正文缓存): off, 7, 30, 90 or 365 days, 30 by default. Turning it off deletes
+every copy and lowering it trims expired ones on the next save; removing a
+mailbox deletes that mailbox's copies. A copy is served only while the
+mailbox's UIDVALIDITY still matches the one it was read in, so a server that
+reissues UIDs refetches instead of showing another letter; the cache keeps at
+most 600 letters or 32 MiB, the oldest deleted first, inside the package's
+private quota. ⌘P (changeable in the
 preferences, Backspace turns it off) lists every mailbox in the panel; ↑↓ or
 J K choose, Enter, Tab or a digit switches, Escape cancels. The letter's toolbar
 carries a 翻译 button (T) and translation is asked for one letter at a time:
