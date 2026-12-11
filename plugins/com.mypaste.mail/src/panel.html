@@ -265,12 +265,22 @@
     min-width: 0; min-height: 0;
     border-right: 1px solid var(--line);
   }
-  .search-row {
-    display: flex; align-items: center; gap: 8px;
-    padding: 11px 14px;
-    border-bottom: 1px solid var(--line);
+  /* The search box belongs to the window, not to the open mailbox: it sits in
+     the band, and the picker inside it narrows the mailboxes it asks. */
+  .band-search {
+    display: flex; align-items: center; gap: 7px;
+    flex: 1; min-width: 150px; max-width: 460px;
+    height: 30px; margin-left: 22px; padding: 0 3px 0 10px;
+    border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--wash);
+    transition: border-color .15s var(--ease), background .15s var(--ease);
   }
-  .search-row .icon { color: var(--ink-soft); }
+  .band-search:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+    background: transparent;
+  }
+  .band-search[hidden] { display: none; }
+  .band-search > .icon { flex: none; color: var(--ink-soft); }
   .search {
     flex: 1; min-width: 0;
     border: 0; background: transparent; color: var(--ink);
@@ -278,10 +288,28 @@
   }
   .search::placeholder { color: var(--ink-soft); }
   .search:focus { outline: none; }
-  .search-row kbd {
-    font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft);
-    border: 1px solid var(--line); border-radius: var(--radius-xs);
-    padding: 1px 5px; line-height: 1.4;
+  .search-scope-wrap {
+    position: relative; display: flex; align-items: center;
+    flex: none; padding-left: 8px;
+    border-left: 1px solid var(--line);
+  }
+  .search-scope-wrap[hidden] { display: none; }
+  .search-scope {
+    appearance: none; -webkit-appearance: none;
+    max-width: 132px; height: 24px; padding: 0 15px 0 0;
+    border: 0; background: transparent; cursor: pointer;
+    color: var(--ink-soft); font-size: 11px;
+    text-overflow: ellipsis;
+  }
+  .search-scope:hover { color: var(--ink); }
+  .search-scope:focus { outline: none; color: var(--ink); }
+  .search-scope option { color: var(--ink); background: var(--surface-raised); }
+  .search-scope-wrap .icon {
+    position: absolute; right: 0;
+    width: 10px; height: 10px; color: var(--ink-soft);
+    fill: none; stroke: currentColor; stroke-width: 1.5;
+    stroke-linecap: round; stroke-linejoin: round;
+    pointer-events: none;
   }
   .list-meta {
     display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
@@ -782,6 +810,9 @@
   /* Refresh and settings belong to reading; the accounts page carries its own
      back and add controls, so the band keeps only the mark and the word. */
   body.accounts-open .band-actions { visibility: hidden; }
+  /* The accounts page is its own window content; the mail search beside it
+     would search a list that is not on screen. */
+  body.accounts-open .band-search { visibility: hidden; }
   .acc-page { max-width: 660px; margin: 0 auto; padding: 30px 26px 48px; }
   .acc-head { display: flex; align-items: flex-start; gap: 12px; }
   .acc-head .grow { flex: 1; min-width: 0; }
@@ -1213,6 +1244,14 @@
       <h1 class="wordmark">来信</h1>
       <span class="brand-line" id="band-account">通过 IMAP 直接读取</span>
     </div>
+    <div class="band-search" id="band-search" hidden>
+      <svg class="icon"><use href="#i-search"></use></svg>
+      <input class="search" id="search" type="search" placeholder="搜索全部邮箱" spellcheck="false" autocomplete="off" aria-label="搜索来信">
+      <span class="search-scope-wrap" id="search-scope-wrap" hidden>
+        <select class="search-scope" id="search-scope" aria-label="搜索范围" title="搜索范围"></select>
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"></path></svg>
+      </span>
+    </div>
     <div class="band-actions">
       <span class="sync-note" id="sync-note"></span>
       <button class="icon-btn" id="refresh" type="button" title="刷新 (R)" aria-label="刷新">
@@ -1278,11 +1317,6 @@
       </nav>
 
       <section class="list-pane">
-        <div class="search-row">
-          <svg class="icon"><use href="#i-search"></use></svg>
-          <input class="search" id="search" type="search" placeholder="搜索来信" spellcheck="false" autocomplete="off">
-          <kbd>/</kbd>
-        </div>
         <div class="list-meta">
           <span class="eyebrow" id="list-title">全部</span>
           <span class="count" id="list-count"></span>
@@ -1563,7 +1597,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.4.9</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.5.0</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1634,7 +1668,7 @@
 
   var state = {
     view: "loading",
-    version: "1.4.9",
+    version: "1.5.0",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
@@ -1702,6 +1736,10 @@
     // once; the server's answer replaces them when it lands (stamp ignores a
     // late answer for a query the person has already left).
     search: { query: "", rows: [], busy: false, error: "", selectedKey: "", stamp: 0 },
+    // searchScope is the mailbox the band's picker narrowed the search to; an
+    // empty id means every mailbox. Browsing is untouched by it — only a query
+    // reads it.
+    searchScope: "",
     selectedUid: 0,
     // picked maps a uid to true for the rows a batch action will touch; the
     // anchor is where a shift-click range starts. folders caches the move
@@ -2147,7 +2185,39 @@
     els.todayReadCount.textContent = todayTotal() ? String(todayTotal()) : "";
   }
 
+  // searchScopeLabel names what the band's picker covers: every mailbox, or
+  // the one it was narrowed to.
+  function searchScopeLabel() {
+    var entry = state.searchScope ? accountById(state.searchScope) : null;
+    return entry ? accountLabel(entry) : "全部邮箱";
+  }
+
+  // renderSearchScope is the picker's one owner. A window with a single
+  // mailbox has nothing to narrow, so the picker stays away; the box itself
+  // shows wherever there is a mailbox to search.
+  function renderSearchScope() {
+    if (!els.searchScope) return;
+    if (state.searchScope && !accountById(state.searchScope)) {
+      state.searchScope = "";
+    }
+    els.searchScope.textContent = "";
+    var all = node("option", "", "全部邮箱");
+    all.value = "";
+    els.searchScope.appendChild(all);
+    state.accounts.forEach(function (entry) {
+      var option = node("option", "", entry.name || entry.address);
+      option.value = entry.id;
+      els.searchScope.appendChild(option);
+    });
+    els.searchScope.value = state.searchScope;
+    els.searchScopeWrap.hidden = state.accounts.length < 2;
+    els.bandSearch.hidden = !state.accounts.length;
+    els.search.placeholder = state.searchScope ?
+      "搜索「" + searchScopeLabel() + "」" : "搜索全部邮箱";
+  }
+
   function renderAccountFoot() {
+    renderSearchScope();
     var current = account();
     els.accountBadge.textContent = current ? monogram(current.name || current.address) : "·";
     els.accountBadge.classList.toggle("hot", !!current);
@@ -2615,6 +2685,7 @@
   function localSearchRows(query) {
     var rows = [];
     state.accounts.forEach(function (entry) {
+      if (state.searchScope && entry.id !== state.searchScope) return;
       rows = rows.concat(searchRowsOf(entry.id, entry, overviewMessages(entry.id), query));
     });
     return sortSearchRows(rows);
@@ -2642,6 +2713,7 @@
     var errors = [];
     (groups || []).forEach(function (group) {
       if (!group || typeof group.account !== "string") return;
+      if (state.searchScope && group.account !== state.searchScope) return;
       var entry = accountById(group.account) ||
         { id: group.account, name: group.name || "", address: group.address || "" };
       if (group.error) {
@@ -2655,9 +2727,10 @@
     return { rows: sortSearchRows(rows), errors: errors };
   }
 
-  // runSearch paints the local hits, then asks the runtime for every mailbox's
-  // newest hits. A later keystroke bumps the stamp and the old answer is
-  // dropped instead of repainting under the new query.
+  // runSearch paints the local hits, then asks the runtime for the covered
+  // mailboxes' newest hits — every one, or the one the picker named. A later
+  // keystroke bumps the stamp and the old answer is dropped instead of
+  // repainting under the new query.
   function runSearch() {
     var query = state.query.trim();
     var search = state.search;
@@ -2678,7 +2751,7 @@
     search.error = "";
     search.selectedKey = "";
     renderList();
-    ask("search", { query: query }).then(function (data) {
+    ask("search", { query: query, scope: state.searchScope }).then(function (data) {
       if (stamp !== search.stamp) return;
       var answered = serverSearchRows(data.search, query);
       search.rows = answered.rows;
@@ -2700,12 +2773,18 @@
     var rows = searchRows();
     var scroll = list.scrollTop;
     list.textContent = "";
-    els.listTitle.textContent = "搜索「" + query + "」";
+    // The band's picker says which mailboxes are covered; a narrowed search
+    // repeats it beside the query.
+    var scope = searchScopeLabel();
+    var progress = state.searchScope ? "正在搜索「" + scope + "」…" :
+      "正在搜索全部邮箱…";
+    els.listTitle.textContent = "搜索「" + query + "」" +
+      (state.searchScope ? " · " + scope : "");
     els.listCount.textContent = rows.length ? rows.length + " 封" : "";
     els.listError.hidden = !search.error;
     els.listErrorText.textContent = search.error || "";
     if (!rows.length) {
-      els.listEmpty.textContent = search.busy ? "正在搜索全部邮箱…" :
+      els.listEmpty.textContent = search.busy ? progress :
         ("没有找到匹配「" + query + "」的来信。");
       els.listEmpty.hidden = false;
     } else {
@@ -2717,7 +2796,7 @@
     if (rows.length && search.busy) {
       var foot = node("li", "list-foot busy");
       foot.appendChild(node("span", "list-foot-dot"));
-      foot.appendChild(node("span", "", "正在搜索全部邮箱…"));
+      foot.appendChild(node("span", "", progress));
       list.appendChild(foot);
     }
     list.scrollTop = scroll;
@@ -5326,7 +5405,8 @@
       "refresh", "settings", "setup-error", "setup-recheck", "setup-add",
       "manage-accounts", "picker-manage",
       "shelves", "account-btn", "account-badge", "account-name", "account-address",
-      "search", "list-title", "list-count", "list", "list-empty", "list-error", "list-error-text",
+      "search", "band-search", "search-scope", "search-scope-wrap",
+      "list-title", "list-count", "list", "list-empty", "list-error", "list-error-text",
       "list-retry", "pick-bar", "pick-count", "pick-read", "pick-unread", "pick-star",
       "pick-move", "pick-clear", "menu",
       "reader", "reader-tools", "reader-idle", "reader-loading", "reader-error",
@@ -5448,6 +5528,13 @@
         els.search.value = "";
         els.search.dispatchEvent(new Event("input"));
       }
+    });
+    // Narrowing the search runs it again against the picker's mailbox, the
+    // way changing a filter redraws a list.
+    els.searchScope.addEventListener("change", function () {
+      state.searchScope = els.searchScope.value;
+      renderSearchScope();
+      if (state.query.trim()) runSearch();
     });
 
     els.prefLimit.textContent = "";
@@ -5577,7 +5664,8 @@
       return;
     }
 
-    if (event.key === "/") {
+    // The box lives in the band and only with a mailbox to search.
+    if (event.key === "/" && state.view === "mail" && state.accounts.length) {
       event.preventDefault();
       els.search.focus();
       els.search.select();

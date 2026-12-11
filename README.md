@@ -984,16 +984,20 @@ each row naming the mailbox it came from. The shelves follow under their own
 收件箱 label, and the account switcher sits in the rail's foot, apart from
 both groups.
 
-Search covers every mailbox, not the list in view. A query first paints the
-hits the cached windows already hold — from any mailbox, each row naming the
-one it came from — and asks the runtime once typing pauses: it runs
-`UID SEARCH CHARSET UTF-8 TEXT` in each mailbox over the same IMAP connection a
-sync uses, keeps the newest fifty hits per mailbox and at most two hundred in
-all, and fetches a short preview for each. A mailbox that cannot be asked keeps
-its cached hits and its failure is named above the list; an answer to a query
-that has already been retyped is dropped. Opening a hit from another mailbox
-makes that mailbox the open one and reads the letter; Escape empties the box
-and the list returns to the mailbox it was covering.
+Search is the window's own, not the open mailbox's: its box sits in the title
+band, left of the refresh button, and the picker inside it narrows the search
+to one mailbox — every mailbox when left on 全部邮箱, and no picker at all with
+a single mailbox. The rail's foot stays the account switcher alone, so browsing
+one mailbox never changes what a search covers. A query first paints the hits
+the cached windows already hold — from every covered mailbox, each row naming
+the one it came from — and asks the runtime once typing pauses: it runs
+`UID SEARCH CHARSET UTF-8 TEXT` in each covered mailbox over the same IMAP
+connection a sync uses, keeps the newest fifty hits per mailbox and at most two
+hundred in all, and fetches a short preview for each. A mailbox that cannot be
+asked keeps its cached hits and its failure is named above the list; an answer
+to a query that has already been retyped is dropped. Opening a hit from another
+mailbox makes that mailbox the open one and reads the letter; Escape empties the
+box and the list returns to the mailbox it was covering.
 
 Entering the view paints the cached rows at once, then syncs every mailbox it
 covers in turn over the same channel an open mailbox uses, with the progress

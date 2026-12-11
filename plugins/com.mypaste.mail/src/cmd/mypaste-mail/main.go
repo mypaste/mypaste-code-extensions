@@ -33,7 +33,7 @@ import (
 )
 
 // Version is the extension version written into the package manifest.
-const Version = "1.4.9"
+const Version = "1.5.0"
 
 const (
 	commandRequest = "mail.call"
@@ -133,8 +133,10 @@ type request struct {
 	// letter and the language to render it into.
 	Text   string `json:"text,omitempty"`
 	Target string `json:"target,omitempty"`
-	// Query is the search action's one term.
+	// Query is the search action's one term; Scope narrows it to one mailbox,
+	// and is empty when the search covers every mailbox.
 	Query string `json:"query,omitempty"`
+	Scope string `json:"scope,omitempty"`
 }
 
 // searchView is one mailbox's answer to the search action: the newest letters
@@ -294,7 +296,7 @@ func dispatch(ctx context.Context, repo *repository, asked request) (answer, err
 	case "windows":
 		return repo.windows(ctx)
 	case "search":
-		return repo.search(ctx, asked.Query)
+		return repo.search(ctx, asked.Query, asked.Scope)
 	case "message":
 		return repo.message(ctx, asked.ID, asked.UID)
 	case "translate":
@@ -1076,12 +1078,13 @@ func cacheViews(accounts []store.Account, caches map[string]store.Cache, keep fu
 	return views
 }
 
-// search asks every mailbox's inbox for one term and answers each mailbox's
-// newest hits. Nothing is written to the cached windows: these letters may be
-// older than the window or outside it, and the reader opens one at a time.
-// A mailbox that fails is reported on its own row instead of taking the whole
-// search down, so one signed-out mailbox cannot hide every other hit.
-func (r *repository) search(ctx context.Context, raw string) (answer, error) {
+// search asks every mailbox's inbox — or the one the page narrowed it to —
+// for one term and answers each mailbox's newest hits. Nothing is written to
+// the cached windows: these letters may be older than the window or outside
+// it, and the reader opens one at a time. A mailbox that fails is reported on
+// its own row instead of taking the whole search down, so one signed-out
+// mailbox cannot hide every other hit.
+func (r *repository) search(ctx context.Context, raw, scope string) (answer, error) {
 	query, err := cleanSearchTerm(raw)
 	if err != nil {
 		return answer{}, err
@@ -1090,6 +1093,7 @@ func (r *repository) search(ctx context.Context, raw string) (answer, error) {
 	if err != nil {
 		return answer{}, err
 	}
+	accounts = scopedAccounts(accounts, scope)
 	prefs, err := r.prefs(ctx)
 	if err != nil {
 		return answer{}, err
@@ -1160,6 +1164,21 @@ func searchMailbox(ctx context.Context, client searcher, query string, preview, 
 		views = append(views, viewOf(entry))
 	}
 	return views, nil
+}
+
+// scopedAccounts narrows a search to the mailbox the page picked. An unknown
+// id asks nobody: the page only ever sends one from its own account list, and
+// answering no mailbox is safer than quietly widening to all of them.
+func scopedAccounts(accounts []store.Account, scope string) []store.Account {
+	if scope == "" {
+		return accounts
+	}
+	for _, account := range accounts {
+		if account.ID == scope {
+			return []store.Account{account}
+		}
+	}
+	return nil
 }
 
 // cleanSearchTerm rejects a term the IMAP grammar cannot carry: an empty one,

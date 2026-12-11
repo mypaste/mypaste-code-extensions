@@ -1081,6 +1081,22 @@ func TestSearchReadsTheNewestHitsOfOneMailbox(t *testing.T) {
 	}
 }
 
+func TestScopedAccountsNarrowsTheSearchToOneMailbox(t *testing.T) {
+	accounts := []store.Account{{ID: "aaa"}, {ID: "bbb"}}
+	if all := scopedAccounts(accounts, ""); len(all) != 2 {
+		t.Fatalf("an unscoped search covers %d mailboxes", len(all))
+	}
+	one := scopedAccounts(accounts, "bbb")
+	if len(one) != 1 || one[0].ID != "bbb" {
+		t.Fatalf("scoped = %+v", one)
+	}
+	// An id the account list no longer holds asks nobody rather than
+	// widening back to every mailbox.
+	if none := scopedAccounts(accounts, "gone"); len(none) != 0 {
+		t.Fatalf("a stale scope asked %+v", none)
+	}
+}
+
 func TestCleanSearchTerm(t *testing.T) {
 	if query, err := cleanSearchTerm("  racknerd  "); err != nil || query != "racknerd" {
 		t.Fatalf("trimmed = %q, %v", query, err)

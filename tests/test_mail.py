@@ -1165,9 +1165,33 @@ class PageTests(unittest.TestCase):
         # each one and keeps the newest hits.
         self.assertIn(
             'if (state.query.trim()) { renderSearchList(); return; }', SOURCE)
-        self.assertIn('ask("search", { query: query })', SOURCE)
+        self.assertIn('ask("search", { query: query, scope: state.searchScope })',
+                      SOURCE)
         self.assertIn("function localSearchRows(query)", SOURCE)
         self.assertIn("overviewMessages(entry.id)", SOURCE)
+        # The box belongs to the window: it sits in the band, and the picker
+        # inside it narrows the search to one mailbox without changing what
+        # the rail shows. The rail's foot stays the account switcher alone.
+        band = re.search(r'<header class="band">(.*?)</header>', SOURCE, re.S)
+        self.assertIsNotNone(band)
+        self.assertIn('id="search"', band.group(1))
+        self.assertIn('id="search-scope"', band.group(1))
+        list_pane = re.search(r'<section class="list-pane">(.*?)</section>',
+                              SOURCE, re.S)
+        self.assertIsNotNone(list_pane)
+        self.assertNotIn('id="search"', list_pane.group(1))
+        foot = re.search(r'<div class="rail-foot">(.*?)</div>\s*</nav>', SOURCE, re.S)
+        self.assertIsNotNone(foot)
+        self.assertIn('id="account-btn"', foot.group(1))
+        self.assertNotIn('search', foot.group(1))
+        # The picker's own state is sent with the query and filters both the
+        # cached hits and the runtime's answer.
+        scoped = re.search(r"function localSearchRows\(query\) \{(.*?)\n  \}",
+                           SOURCE, re.S)
+        self.assertIsNotNone(scoped)
+        self.assertIn("entry.id !== state.searchScope", scoped.group(1))
+        self.assertIn("group.account !== state.searchScope", SOURCE)
+        self.assertIn('els.searchScope.addEventListener("change"', SOURCE)
         found = re.search(
             r"function serverSearchRows\(groups, query\) \{(.*?)\n  \}",
             SOURCE, re.S)
@@ -1179,7 +1203,7 @@ class PageTests(unittest.TestCase):
                       "overviewMessages(group.account), query)",
                       found.group(1))
         self.assertIn('case "search":', MAIN)
-        self.assertIn("return repo.search(ctx, asked.Query)", MAIN)
+        self.assertIn("return repo.search(ctx, asked.Query, asked.Scope)", MAIN)
         self.assertIn('"CHARSET UTF-8 TEXT "', IMAP_GO)
         self.assertIn('c.search(ctx, "TEXT "+quoted)', IMAP_GO)
         # Opening a hit from another mailbox makes it the open one and reads
