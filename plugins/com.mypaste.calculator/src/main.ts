@@ -52,7 +52,11 @@ function setStatus(text: string, tone: "info" | "error" = "info"): void {
 async function copyText(text: string, label: string): Promise<void> {
   const answer = await bridge.copy(text);
   if (answer.ok) {
-    setStatus(`已复制${label}`);
+    // A menu page's copy is also its record (D-1234); a surface's copy of an
+    // entry that already exists only fills the clipboard.
+    setStatus(
+      bridge.menu ? `已复制${label}，并记成一条新记录` : `已复制${label}`,
+    );
   } else {
     setStatus(answer.message?.trim() || `复制${label}失败`, "error");
   }
@@ -179,6 +183,12 @@ function addNote(index: number): void {
 }
 
 async function saveSheet(): Promise<void> {
+  // The menu channel answers `copy` but not `save` (D-1234); the button is
+  // hidden there, and Cmd+S explains the one way a menu sheet becomes a record.
+  if (bridge.menu) {
+    setStatus("菜单页不保存为新条目；复制结果会记成一条新记录");
+    return;
+  }
   const text = rows
     .map((row) => row.text)
     .join("\n")
@@ -352,6 +362,13 @@ saveButton.addEventListener("click", () => {
 
 bridge.onItem(({ item }) => {
   seed(item.text);
+});
+
+// A menu page has no entry (D-1234): the reader starts on a blank sheet, and
+// the copy is what turns it into a record; saving is not in that channel.
+bridge.onMenu(() => {
+  document.body.dataset.mode = "menu";
+  setStatus("输入算式；复制结果会记成一条新记录");
 });
 
 // The host never sees a key pressed inside this frame, so Esc is the page's

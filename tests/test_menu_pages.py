@@ -18,10 +18,20 @@ ROOT = Path(__file__).resolve().parent.parent
 # Package id -> the menu the manifest declares: (id, title, order, icon,
 # panelShortcut, launcher). The icon word comes from the host's closed glyph
 # set (D-1238); a word the host does not draw is refused when the package is
-# read. A non-empty chord is the menu's dock-local shortcut (D-1232): pressing
-# it in the clipboard dock opens the menu's own window with the selected
-# entry. `launcher` puts an "open the page" row in ⌘K (D-1175).
+# read. None means the manifest declares no word and the host's folded page
+# stands in — the vocabulary has no calculation glyph yet. A non-empty chord is
+# the menu's dock-local shortcut (D-1232): pressing it in the clipboard dock
+# opens the menu's own window with the selected entry. `launcher` puts an
+# "open the page" row in ⌘K (D-1175).
 MENUS = {
+    "com.mypaste.calculator": (
+        "calculator.panel",
+        "计算稿纸",
+        59,
+        None,
+        "Ctrl+Alt+K",
+        True,
+    ),
     "com.mypaste.json": ("json.panel", "JSON", 61, "braces", "Ctrl+Alt+J", True),
     "com.mypaste.sql": ("sql.panel", "SQL", 62, "database", "", True),
     "com.mypaste.code-edit": ("code-edit.panel", "代码编辑", 63, "code", "", True),
@@ -53,9 +63,10 @@ class MenuDeclarationTests(unittest.TestCase):
                     "id": menu_id,
                     "title": title,
                     "entry": "preview.html",
-                    "icon": icon,
                     "order": order,
                 }
+                if icon is not None:
+                    expected["icon"] = icon
                 if chord:
                     expected["panelShortcut"] = chord
                 if launcher:

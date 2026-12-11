@@ -291,6 +291,9 @@
     margin-top: 12px;
   }
   .actions .quiet { margin-left: auto; }
+  /* A menu page has no entry and no save channel (D-1234): its copy is the
+     record, so the save action is not offered there. */
+  body[data-mode="menu"] #save { display: none; }
 
   .help {
     margin-top: 18px;

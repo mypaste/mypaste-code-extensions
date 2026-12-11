@@ -146,9 +146,10 @@ OFFICIAL = {
         "goarch": "arm64",
     },
     "com.mypaste.calculator": {
-        # A surface-only scratch sheet: the page evaluates every row in the
-        # document, and copying or saving still goes through the host. No
-        # process runs and nothing leaves the machine.
+        # A scratch sheet that runs as both a surface and a settings menu page
+        # (host D-1234): the page evaluates every row in the document, and
+        # copying or saving still goes through the host. No process runs and
+        # nothing leaves the machine.
         "surface": True,
     },
     "com.mypaste.code-card": {

@@ -3,8 +3,8 @@
   "kind": "ui",
   "id": "com.mypaste.calculator",
   "name": "计算稿纸",
-  "version": "1.0.2",
-  "description": "把一条文本当作稿纸逐行实时计算：四则运算、乘方、括号、百分号与角度，常用函数和常量，「名字 = 算式」定义变量，ans 引用上一行结果，# 开头是备注；点结果即复制，可复制全部结果或把整张稿纸保存为新条目。全部在本机计算，不联网，也不读取其它条目。",
+  "version": "1.1.0",
+  "description": "把一条文本当作稿纸逐行实时计算：四则运算、乘方、括号、百分号与角度，常用函数和常量，「名字 = 算式」定义变量，ans 引用上一行结果，# 开头是备注；点结果即复制，可复制全部结果或把整张稿纸保存为新条目。也能从设置菜单直接打开一张空白稿纸，复制结果即记成一条新条目。全部在本机计算，不联网，也不读取其它条目。",
   "capabilities": [
     "entity.read",
     "entity.save",
@@ -16,5 +16,15 @@
       "text"
     ],
     "role": "open"
-  }
+  },
+  "menus": [
+    {
+      "id": "calculator.panel",
+      "title": "计算稿纸",
+      "entry": "preview.html",
+      "order": 59,
+      "panelShortcut": "Ctrl+Alt+K",
+      "launcher": true
+    }
+  ]
 }

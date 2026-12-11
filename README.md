@@ -192,9 +192,12 @@ document with no Node and no runtime. Its workbench is two columns: the entry as
 it arrived sits read-only on the left, and every result (beautify on open,
 minify, escape, XML, TypeScript, a filter result, a paste conversion) lands in
 the right pane, so the original is never rewritten and never covered by its own
-result. Calculator (1.0.1) is surface-only too: the entry seeds a scratch sheet,
+result. Calculator (1.1.0) is surface-only too: the entry seeds a scratch sheet,
 every row is evaluated in order in the document (see "Calculator" below), and
-copying or saving the sheet still goes through the host.
+copying or saving the sheet still goes through the host. The same document is
+also a settings-menu page and a ⌘K launcher row: opened from there it starts
+blank, a copy records the result as a new entry, and saving is not offered
+because the menu channel answers no save.
 Link-inspector is surface-only too: it invokes `com.mypaste.link-mime`
 through the registry and then renders the link with the element its MIME calls
 for (see "Link type" below).
@@ -241,10 +244,16 @@ host card.
 
 ### Calculator
 
-`com.mypaste.calculator` (1.0.1) opens a text entry as a calculation scratch
+`com.mypaste.calculator` (1.1.0) opens a text entry as a calculation scratch
 sheet. It is surface-only: `src/evaluate.ts` is the whole engine, bundled into
 `preview.html` beside `src/main.ts`, so no process, no network and no other
 entry are involved.
+
+The page has two mounts (host D-1234). A text entry opens it with the sheet
+already written; the settings-window menu and the dock's `Ctrl+Alt+K` open the
+same document with an empty sheet, so a calculation can start without a record
+first. The menu channel has no save, so the save button is not drawn there: a
+copy is what turns a menu sheet into a new entry, and the status line says so.
 
 Every line is evaluated against one scope, in order:
 
@@ -608,7 +617,8 @@ Sources:
 ```
 plugins/com.mypaste.calculator/  the scratch sheet (its own expression engine;
                                  one row per line, variables, notes; copy and
-                                 save go through the host; no runtime)
+                                 save go through the host; the same page is a
+                                 settings menu; no runtime)
 plugins/com.mypaste.code-card/
   mypaste.plugin.json
   src/main.ts          entry, controls, status line
@@ -973,6 +983,18 @@ two or more mailboxes, 全部未读: one list of every mailbox's unread letters,
 each row naming the mailbox it came from. The shelves follow under their own
 收件箱 label, and the account switcher sits in the rail's foot, apart from
 both groups.
+
+Search covers every mailbox, not the list in view. A query first paints the
+hits the cached windows already hold — from any mailbox, each row naming the
+one it came from — and asks the runtime once typing pauses: it runs
+`UID SEARCH CHARSET UTF-8 TEXT` in each mailbox over the same IMAP connection a
+sync uses, keeps the newest fifty hits per mailbox and at most two hundred in
+all, and fetches a short preview for each. A mailbox that cannot be asked keeps
+its cached hits and its failure is named above the list; an answer to a query
+that has already been retyped is dropped. Opening a hit from another mailbox
+makes that mailbox the open one and reads the letter; Escape empties the box
+and the list returns to the mailbox it was covering.
+
 Entering the view paints the cached rows at once, then syncs every mailbox it
 covers in turn over the same channel an open mailbox uses, with the progress
 in the band; a mailbox that fails keeps the rows it last contributed and the

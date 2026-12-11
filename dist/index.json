@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generated": "2026-12-09",
+  "generated": "2026-12-11",
   "packages": [
     {
       "id": "mypaste.format-go",
@@ -346,11 +346,11 @@
     {
       "id": "com.mypaste.calculator",
       "name": "计算稿纸",
-      "version": "1.0.2",
+      "version": "1.1.0",
       "kind": "ui",
-      "description": "把一条文本当作稿纸逐行实时计算：四则运算、乘方、括号、百分号与角度，常用函数和常量，「名字 = 算式」定义变量，ans 引用上一行结果，# 开头是备注；点结果即复制，可复制全部结果或把整张稿纸保存为新条目。全部在本机计算，不联网，也不读取其它条目。",
-      "fileName": "com.mypaste.calculator-1.0.2.mypaste-plugin",
-      "sha256": "824f59041894b32dfab71b1205a2f87efd8132276306b7558db4a585415a70b6",
+      "description": "把一条文本当作稿纸逐行实时计算：四则运算、乘方、括号、百分号与角度，常用函数和常量，「名字 = 算式」定义变量，ans 引用上一行结果，# 开头是备注；点结果即复制，可复制全部结果或把整张稿纸保存为新条目。也能从设置菜单直接打开一张空白稿纸，复制结果即记成一条新条目。全部在本机计算，不联网，也不读取其它条目。",
+      "fileName": "com.mypaste.calculator-1.1.0.mypaste-plugin",
+      "sha256": "44542c8f3d4794a833effb507dccc6613b3bf21e1ec8560bed5e43d8e41a6fe6",
       "runtimeProtocol": 0,
       "repository": "https://github.com/mypaste/com.mypaste.calculator"
     },
