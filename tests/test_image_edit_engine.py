@@ -32,7 +32,10 @@ const {
   EDITOR_COLORS,
   annotationCornerRadius,
   arrowControlPoint,
+  initialState,
   newAnnotation,
+  originalRectToWorking,
+  workingRectToOriginal,
   newStyle,
   textLineHeight,
   roundedRectPath,
@@ -128,6 +131,59 @@ const second = newAnnotation("pen", "#123456", 6, []);
 assert.ok(second.id > annotation.id);
 checks.push("annotations copy their points and keep the style extras");
 
+const stateOf = (extra) => ({ ...initialState(), ...extra });
+
+// No transform, no crop: the two directions are the identity.
+const untouched = stateOf({});
+const same = originalRectToWorking({ x: 0.1, y: 0.2, width: 0.2, height: 0.2 }, untouched, 100, 50);
+close(same.x, 10, "identity x");
+close(same.y, 10, "identity y");
+const back = workingRectToOriginal(same, untouched, 100, 50);
+close(back.x, 0.1, "identity normalized x");
+close(back.width, 0.2, "identity normalized width");
+checks.push("identity maps working coordinates onto the original");
+
+// A clockwise quarter turn sends the source top-left corner to the oriented
+// top-right: the 20x10 source rect at (10,10) becomes 10x20 at (30,10).
+const turned = stateOf({ rotation: 90 });
+const quarter = originalRectToWorking({ x: 0.1, y: 0.2, width: 0.2, height: 0.2 }, turned, 100, 50);
+close(quarter.x, 30, "quarter turn x");
+close(quarter.y, 10, "quarter turn y");
+close(quarter.width, 10, "quarter turn width");
+close(quarter.height, 20, "quarter turn height");
+checks.push("a quarter turn swaps the axes about the centre");
+
+// Flipping horizontally mirrors x about the source centre.
+const flipped = stateOf({ flipH: true });
+const mirror = originalRectToWorking({ x: 0.1, y: 0.2, width: 0.2, height: 0.2 }, flipped, 100, 50);
+close(mirror.x, 70, "flip x");
+close(mirror.y, 10, "flip y");
+checks.push("flipH mirrors the rect horizontally");
+
+// A crop only shifts the working origin.
+const cropped = stateOf({ rotation: 90, crop: { x: 30, y: 10, width: 10, height: 20 } });
+const inside = originalRectToWorking({ x: 0.1, y: 0.2, width: 0.2, height: 0.2 }, cropped, 100, 50);
+close(inside.x, 0, "crop x");
+close(inside.y, 0, "crop y");
+close(inside.width, 10, "crop width");
+close(inside.height, 20, "crop height");
+checks.push("the crop origin is subtracted from working coordinates");
+
+// Every rotation and flip, with a crop, survives a round trip.
+for (const rotation of [0, 90, 180, 270]) {
+  for (const flipH of [false, true]) {
+    const state = stateOf({ rotation, flipH, crop: { x: 3, y: 7, width: 40, height: 30 } });
+    const rect = { x: 0.05, y: 0.1, width: 0.3, height: 0.4 };
+    const mapped = originalRectToWorking(rect, state, 100, 50);
+    const restored = workingRectToOriginal(mapped, state, 100, 50);
+    close(restored.x, rect.x, `round trip x r${rotation} f${flipH}`);
+    close(restored.y, rect.y, `round trip y r${rotation} f${flipH}`);
+    close(restored.width, rect.width, `round trip width r${rotation} f${flipH}`);
+    close(restored.height, rect.height, `round trip height r${rotation} f${flipH}`);
+  }
+}
+checks.push("forward and inverse agree for every rotation, flip and crop");
+
 console.log(JSON.stringify(checks));
 """
 
@@ -183,6 +239,11 @@ class ImageEditEngineTest(unittest.TestCase):
             "roundedRectPath draws a rect or four arcs",
             "newStyle starts from the six-colour palette and neutral extras",
             "annotations copy their points and keep the style extras",
+            "identity maps working coordinates onto the original",
+            "a quarter turn swaps the axes about the centre",
+            "flipH mirrors the rect horizontally",
+            "the crop origin is subtracted from working coordinates",
+            "forward and inverse agree for every rotation, flip and crop",
         ])
 
 

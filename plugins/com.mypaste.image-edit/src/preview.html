@@ -71,7 +71,8 @@
   .image-surface[hidden],
   .image-surface [hidden],
   #image-idle[hidden],
-  #image-text-entry[hidden] { display: none; }
+  #image-text-entry[hidden],
+  #image-ocr-card[hidden] { display: none; }
 
   /* ---- toolbar ------------------------------------------------------- */
 
@@ -407,6 +408,80 @@
     line-height: 1.7;
   }
 
+  #image-ocr-card {
+    position: fixed;
+    right: 16px;
+    bottom: 64px;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: min(420px, calc(100vw - 32px));
+    max-height: min(46vh, 420px);
+    padding: 10px 12px;
+    border: 1px solid var(--im-line);
+    border-radius: var(--radius-md);
+    background: var(--im-surface);
+    box-shadow: 0 12px 32px rgba(40, 26, 12, 0.24);
+  }
+  #image-ocr-card[hidden] { display: none; }
+  #image-ocr-card header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #image-ocr-card header strong { flex: 1; font-size: 12.5px; }
+  #image-ocr-card button {
+    padding: 4px 8px;
+    border: 1px solid var(--im-line);
+    border-radius: var(--radius-sm);
+    background: var(--im-bg);
+    color: var(--im-ink);
+    font: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  #image-ocr-card button:hover:not(:disabled) {
+    border-color: var(--im-accent);
+    color: var(--im-accent);
+  }
+  #image-ocr-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+  }
+  #image-ocr-lines li {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 3px 0;
+    border-top: 1px solid color-mix(in srgb, var(--im-line) 60%, transparent);
+  }
+  #image-ocr-lines li:first-child { border-top: 0; }
+  #image-ocr-lines span {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+  #image-ocr-empty {
+    margin: 0;
+    color: var(--im-muted);
+    font-size: 12px;
+  }
+  #image-ocr-card footer {
+    display: flex;
+    justify-content: flex-end;
+  }
+
   #image-text-entry {
     position: fixed;
     left: 50%;
@@ -533,6 +608,9 @@
       <button type="button" class="tool" data-image-tool="text" aria-pressed="false" aria-label="文字" title="文字（T）">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5.2h12"/><path d="M10 5.2V16"/></svg>
       </button>
+      <button type="button" class="tool" data-image-tool="ocr" aria-pressed="false" aria-label="框选取字" title="框选取字（O）" disabled>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7V5.5a2 2 0 0 1 2-2H7"/><path d="M13 3.5h1.5a2 2 0 0 1 2 2V7"/><path d="M16.5 13v1.5a2 2 0 0 1-2 2H13"/><path d="M7 16.5H5.5a2 2 0 0 1-2-2V13"/><path d="M7 8h6"/><path d="M7 12h6"/></svg>
+      </button>
       <button type="button" class="tool" data-image-tool="picker" aria-pressed="false" aria-label="取色器" title="取色器（I）">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.2 3.8a1.9 1.9 0 0 1 2.7 0l1.3 1.3a1.9 1.9 0 0 1 0 2.7l-1.6 1.6 1 1-2 2-1-1-5.4 5.4H3v-2.8l5.4-5.4-1-1 2-2 1 1z"/></svg>
       </button>
@@ -577,6 +655,10 @@
       <button type="button" data-action="copy" aria-label="复制图片" title="复制图片" disabled>
         <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="9" rx="1.5"/><path d="M4 12.5V5.5A1.5 1.5 0 0 1 5.5 4h7"/></svg>
         <span class="action-label">复制</span>
+      </button>
+      <button type="button" data-action="redact" aria-label="一键打码" title="本机检测邮箱、手机号、卡号、身份证号与密钥并打码" disabled>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="11" rx="2"/><path d="M4.5 15.5 15.5 4.5"/></svg>
+        <span class="action-label">打码</span>
       </button>
       <button type="button" class="ghost" data-action="close" aria-label="关闭" title="关闭">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10"/><path d="m15 5-10 10"/></svg>
@@ -645,6 +727,18 @@
     <span id="image-output">—</span>
     <p id="image-status" role="status"></p>
   </footer>
+
+  <aside id="image-ocr-card" role="dialog" aria-label="框选取字结果" hidden>
+    <header>
+      <strong>取字结果</strong>
+      <button type="button" data-ocr-close aria-label="关闭取字结果" title="关闭（Esc）">关闭</button>
+    </header>
+    <ol id="image-ocr-lines"></ol>
+    <p id="image-ocr-empty" hidden>这一段没有识别出文字。</p>
+    <footer>
+      <button type="button" data-ocr-copy-all>复制全部</button>
+    </footer>
+  </aside>
 
   <div id="image-text-entry" role="dialog" aria-label="添加文字" hidden>
     <input id="image-text-input" type="text" maxlength="200" placeholder="输入文字" autocomplete="off">

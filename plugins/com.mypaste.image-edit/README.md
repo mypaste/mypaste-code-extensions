@@ -1,14 +1,20 @@
 # 图片编辑（com.mypaste.image-edit）
 
 在宿主卡片里编辑当前这一张图片：裁剪、旋转、水平翻转、画笔、矩形、箭头、
-马赛克、文字与取色。保存会在剪贴板历史里新建一条记录，原图不变。
+马赛克、文字与取色；框选一处即可取出其中的文字，或一键把邮箱、手机号、
+卡号、身份证号与密钥在本机打码。保存会新建一条记录，原图不变。
 
 - 入口：图片条目的卡片动作「编辑图片」、`⌘⇧I`，以及设置窗口的
   「图片编辑」菜单页。菜单页从坞里的和弦（`menus[].panelShortcut`）打开且
   当前选中的是图片时，宿主会把这张图一并带进窗口（D-1319），页面直接进入
   编辑器；没有可带的图片时才显示入口说明。
-- 协议：`manifestVersion: 3`，`kind: "ui"`，只声明 `entity.read`、
-  `entity.save`、`copy`、`clipboard.write`。没有任何宿主之外的通道。
+- 协议：`manifestVersion: 3`，`kind: "ui"`，声明 `entity.read`、
+  `entity.save`、`clipboard.write`、`ocr.read`。页面只经自己的 runtime
+  （内部命令 `image-edit.request`，无 placement）调用这两个封闭服务，
+  识别与打码全在本机，没有任何宿主之外的通道。
+- 运行时：`runtime: {protocolVersion: 2, mode: "command", entrypoint:
+  "image-edit"}`；每页请求启动一次 Go 程序，它只转发页面声明的那一件事，
+  不读资产路径、不写日志。
 - 表面声明 `chrome: "page"`：页面自画整块，工具栏就是标题带，关闭控件在
   右端；宿主不再叠一行包名、说明与动作结果，窗口外观与独立设置窗口里的
   页面一致。
@@ -19,11 +25,11 @@
 
 | 组 | 控件 |
 | --- | --- |
-| 工具 | 裁剪、画笔、矩形、箭头、马赛克、文字、取色器 |
+| 工具 | 裁剪、画笔、矩形、箭头、马赛克、文字、框选取字、取色器 |
 | 历史 | 撤销、重做（上限 50 步，只存变换与标注，不复制像素） |
 | 变换 | 顺时针旋转、水平翻转、重置编辑 |
 | 视图 | 缩小、缩放比例、放大、适应窗口 |
-| 结果 | 应用裁剪（拖出区域后出现）、保存为新条目、复制图片、关闭 |
+| 结果 | 应用裁剪（拖出区域后出现）、保存为新条目、复制图片、一键打码、关闭 |
 
 第二行只显示当前工具会读取的样式，避免摆着不起作用的滑杆：
 
@@ -36,7 +42,27 @@
 - **取色器**：在画布上点按或拖动，取到的颜色直接成为当前颜色，并记进自定义色块。
 
 工具与快捷键：`V` 画笔、`R` 矩形、`A` 箭头、`M` 马赛克、`T` 文字、`C` 裁剪、
-`I` 取色器；`⌘Z` 撤销、`⇧⌘Z` 重做、`⌘S` 保存、`Esc` 关闭。
+`O` 框选取字、`I` 取色器；`⌘Z` 撤销、`⇧⌘Z` 重做、`⌘S` 保存、`Esc` 关闭。
+
+## 框选取字与一键打码
+
+- **框选取字**：选「取字」后在图上拖出一个区域，页面把这块区域按旋转、
+  翻转与裁剪反算回原图的归一化坐标，交给 runtime 调 `ocr.read.recognize`。
+  结果逐行列出，可单独复制一行或复制全部；复制走 runtime 的
+  `clipboard.write`，由宿主记入剪贴板历史，页面不碰系统剪贴板。
+- **一键打码**：点「打码」后 runtime 调 `ocr.read.recognizeBoxes`，在本机按
+  规则找出邮箱、手机号（含 `+` 国际号码与座机）、通过 Luhn 校验的银行卡号、
+  通过校验位的 18 位身份证号、常见密钥（OpenAI、GitHub、Slack、AWS、
+  Google、JWT、PEM 私钥）以及 `password =`、`token:` 一类赋值里的值，返回归一化
+  的框。页面把框正算到当前工作坐标，与裁剪范围求交、丢掉退化的小框，作为
+  **一个**撤销步骤盖上不透明黑色方块，原图已划走的区域不会被算进来。
+  状态栏给出「已打码 N 处：邮箱 2、密钥 1」；没有命中时说「未发现敏感信息」，
+  敏感框超过 4096 个时提示分区域处理。
+- 两项都只读宿主已经交给页面的那张图片：不联网、不读数据库、不碰文件。
+  原图始终不变；要留住结果，用「保存为新条目」或「复制图片」。
+- 旧版 MyPaste 没有 `region` / `recognizeBoxes`（或没有本包的 runtime 命令）
+  时，页面明确显示「请更新 MyPaste 后再使用」，不会静默失败；没有条目编号
+  的图片会禁用这两个入口，并在悬停提示里说明原因。
 
 ## 能力边界
 
@@ -53,6 +79,7 @@
 ```sh
 node scripts/build-surfaces.mjs --package com.mypaste.image-edit
 bun run typecheck
+(cd src && go test ./...)
 python3 -m unittest discover -s tests -p "test_image_edit_engine.py"
 python3 -m unittest discover -s tests -p "test_image_edit_bridge.py"
 python3 -m unittest discover -s tests -p "test_surface_documents.py"
@@ -60,4 +87,10 @@ python3 scripts/build-official.py --only com.mypaste.image-edit
 ```
 
 `preview.html` 是 `src/preview.html` 与 `src/*.ts` 的生成产物，不要手改；
-包内只发布 manifest 与这一份页面，本文档不进入归档。
+`src/internal/detect` 的规则全是纯函数，单元测试与页面无关。包内发布 manifest、
+这一份页面和 `image-edit` 运行时，本文档不进入归档。
+
+## 致谢
+
+框选取字的交互参考了 MSnip 的截图工具栏组织方式；本包没有包含它的任何代码。
+MSnip 以 MIT 许可证发布，感谢作者的工作。

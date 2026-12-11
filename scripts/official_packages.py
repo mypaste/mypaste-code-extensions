@@ -198,7 +198,17 @@ OFFICIAL = {
         "menus": True,
     },
     "com.mypaste.image-edit": {
+        # A UI package with a runtime of its own: the page ships with the Go
+        # helper that asks the host for OCR text (and boxes) and writes to the
+        # clipboard. Region OCR and local redaction are reachable only from
+        # this package's surface.
         "surface": True,
+        "module": "plugins/com.mypaste.image-edit/src",
+        "entrypoint": "image-edit",
+        "package": "./cmd/mypaste-image-edit",
+        "assets": [],
+        "goos": "darwin",
+        "goarch": "arm64",
     },
     "com.mypaste.link-mime": {
         # A headless link capability with no placement: it answers on the

@@ -63,13 +63,16 @@ checks.push("ready is the first message and carries nothing else");
 assert.equal(document.documentElement.dataset.scheme, "dark");
 checks.push("before the host answers, the system appearance is the guess");
 
-const image = { kind: "image", title: "shot", mime: "image/png", dataURL: "data:image/png;base64,AA" };
+const image = {
+  kind: "image", title: "shot", mime: "image/png",
+  dataURL: "data:image/png;base64,AA", entryId: 12,
+};
 let received = null;
 bridge.onItem((item) => { received = item; });
 emit({ v: 1, type: "item", item: image });
 assert.deepEqual(received, image);
 assert.deepEqual(bridge.item, image);
-checks.push("the image item reaches onItem and the bridge");
+checks.push("the image item reaches onItem and the bridge with its entry id");
 
 emit({ v: 1, type: "theme", scheme: "light", tokens: { ink: "#101010", "bad name": "x" } });
 assert.equal(document.documentElement.dataset.scheme, "light");
@@ -99,6 +102,42 @@ assert.equal(copyMessage.image.dataURL, "data:image/png;base64,CC");
 emit({ v: 1, type: "result", requestId: copyMessage.requestId, ok: true });
 assert.equal((await copying).ok, true);
 checks.push("copy keeps its host result path");
+
+const listing = bridge.list(["image"]);
+const registryMessage = posted.at(-1);
+assert.equal(registryMessage.type, "registry");
+assert.deepEqual(registryMessage.forms, ["image"]);
+assert.equal(typeof registryMessage.requestId, "number");
+emit({
+  v: 1, type: "result", requestId: registryMessage.requestId, ok: true,
+  commands: [
+    {
+      pluginId: "com.mypaste.image-edit", commandId: "image-edit.request",
+      title: "取字与打码", output: ["text"],
+    },
+    { pluginId: "", commandId: "broken", title: "broken" },
+  ],
+});
+const commands = await listing;
+assert.equal(commands.length, 1);
+assert.equal(commands[0].commandId, "image-edit.request");
+assert.deepEqual(commands[0].output, ["text"]);
+checks.push("the registry lists this package's own command and drops bad rows");
+
+const invoking = bridge.invoke(commands[0], '{"action":"ocr"}');
+const invokeMessage = posted.at(-1);
+assert.equal(invokeMessage.type, "invoke");
+assert.equal(invokeMessage.pluginId, "com.mypaste.image-edit");
+assert.equal(invokeMessage.commandId, "image-edit.request");
+assert.equal(invokeMessage.text, '{"action":"ocr"}');
+emit({
+  v: 1, type: "result", requestId: invokeMessage.requestId, ok: true,
+  output: '{"ok":true,"text":"hi"}',
+});
+const invoked = await invoking;
+assert.equal(invoked.ok, true);
+assert.equal(invoked.output, '{"ok":true,"text":"hi"}');
+checks.push("invoke forwards the payload text and returns the output");
 
 bridge.close();
 assert.deepEqual(posted.at(-1), { v: 1, type: "close" });
@@ -166,11 +205,13 @@ class ImageEditBridgeTest(unittest.TestCase):
         self.assertEqual(checks, [
             "ready is the first message and carries nothing else",
             "before the host answers, the system appearance is the guess",
-            "the image item reaches onItem and the bridge",
+            "the image item reaches onItem and the bridge with its entry id",
             "the theme sets the host's scheme and only valid token names",
             "a scheme outside the protocol changes nothing",
             "save keeps its host result path",
             "copy keeps its host result path",
+            "the registry lists this package's own command and drops bad rows",
+            "invoke forwards the payload text and returns the output",
             "close is one message with no request id",
             "the menu notice puts the bridge in menu mode exactly once",
         ])

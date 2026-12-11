@@ -22,6 +22,7 @@ import {
   newStyle,
   normalizeRect,
   orientSize,
+  originalRectToWorking,
   recordHistory,
   redoHistory,
   renderEditor,
@@ -30,6 +31,7 @@ import {
   stepZoom,
   toggleFlip,
   undoHistory,
+  workingRectToOriginal,
   workingSize,
   type ImageAnnotation,
   type ImageEditorHistory,
@@ -39,6 +41,7 @@ import {
   type ImageStyle,
   type ImageTool,
 } from "./editor";
+import type { SurfaceCommand } from "./bridge";
 
 const bridge = connectSurface();
 
@@ -85,7 +88,24 @@ const redoButton = one<HTMLButtonElement>("#image-redo");
 const saveButton = one<HTMLButtonElement>("[data-action=save]");
 const copyButton = one<HTMLButtonElement>("[data-action=copy]");
 const textEntry = one<HTMLElement>("#image-text-entry");
+const ocrCard = one<HTMLElement>("#image-ocr-card");
+const ocrLines = one<HTMLElement>("#image-ocr-lines");
+const ocrEmpty = one<HTMLElement>("#image-ocr-empty");
+const redactButton = one<HTMLButtonElement>("[data-action=redact]");
 const textInput = one<HTMLInputElement>("#image-text-input");
+
+/** The page's tools: the editor's own, plus the runtime-backed region OCR. */
+type PageTool = ImageTool | "ocr";
+
+/** What the page's runtime answers; `ok:false` carries a readable sentence. */
+interface RuntimeAnswer {
+  ok: boolean;
+  text?: string;
+  lines?: number;
+  boxes?: Array<ImageRect & { category: string }>;
+  summary?: Record<string, number>;
+  error?: { code?: string; message?: string };
+}
 
 interface Session {
   image: CanvasImageSource;
@@ -93,12 +113,16 @@ interface Session {
   height: number;
   state: ImageEditorState;
   history: ImageEditorHistory;
-  tool: ImageTool;
+  tool: PageTool;
+  /** The entry this page was opened on; the runtime needs it for ocr.read. */
+  entryId: number | null;
+  /** This package's own placement-less command, from the registry. */
+  request: SurfaceCommand | null;
   style: ImageStyle;
   /** The last colour chosen in the wheel, or the colour a picker landed on. */
   customColor: string;
   dragStart: ImagePoint | null;
-  draft: { tool: ImageAnnotation["tool"]; points: ImagePoint[] } | null;
+  draft: { tool: Exclude<ImageTool, "crop" | "picker">; points: ImagePoint[] } | null;
   cropDraft: ImageRect | null;
   /** True while a picker drag keeps sampling under the pointer. */
   picking: boolean;
@@ -110,8 +134,9 @@ let session: Session | null = null;
 let textPoint: ImagePoint | null = null;
 let busy = false;
 
-const TOOL_LABELS: Record<ImageTool, string> = {
+const TOOL_LABELS: Record<PageTool, string> = {
   crop: "裁剪",
+  ocr: "取字",
   pen: "画笔",
   rect: "矩形",
   arrow: "箭头",
@@ -120,8 +145,9 @@ const TOOL_LABELS: Record<ImageTool, string> = {
   picker: "取色器",
 };
 
-const TOOL_HINTS: Record<ImageTool, string> = {
+const TOOL_HINTS: Record<PageTool, string> = {
   crop: "裁剪：拖出一个区域后点“应用裁剪”。",
+  ocr: "取字：框出图上的文字，文字在本机识别，可逐行或整段复制。",
   pen: "画笔：在图片上拖动即可标注。",
   rect: "矩形：拖动出一个矩形范围。",
   arrow: "箭头：从起点拖向终点，弧度滑杆让它弯起来。",
@@ -131,7 +157,7 @@ const TOOL_HINTS: Record<ImageTool, string> = {
 };
 
 /** Single-key tool shortcuts, shown in each button's tooltip. */
-const TOOL_KEYS: Record<string, ImageTool> = {
+const TOOL_KEYS: Record<string, PageTool> = {
   v: "pen",
   p: "pen",
   r: "rect",
@@ -140,6 +166,7 @@ const TOOL_KEYS: Record<string, ImageTool> = {
   t: "text",
   c: "crop",
   i: "picker",
+  o: "ocr",
 };
 
 let viewportFrame = 0;
@@ -369,7 +396,8 @@ function renderTools(): void {
 
   // Only the controls the current tool reads stay on the bar; the rest would
   // be sliders that move nothing.
-  strokeTune.hidden = current.tool === "crop" || current.tool === "picker";
+  strokeTune.hidden = current.tool === "crop" ||
+    current.tool === "picker" || current.tool === "ocr";
   curveTune.hidden = current.tool !== "arrow";
   radiusTune.hidden = current.tool !== "rect";
   spacingTune.hidden = current.tool !== "text";
@@ -378,6 +406,27 @@ function renderTools(): void {
     current.tool === "arrow" || current.tool === "text" || current.tool === "picker";
   colors.hidden = !painted;
   colorRule.hidden = !painted;
+  syncRuntimeControls();
+}
+
+/**
+ * Region OCR and redaction need the entry number and this package's runtime
+ * command. Without an entry there is nothing to recognize, so both controls
+ * are disabled; without the command they stay enabled so a click can explain
+ * that the host is too old.
+ */
+function syncRuntimeControls(): void {
+  const current = session;
+  const hasEntry = Boolean(current && current.entryId);
+  redactButton.disabled = busy || !hasEntry;
+  redactButton.title = hasEntry
+    ? "本机检测邮箱、手机号、卡号、身份证号与密钥并打码"
+    : "这张图片没有条目编号，无法打码";
+  for (const button of tools) {
+    if (button.dataset.imageTool !== "ocr") continue;
+    button.disabled = busy || !hasEntry;
+    button.title = hasEntry ? "框选取字（O）" : "这张图片没有条目编号，无法取字";
+  }
 }
 
 function syncStyleControls(): void {
@@ -483,7 +532,192 @@ function commitTextEntry(): void {
   canvas.focus();
 }
 
-function selectTool(tool: ImageTool): void {
+const CATEGORY_NAMES: Array<[string, string]> = [
+  ["email", "邮箱"],
+  ["phone", "电话"],
+  ["card", "卡号"],
+  ["id", "身份证"],
+  ["credential", "凭据"],
+  ["secret", "密钥"],
+];
+
+/** The lines of the last OCR answer; the card's buttons index into this. */
+let ocrTextLines: string[] = [];
+
+function closeOcrCard(): void {
+  ocrCard.hidden = true;
+  ocrLines.textContent = "";
+  ocrTextLines = [];
+}
+
+function showOcrResult(text: string): void {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+  ocrTextLines = lines;
+  ocrLines.textContent = "";
+  for (const [index, line] of lines.entries()) {
+    const item = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = line;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.dataset.ocrCopy = String(index);
+    copy.textContent = "复制";
+    copy.title = `复制第 ${index + 1} 行`;
+    item.append(label, copy);
+    ocrLines.append(item);
+  }
+  ocrEmpty.hidden = lines.length > 0;
+  ocrCard.hidden = false;
+}
+
+/**
+ * An old host answers an unknown service or the old recognition shape with a
+ * sentence that never names the fix. The page turns those into the one
+ * instruction the user can act on.
+ */
+function hostMessage(message: string | undefined): string {
+  const text = message || "";
+  if (/文字识别(方法|参数)无效|未知的宿主服务|不支持的内部命令|unknown|unsupported|does not support|not supported/i.test(text)) {
+    return "请更新 MyPaste 后再使用";
+  }
+  return text || "请更新 MyPaste 后再使用";
+}
+
+/**
+ * One request to this package's own runtime. The page never touches the
+ * clipboard or the image itself in here: the runtime asks the host, and the
+ * host records clipboard history.
+ */
+async function requestRuntime(payload: Record<string, unknown>): Promise<RuntimeAnswer> {
+  const current = session;
+  if (!current) throw new Error("没有打开的图片");
+  if (!current.entryId) throw new Error("这张图片没有条目编号，无法取字或打码");
+  if (!current.request) throw new Error("请更新 MyPaste 后再使用");
+  const result = await bridge.invoke(current.request, JSON.stringify(payload));
+  if (!result.ok) throw new Error(hostMessage(result.message));
+  let answer: RuntimeAnswer;
+  try {
+    answer = JSON.parse(result.output ?? "") as RuntimeAnswer;
+  } catch {
+    throw new Error("取字服务返回了无法识别的结果");
+  }
+  if (!answer.ok) throw new Error(answer.error?.message || "操作失败");
+  return answer;
+}
+
+/** Discovers this package's internal command once per opened image. */
+async function loadRequestCommand(target: Session): Promise<void> {
+  try {
+    const commands = await bridge.list(["image"]);
+    const own = commands.find((command) =>
+      command.commandId === "image-edit.request" &&
+      command.pluginId === "com.mypaste.image-edit");
+    target.request = own ?? commands.find(
+      (command) => command.commandId === "image-edit.request") ?? null;
+  } catch {
+    target.request = null;
+  }
+  if (session === target) syncRuntimeControls();
+}
+
+function runOcr(rect: ImageRect): void {
+  void run(async () => {
+    const current = session!;
+    if (rect.width < 6 || rect.height < 6) {
+      setStatus("框选范围太小，请重新框选", true);
+      return;
+    }
+    const region = workingRectToOriginal(rect, current.state, current.width, current.height);
+    const left = Math.max(0, Math.min(1, region.x));
+    const top = Math.max(0, Math.min(1, region.y));
+    const right = Math.max(0, Math.min(1, region.x + region.width));
+    const bottom = Math.max(0, Math.min(1, region.y + region.height));
+    if (right - left < 0.001 || bottom - top < 0.001) {
+      setStatus("框选范围太小，请重新框选", true);
+      return;
+    }
+    const answer = await requestRuntime({
+      action: "ocr",
+      entryId: current.entryId,
+      region: {
+        x: Number(left.toFixed(6)),
+        y: Number(top.toFixed(6)),
+        width: Number((right - left).toFixed(6)),
+        height: Number((bottom - top).toFixed(6)),
+      },
+    });
+    showOcrResult(answer.text ?? "");
+    setStatus(
+      ocrTextLines.length > 0
+        ? `已识别 ${ocrTextLines.length} 行文字`
+        : "这一段没有识别出文字",
+      ocrTextLines.length === 0,
+    );
+  });
+}
+
+function redactImage(): void {
+  void run(async () => {
+    const current = session!;
+    const answer = await requestRuntime({ action: "redact", entryId: current.entryId });
+    const working = workingSize(current.state, current.width, current.height);
+    const additions: ImageAnnotation[] = [];
+    for (const box of answer.boxes ?? []) {
+      const mapped = originalRectToWorking(box, current.state, current.width, current.height);
+      const left = Math.max(0, mapped.x);
+      const top = Math.max(0, mapped.y);
+      const right = Math.min(working.width, mapped.x + mapped.width);
+      const bottom = Math.min(working.height, mapped.y + mapped.height);
+      if (right - left < 1 || bottom - top < 1) continue;
+      additions.push(newAnnotation("redact", "#000000", 0, [
+        { x: left, y: top },
+        { x: right, y: bottom },
+      ]));
+    }
+    if (additions.length === 0) {
+      setStatus("未发现敏感信息");
+      return;
+    }
+    const summary = answer.summary ?? {};
+    const parts = CATEGORY_NAMES
+      .filter(([key]) => (summary[key] ?? 0) > 0)
+      .map(([key, label]) => `${label} ${summary[key]}`);
+    commit(
+      {
+        ...current.state,
+        annotations: [...current.state.annotations, ...additions],
+      },
+      `已打码 ${additions.length} 处${parts.length > 0 ? `：${parts.join("、")}` : ""}`,
+    );
+  });
+}
+
+ocrCard.addEventListener("click", (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>("[data-ocr-copy]");
+  if (button) {
+    const index = Number(button.dataset.ocrCopy);
+    const text = ocrTextLines[index];
+    if (!text) return;
+    void run(async () => {
+      await requestRuntime({ action: "copy", entryId: session!.entryId, text });
+      setStatus("已复制这行文字");
+    });
+    return;
+  }
+  const copyAll = (event.target as Element).closest<HTMLButtonElement>("[data-ocr-copy-all]");
+  if (copyAll) {
+    const text = ocrTextLines.join("\n");
+    if (!text) return;
+    void run(async () => {
+      await requestRuntime({ action: "copy", entryId: session!.entryId, text });
+      setStatus("已复制全部文字");
+    });
+    return;
+  }
+  if ((event.target as Element).closest("[data-ocr-close]")) closeOcrCard();
+});
+
+function selectTool(tool: PageTool): void {
   const current = session;
   if (!current) return;
   current.tool = tool;
@@ -491,6 +725,7 @@ function selectTool(tool: ImageTool): void {
   current.cropDraft = null;
   current.picking = false;
   cropApply.hidden = true;
+  if (tool !== "ocr") closeOcrCard();
   renderTools();
   redraw();
   canvas.focus();
@@ -512,7 +747,7 @@ canvas.addEventListener("pointerdown", (event) => {
     return;
   }
   current.dragStart = point;
-  if (current.tool === "crop") {
+  if (current.tool === "crop" || current.tool === "ocr") {
     current.cropDraft = { x: point.x, y: point.y, width: 0, height: 0 };
   } else {
     current.draft = { tool: current.tool, points: [point] };
@@ -555,7 +790,13 @@ canvas.addEventListener("pointerup", (event) => {
   current.dragStart = null;
   if (current.cropDraft) {
     const draft = current.cropDraft;
-    cropApply.hidden = draft.width < 16 || draft.height < 16;
+    if (current.tool === "ocr") {
+      current.cropDraft = null;
+      redraw();
+      runOcr(draft);
+      return;
+    }
+    cropApply.hidden = current.tool !== "crop" || draft.width < 16 || draft.height < 16;
     if (!cropApply.hidden) setStatus("点“应用裁剪”完成，或重新拖出范围");
     redraw();
     return;
@@ -602,7 +843,7 @@ cropApply.addEventListener("click", () => {
 
 for (const button of tools) {
   button.addEventListener("click", () => {
-    const tool = button.dataset.imageTool as ImageTool;
+    const tool = button.dataset.imageTool as PageTool;
     if (!session) return;
     selectTool(tool);
   });
@@ -705,6 +946,10 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     // The text dialog handles its own Escape and stops the event there.
     if (!textEntry.hidden) return;
+    if (!ocrCard.hidden) {
+      closeOcrCard();
+      return;
+    }
     bridge.close();
     return;
   }
@@ -735,6 +980,7 @@ function currentTitle(): string {
 function setActions(enabled: boolean): void {
   saveButton.disabled = !enabled;
   copyButton.disabled = !enabled;
+  syncRuntimeControls();
 }
 
 async function run(action: () => Promise<void>): Promise<void> {
@@ -774,6 +1020,7 @@ function copyImage(): void {
 
 saveButton.addEventListener("click", saveImage);
 copyButton.addEventListener("click", copyImage);
+redactButton.addEventListener("click", redactImage);
 
 bridge.onItem((item) => {
   if (item.kind !== "image") {
@@ -806,6 +1053,8 @@ bridge.onItem((item) => {
         state: initialState(),
         history: emptyHistory(),
         tool: "pen",
+        entryId: typeof item.entryId === "number" ? item.entryId : null,
+        request: null,
         style: newStyle(),
         customColor: DEFAULT_CUSTOM_COLOR,
         dragStart: null,
@@ -814,9 +1063,13 @@ bridge.onItem((item) => {
         picking: false,
         zoom: "fit",
       };
+      const opened = session;
       titleInput.value = item.title;
       cropApply.hidden = true;
       closeTextEntry();
+      closeOcrCard();
+      syncRuntimeControls();
+      if (opened) void loadRequestCommand(opened);
       setStatus("");
       syncStyleControls();
       renderTools();

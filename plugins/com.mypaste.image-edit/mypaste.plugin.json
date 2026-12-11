@@ -2,14 +2,20 @@
   "manifestVersion": 3,
   "id": "com.mypaste.image-edit",
   "name": "图片编辑",
-  "version": "3.4.2",
+  "version": "3.5.0",
   "kind": "ui",
-  "description": "在本地裁剪、旋转、翻转、标注与马赛克，另存为新的图片条目或复制到剪贴板；画笔、矩形、箭头、马赛克与文字都有粗细与配色，箭头可弯、矩形可圆角、文字可调行距与阴影，另有取色器。原图保持不变。",
+  "description": "在本地裁剪、旋转、翻转、标注与马赛克，另存为新的图片条目或复制到剪贴板；画笔、矩形、箭头、马赛克与文字都有粗细与配色，箭头可弯、矩形可圆角、文字可调行距与阴影，另有取色器。框选一处即可取出其中的文字，或一键把邮箱、手机号、卡号、身份证号与密钥在本机打码。识别与打码都不联网，原图保持不变。",
   "capabilities": [
     "entity.read",
     "entity.save",
-    "clipboard.write"
+    "clipboard.write",
+    "ocr.read"
   ],
+  "runtime": {
+    "protocolVersion": 2,
+    "mode": "command",
+    "entrypoint": "image-edit"
+  },
   "surface": {
     "entry": "preview.html",
     "forms": [
@@ -29,6 +35,22 @@
       ],
       "placement": [
         "card-action"
+      ]
+    },
+    {
+      "id": "image-edit.request",
+      "title": "编辑图片的取字与打码",
+      "description": "为一页取字、复制识别出的文字，或取得敏感文字的位置；只供本包页面调用。",
+      "forms": [
+        "image"
+      ],
+      "capabilities": [
+        "ocr.read",
+        "clipboard.write"
+      ],
+      "longRunning": true,
+      "output": [
+        "text"
       ]
     }
   ],

@@ -26,9 +26,12 @@ export interface ImagePoint {
   y: number;
 }
 
+/** Every annotation that paints; `redact` is drawn by the page, never picked. */
+export type ImageAnnotationTool = Exclude<ImageTool, "crop" | "picker"> | "redact";
+
 export interface ImageAnnotation {
   id: number;
-  tool: Exclude<ImageTool, "crop" | "picker">;
+  tool: ImageAnnotationTool;
   color: string;
   size: number;
   points: ImagePoint[];
@@ -326,6 +329,128 @@ export function workingSize(state: ImageEditorState, width: number, height: numb
 }
 
 /** Downscales oversized images before editing so memory stays bounded. */
+/**
+ * Rotates and flips one point on the original image into the oriented image
+ * the editor draws: the canvas flips horizontally, then rotates clockwise by
+ * `rotation` about the centre (see `drawOrientedBase`). The oriented image
+ * swaps width and height for 90 and 270.
+ */
+function orientPoint(
+  point: ImagePoint,
+  rotation: 0 | 90 | 180 | 270,
+  flipH: boolean,
+  sourceWidth: number,
+  sourceHeight: number,
+): ImagePoint {
+  let x = point.x - sourceWidth / 2;
+  let y = point.y - sourceHeight / 2;
+  if (flipH) x = -x;
+  const sw = rotation === 90 || rotation === 270 ? sourceHeight : sourceWidth;
+  const sh = rotation === 90 || rotation === 270 ? sourceWidth : sourceHeight;
+  switch (rotation) {
+    case 90:
+      [x, y] = [-y, x];
+      break;
+    case 180:
+      [x, y] = [-x, -y];
+      break;
+    case 270:
+      [x, y] = [y, -x];
+      break;
+  }
+  return { x: x + sw / 2, y: y + sh / 2 };
+}
+
+/** The inverse of `orientPoint`: oriented image back to the original. */
+function unorientPoint(
+  point: ImagePoint,
+  rotation: 0 | 90 | 180 | 270,
+  flipH: boolean,
+  sourceWidth: number,
+  sourceHeight: number,
+): ImagePoint {
+  const sw = rotation === 90 || rotation === 270 ? sourceHeight : sourceWidth;
+  const sh = rotation === 90 || rotation === 270 ? sourceWidth : sourceHeight;
+  let x = point.x - sw / 2;
+  let y = point.y - sh / 2;
+  switch (rotation) {
+    case 90:
+      [x, y] = [y, -x];
+      break;
+    case 180:
+      [x, y] = [-x, -y];
+      break;
+    case 270:
+      [x, y] = [-y, x];
+      break;
+  }
+  if (flipH) x = -x;
+  return { x: x + sourceWidth / 2, y: y + sourceHeight / 2 };
+}
+
+function mapRect(rect: ImageRect, map: (point: ImagePoint) => ImagePoint): ImageRect {
+  const a = map({ x: rect.x, y: rect.y });
+  const b = map({ x: rect.x + rect.width, y: rect.y + rect.height });
+  return normalizeRect(a, b);
+}
+
+/**
+ * Maps a rectangle normalized on the original image into current working
+ * coordinates (oriented and cropped). The host reports boxes on the original
+ * image, so this is the forward direction for redaction.
+ */
+export function originalRectToWorking(
+  rect: ImageRect,
+  state: ImageEditorState,
+  sourceWidth: number,
+  sourceHeight: number,
+): ImageRect {
+  const crop = state.crop ?? { x: 0, y: 0, width: 0, height: 0 };
+  return mapRect(
+    {
+      x: rect.x * sourceWidth,
+      y: rect.y * sourceHeight,
+      width: rect.width * sourceWidth,
+      height: rect.height * sourceHeight,
+    },
+    (point) => {
+      const oriented = orientPoint(
+        point, state.rotation, state.flipH, sourceWidth, sourceHeight,
+      );
+      return { x: oriented.x - crop.x, y: oriented.y - crop.y };
+    },
+  );
+}
+
+/**
+ * Maps a rectangle in current working coordinates back to the original image,
+ * normalized 0–1 as `ocr.read.recognize` expects a region. This is the
+ * inverse direction for region OCR.
+ */
+export function workingRectToOriginal(
+  rect: ImageRect,
+  state: ImageEditorState,
+  sourceWidth: number,
+  sourceHeight: number,
+): ImageRect {
+  const crop = state.crop ?? { x: 0, y: 0, width: 0, height: 0 };
+  const mapped = mapRect(rect, (point) =>
+    unorientPoint(
+      { x: point.x + crop.x, y: point.y + crop.y },
+      state.rotation,
+      state.flipH,
+      sourceWidth,
+      sourceHeight,
+    ),
+  );
+  return {
+    x: mapped.x / sourceWidth,
+    y: mapped.y / sourceHeight,
+    width: mapped.width / sourceWidth,
+    height: mapped.height / sourceHeight,
+  };
+}
+
 export function fitWithin(
   width: number,
   height: number,
@@ -342,7 +467,7 @@ export function fitWithin(
 let nextAnnotationID = 1;
 
 export function newAnnotation(
-  tool: ImageAnnotation["tool"],
+  tool: ImageAnnotationTool,
   color: string,
   size: number,
   points: ImagePoint[],
@@ -503,6 +628,17 @@ function drawAnnotations(
       context.shadowColor = "transparent";
       context.shadowBlur = 0;
       context.shadowOffsetY = 0;
+    }
+    if (annotation.tool === "redact" && points.length >= 2) {
+      const start = points[0]!;
+      const end = points[points.length - 1]!;
+      context.fillStyle = "#000000";
+      context.fillRect(
+        Math.min(start.x, end.x),
+        Math.min(start.y, end.y),
+        Math.abs(end.x - start.x),
+        Math.abs(end.y - start.y),
+      );
     }
     if (annotation.tool === "mosaic" && points.length >= 2) {
       const start = points[0]!;

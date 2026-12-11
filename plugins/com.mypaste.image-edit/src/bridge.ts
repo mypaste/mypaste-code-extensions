@@ -6,8 +6,19 @@
  */
 
 export type SurfaceItem =
-  | { kind: "text"; title: string; text: string }
-  | { kind: "image"; title: string; mime: string; dataURL: string };
+  | { kind: "text"; title: string; text: string; entryId?: number }
+  | { kind: "image"; title: string; mime: string; dataURL: string; entryId?: number };
+
+/** One command the registry reports (PLUGINS.md section 7). */
+export interface SurfaceCommand {
+  pluginId: string;
+  commandId: string;
+  title: string;
+  description?: string;
+  output?: string[];
+  /** Absent or empty means a capability the registry exposes to surfaces. */
+  placement?: string[];
+}
 
 export interface BridgeResult {
   ok: boolean;
@@ -15,9 +26,16 @@ export interface BridgeResult {
   message?: string;
 }
 
+export interface CommandResult extends BridgeResult {
+  /** The text an `output: ["text"]` command answered with. */
+  output?: string;
+}
+
 /** A result carries the request it answers; only the bridge reads that field. */
 interface ResultMessage extends BridgeResult {
   requestId: number;
+  commands?: unknown;
+  output?: string;
 }
 
 export interface SurfaceBridge {
@@ -35,6 +53,10 @@ export interface SurfaceBridge {
   onMenu(listener: () => void): void;
   save(dataURL: string, title: string): Promise<BridgeResult>;
   copy(dataURL: string): Promise<BridgeResult>;
+  /** The placement-less commands this surface may invoke for these forms. */
+  list(forms: readonly string[]): Promise<SurfaceCommand[]>;
+  /** Runs one of those commands with `text` as its pipe input. */
+  invoke(command: SurfaceCommand, text: string): Promise<CommandResult>;
   close(): void;
 }
 
@@ -51,18 +73,41 @@ function parseItem(data: unknown): SurfaceItem | null {
   if (!isRecord(data) || data.v !== 1 || data.type !== "item") return null;
   const item = data.item;
   if (!isRecord(item) || typeof item.title !== "string") return null;
+  const entryId = typeof item.entryId === "number" ? item.entryId : undefined;
   if (item.kind === "text") {
     return typeof item.text === "string"
-      ? { kind: "text", title: item.title, text: item.text }
+      ? { kind: "text", title: item.title, text: item.text, entryId }
       : null;
   }
   if (item.kind === "image") {
     if (typeof item.mime !== "string" || typeof item.dataURL !== "string") return null;
     return {
-      kind: "image", title: item.title, mime: item.mime, dataURL: item.dataURL,
+      kind: "image", title: item.title, mime: item.mime, dataURL: item.dataURL, entryId,
     };
   }
   return null;
+}
+
+function parseCommand(value: unknown): SurfaceCommand | null {
+  if (!isRecord(value)) return null;
+  if (typeof value.pluginId !== "string" || value.pluginId === "") return null;
+  if (typeof value.commandId !== "string" || value.commandId === "") return null;
+  if (typeof value.title !== "string" || value.title === "") return null;
+  const command: SurfaceCommand = {
+    pluginId: value.pluginId,
+    commandId: value.commandId,
+    title: value.title,
+  };
+  if (typeof value.description === "string") command.description = value.description;
+  if (Array.isArray(value.output)) {
+    command.output = value.output.filter((entry): entry is string => typeof entry === "string");
+  }
+  if (Array.isArray(value.placement)) {
+    command.placement = value.placement.filter(
+      (entry): entry is string => typeof entry === "string",
+    );
+  }
+  return command;
 }
 
 /** The application's resolved colour scheme (D-1042). */
@@ -123,7 +168,7 @@ export function connectSurface(): SurfaceBridge {
   let menu = false;
   let menuListener: (() => void) | null = null;
   let nextRequest = 1;
-  const pending = new Map<number, (result: BridgeResult) => void>();
+  const pending = new Map<number, (result: ResultMessage) => void>();
   // Until the host sends its theme, the system appearance is the best guess;
   // a dark system with a light application would otherwise flash this page's
   // light palette for the first frame.
@@ -165,10 +210,12 @@ export function connectSurface(): SurfaceBridge {
       requestId,
       id: typeof event.data.id === "number" ? event.data.id : undefined,
       message: typeof event.data.message === "string" ? event.data.message : undefined,
+      commands: event.data.commands,
+      output: typeof event.data.output === "string" ? event.data.output : undefined,
     });
   });
 
-  function request(message: Record<string, unknown>): Promise<BridgeResult> {
+  function request(message: Record<string, unknown>): Promise<ResultMessage> {
     const requestId = nextRequest++;
     return new Promise((resolve) => {
       pending.set(requestId, resolve);
@@ -196,6 +243,28 @@ export function connectSurface(): SurfaceBridge {
     },
     copy(dataURL) {
       return request({ type: "copy", image: { dataURL } });
+    },
+    async list(forms) {
+      const result = await request({ type: "registry", forms: [...forms] });
+      if (!result.ok) throw new Error(result.message || "读取扩展命令失败");
+      if (!Array.isArray(result.commands)) return [];
+      return result.commands
+        .map(parseCommand)
+        .filter((command): command is SurfaceCommand => command !== null);
+    },
+    async invoke(command, text) {
+      const result = await request({
+        type: "invoke",
+        pluginId: command.pluginId,
+        commandId: command.commandId,
+        text,
+      });
+      return {
+        ok: result.ok,
+        id: result.id,
+        message: result.message,
+        output: result.output,
+      };
     },
     close() {
       window.parent.postMessage({ v: 1, type: "close" }, "*");

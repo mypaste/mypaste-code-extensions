@@ -601,7 +601,6 @@ class PackageTests(unittest.TestCase):
         roles = {
             "com.mypaste.code-card": "open",
             "com.mypaste.diff-view": "open",
-            "com.mypaste.image-edit": "open",
         }
         for plugin_id, role in roles.items():
             package = PLUGINS / plugin_id
@@ -711,6 +710,51 @@ class PackageTests(unittest.TestCase):
                      if item["id"] == manifest["id"])
         self.assertEqual(entry["kind"], "ui")
         self.assertEqual(entry["runtimeProtocol"], 0)
+
+    def test_image_edit_ships_its_page_and_private_runtime(self) -> None:
+        # Protocol v3's UI package with a runtime: the editor page plus the Go
+        # helper that alone may reach ocr.read and clipboard.write. Region OCR
+        # and redaction are internal, so the command has no placement.
+        package = PLUGINS / "com.mypaste.image-edit"
+        manifest = json.loads(
+            (package / "mypaste.plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["kind"], "ui")
+        self.assertEqual(manifest["version"], "3.5.0")
+        self.assertIn("ocr.read", manifest["capabilities"])
+        self.assertEqual(manifest["runtime"], {
+            "protocolVersion": 2, "mode": "command", "entrypoint": "image-edit",
+        })
+        internal = [
+            command for command in manifest["commands"]
+            if not command.get("placement")
+        ]
+        self.assertEqual([command["id"] for command in internal],
+                         ["image-edit.request"])
+        self.assertEqual(internal[0]["forms"], ["image"])
+        self.assertEqual(internal[0]["output"], ["text"])
+        self.assertTrue(internal[0]["longRunning"])
+        self.assertEqual(sorted(internal[0]["capabilities"]),
+                         ["clipboard.write", "ocr.read"])
+        placed = [
+            command for command in manifest["commands"] if command.get("placement")
+        ]
+        self.assertEqual([command["id"] for command in placed],
+                         ["clipboard.image-edit"])
+
+        index = json.loads((DIST / "index.json").read_text(encoding="utf-8"))
+        entry = next(item for item in index["packages"]
+                     if item["id"] == "com.mypaste.image-edit")
+        self.assertEqual(entry["kind"], "ui")
+        self.assertEqual(entry["runtimeProtocol"], 2)
+
+        archive = DIST / f"{package.name}-{manifest['version']}.mypaste-plugin"
+        self.assertLess(archive.stat().st_size, 16 * 1024 * 1024)
+        with zipfile.ZipFile(archive) as bundle:
+            names = set(bundle.namelist())
+            self.assertIn("mypaste.plugin.json", names)
+            self.assertIn("preview.html", names)
+            self.assertIn("image-edit", names)
+            self.assertNotIn("<!--bundle-->", bundle.read("preview.html").decode())
 
     def test_code_edit_ships_its_page_runtime_and_private_engines(self) -> None:
         # Protocol v3's UI package with a runtime: one archive holds the page,
