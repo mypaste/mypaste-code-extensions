@@ -315,7 +315,11 @@
     display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
     padding: 12px 16px 8px;
   }
-  .list-meta .count { font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft); }
+  .list-meta .eyebrow { min-width: 0; overflow-wrap: anywhere; }
+  .list-meta .count {
+    flex: none; white-space: nowrap;
+    font-family: var(--font-mono); font-size: 10px; color: var(--ink-soft);
+  }
   .list {
     list-style: none; margin: 0; padding: 0 0 28px;
     flex: 1; min-height: 0; overflow-y: auto;
@@ -1253,6 +1257,9 @@
       </span>
     </div>
     <div class="band-actions">
+      <button class="icon-btn" id="search-toggle" type="button" title="搜索 (/)" aria-label="搜索">
+        <svg class="icon"><use href="#i-search"></use></svg>
+      </button>
       <span class="sync-note" id="sync-note"></span>
       <button class="icon-btn" id="refresh" type="button" title="刷新 (R)" aria-label="刷新">
         <svg class="icon"><use href="#i-refresh"></use></svg>
@@ -1597,7 +1604,7 @@
     <div class="sheet-section">
       <h4>关于</h4>
       <div class="about">
-        <p>来信 <span class="mono" id="about-version">1.5.0</span> · 通过 IMAP 直接读取收件箱。</p>
+        <p>来信 <span class="mono" id="about-version">1.5.1</span> · 通过 IMAP 直接读取收件箱。</p>
         <p>账户、授权码与浏览器登录的令牌只存在本机的扩展私有目录里；信件正文只在你打开时读取，不会保存成副本。</p>
         <p class="keys" id="about-keys">J / K 翻阅 · U 标为未读 · X 多选 · ⌘A 全选 · 右键批量操作 · F 标星 · S 稍后 · T 翻译 · R 刷新 · / 搜索 · Esc 关闭</p>
       </div>
@@ -1668,7 +1675,7 @@
 
   var state = {
     view: "loading",
-    version: "1.5.0",
+    version: "1.5.1",
     accounts: [],
     accountId: "",
     prefs: { limit: 40, markSeen: true, preview: true, syncEvery: 15, switchChord: DEFAULT_CHORD, translateService: DEFAULT_TRANS_SERVICE, activeAccount: "" },
@@ -1740,6 +1747,9 @@
     // empty id means every mailbox. Browsing is untouched by it — only a query
     // reads it.
     searchScope: "",
+    // searchOpen is the band's expanded state: the field is drawn only while
+    // the icon is open or a query is on screen.
+    searchOpen: false,
     selectedUid: 0,
     // picked maps a uid to true for the rows a batch action will touch; the
     // anchor is where a shift-click range starts. folders caches the move
@@ -2161,6 +2171,7 @@
         state.shelf = shelf.id;
         state.query = "";
         els.search.value = "";
+        state.searchOpen = false;
         // The open letter's row only stays for the shelf it was opened in.
         state.selectedUid = 0;
         holdShelf();
@@ -2194,7 +2205,7 @@
 
   // renderSearchScope is the picker's one owner. A window with a single
   // mailbox has nothing to narrow, so the picker stays away; the box itself
-  // shows wherever there is a mailbox to search.
+  // expands from the band's icon.
   function renderSearchScope() {
     if (!els.searchScope) return;
     if (state.searchScope && !accountById(state.searchScope)) {
@@ -2211,9 +2222,36 @@
     });
     els.searchScope.value = state.searchScope;
     els.searchScopeWrap.hidden = state.accounts.length < 2;
-    els.bandSearch.hidden = !state.accounts.length;
+    els.bandSearch.hidden = !state.searchOpen || !state.accounts.length;
+    els.searchToggle.hidden = state.searchOpen || !state.accounts.length;
     els.search.placeholder = state.searchScope ?
       "搜索「" + searchScopeLabel() + "」" : "搜索全部邮箱";
+  }
+
+  // defaultSearchScope is what a fresh search covers: the mailbox being read,
+  // so opening search under a mailbox never drags in the others. The merged
+  // and overview views cover every mailbox already, so their search does too.
+  function defaultSearchScope() {
+    return state.scope === "account" && state.accountId ? state.accountId : "";
+  }
+
+  function openSearch() {
+    if (!state.accounts.length) return;
+    // A box opened with nothing typed starts on the current mailbox; a query
+    // already being retyped keeps the scope it was given.
+    if (!state.query.trim()) state.searchScope = defaultSearchScope();
+    state.searchOpen = true;
+    renderSearchScope();
+    els.search.focus();
+    els.search.select();
+  }
+
+  // closeSearch puts the icon back. It only ever closes an empty box: a query
+  // on screen keeps its results and the field around them.
+  function closeSearch() {
+    if (state.query.trim()) return;
+    state.searchOpen = false;
+    renderSearchScope();
   }
 
   function renderAccountFoot() {
@@ -3410,6 +3448,7 @@
     state.mergedHeld = {};
     state.query = "";
     els.search.value = "";
+    state.searchOpen = false;
     state.picked = {};
     state.anchorUid = 0;
     clearReader();
@@ -3548,6 +3587,7 @@
     state.mergedSelectedKey = mergedKey(accountId, uid);
     state.query = "";
     els.search.value = "";
+    state.searchOpen = false;
     state.selectedUid = 0;
     if (accountId !== state.accountId) {
       selectAccount(accountId);
@@ -5405,7 +5445,7 @@
       "refresh", "settings", "setup-error", "setup-recheck", "setup-add",
       "manage-accounts", "picker-manage",
       "shelves", "account-btn", "account-badge", "account-name", "account-address",
-      "search", "band-search", "search-scope", "search-scope-wrap",
+      "search", "search-toggle", "band-search", "search-scope", "search-scope-wrap",
       "list-title", "list-count", "list", "list-empty", "list-error", "list-error-text",
       "list-retry", "pick-bar", "pick-count", "pick-read", "pick-unread", "pick-star",
       "pick-move", "pick-clear", "menu",
@@ -5523,12 +5563,26 @@
       }
     });
     els.search.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && els.search.value) {
-        event.stopPropagation();
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      if (els.search.value) {
         els.search.value = "";
         els.search.dispatchEvent(new Event("input"));
+        return;
       }
+      // An emptied box has nothing left to say: the icon comes back.
+      closeSearch();
+      els.search.blur();
     });
+    // The box is a visitor in the band: clicking anywhere outside it with
+    // nothing typed puts the icon back, and a query keeps it on screen.
+    els.bandSearch.addEventListener("focusout", function () {
+      setTimeout(function () {
+        if (els.bandSearch.contains(document.activeElement)) return;
+        closeSearch();
+      }, 0);
+    });
+    els.searchToggle.addEventListener("click", openSearch);
     // Narrowing the search runs it again against the picker's mailbox, the
     // way changing a filter redraws a list.
     els.searchScope.addEventListener("change", function () {
@@ -5637,6 +5691,7 @@
       if (state.query.trim()) {
         els.search.value = "";
         els.search.dispatchEvent(new Event("input"));
+        closeSearch();
         return;
       }
       if (state.view !== "mail") return;
@@ -5667,8 +5722,7 @@
     // The box lives in the band and only with a mailbox to search.
     if (event.key === "/" && state.view === "mail" && state.accounts.length) {
       event.preventDefault();
-      els.search.focus();
-      els.search.select();
+      openSearch();
       return;
     }
     if (event.key === "r" || event.key === "R") {

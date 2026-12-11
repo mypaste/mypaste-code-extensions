@@ -1176,6 +1176,25 @@ class PageTests(unittest.TestCase):
         self.assertIsNotNone(band)
         self.assertIn('id="search"', band.group(1))
         self.assertIn('id="search-scope"', band.group(1))
+        # The box is a visitor: the band shows an icon, the field expands only
+        # once it is asked for.
+        self.assertIn('id="search-toggle"', band.group(1))
+        self.assertIn('<div class="band-search" id="band-search" hidden>',
+                      band.group(1))
+        self.assertIn("els.searchToggle.addEventListener(\"click\", openSearch)",
+                      SOURCE)
+        self.assertIn("els.bandSearch.hidden = !state.searchOpen", SOURCE)
+        # Opening it under a mailbox starts on that mailbox; the merged and
+        # overview views already cover every mailbox.
+        scoped = re.search(
+            r"function defaultSearchScope\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(scoped)
+        self.assertIn('state.scope === "account" && state.accountId',
+                      scoped.group(1))
+        opened = re.search(r"function openSearch\(\) \{(.*?)\n  \}", SOURCE, re.S)
+        self.assertIsNotNone(opened)
+        self.assertIn("state.searchScope = defaultSearchScope();",
+                      opened.group(1))
         list_pane = re.search(r'<section class="list-pane">(.*?)</section>',
                               SOURCE, re.S)
         self.assertIsNotNone(list_pane)

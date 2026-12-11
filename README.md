@@ -984,11 +984,15 @@ each row naming the mailbox it came from. The shelves follow under their own
 收件箱 label, and the account switcher sits in the rail's foot, apart from
 both groups.
 
-Search is the window's own, not the open mailbox's: its box sits in the title
-band, left of the refresh button, and the picker inside it narrows the search
-to one mailbox — every mailbox when left on 全部邮箱, and no picker at all with
-a single mailbox. The rail's foot stays the account switcher alone, so browsing
-one mailbox never changes what a search covers. A query first paints the hits
+Search stays out of the way until it is asked for: the title band carries a
+search icon left of the refresh button, and clicking it — or pressing `/` —
+opens a field there. With an account open, that field starts on the current
+mailbox, and the picker inside it widens the search to 全部邮箱 or another
+account; a single mailbox gets no picker. A search opened from 概览 starts on
+全部邮箱. Escape, or moving focus away while the field is empty, folds it back
+to the icon; a query on screen keeps it open. The rail's foot stays the account
+switcher alone, so browsing one mailbox never changes what a search covers.
+A query first paints the hits
 the cached windows already hold — from every covered mailbox, each row naming
 the one it came from — and asks the runtime once typing pauses: it runs
 `UID SEARCH CHARSET UTF-8 TEXT` in each covered mailbox over the same IMAP
