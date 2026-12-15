@@ -256,6 +256,59 @@ func TestNormalizeHex(t *testing.T) {
 	}
 }
 
+func TestParseAcceptsTheColorsAReaderCanType(t *testing.T) {
+	cases := map[string]string{
+		"#3A7BFF":                 "#3A7BFF",
+		"3a7bff":                  "#3A7BFF",
+		"#abc":                    "#AABBCC",
+		" #AABBCC ":               "#AABBCC",
+		"rgb(58,123,255)":         "#3A7BFF",
+		"rgb( 58 , 123 , 255 )":   "#3A7BFF",
+		"rgba(58,123,255,0.5)":    "#3A7BFF",
+		"rgba(58,123,255,50%)":    "#3A7BFF",
+		"RGB(255,0,0)":            "#FF0000",
+		"hsl(0,100%,50%)":         "#FF0000",
+		"hsl(120, 100%, 50%)":     "#00FF00",
+		"hsl(240,100%,50%)":       "#0000FF",
+		"hsla(240,100%,50%,0.25)": "#0000FF",
+		"hsla(240, 100%, 50%, 1)": "#0000FF",
+		"rgb(0.4, 0.4, 0.4)":      "#000000",
+	}
+	for input, want := range cases {
+		got, ok := Parse(input)
+		if !ok || got != want {
+			t.Fatalf("Parse(%q) = %q, %v; want %q", input, got, ok, want)
+		}
+	}
+	for _, input := range []string{
+		"", "blue", "#12", "#12345", "#GGGGGG",
+		"rgb(256,0,0)", "rgb(-1,0,0)", "rgb(1,2)", "rgb(1,2,3,4)",
+		"rgba(1,2,3)", "rgba(1,2,3,2)", "rgb(1,2,3,0.5)",
+		"hsl(0,1,50%)", "hsl(0,100,50%)", "hsl(0,100%,101%)",
+		"hsl(0,100%,50%,0.5)", "hsla(0,100%,50%)", "hsla(0,100%,50%,2)",
+		"rgb (1,2,3)", "hsl(0, 100%, 50%)x",
+	} {
+		if _, ok := Parse(input); ok {
+			t.Fatalf("Parse(%q) accepted it", input)
+		}
+	}
+}
+
+func TestRampAcceptsTheSameFormsAsRemember(t *testing.T) {
+	// A colour typed as rgb() or hsl() is the same colour as its hex; the
+	// picked step keeps the canonical spelling.
+	swatches, err := Ramp("rgb(58, 123, 255)", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if swatches[1].Hex != "#3A7BFF" {
+		t.Fatalf("middle = %q, want #3A7BFF", swatches[1].Hex)
+	}
+	if _, err := Ramp("hsl(0,100%,50%)", 3); err != nil {
+		t.Fatalf("hsl colour refused by ramp: %v", err)
+	}
+}
+
 func TestInkReadsOnTheColour(t *testing.T) {
 	if ink := inkFor("#FFFFFF"); ink != "#141416" {
 		t.Fatalf("white ink = %q", ink)

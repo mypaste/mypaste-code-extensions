@@ -153,9 +153,9 @@ func MonthOf(date string) (Month, error) {
 // Ramp returns the tint/shade scale around one colour. The picked colour is
 // exactly the middle step, so a reader can see where their colour sits.
 func Ramp(value string, count int) ([]Swatch, error) {
-	hex, ok := NormalizeHex(value)
+	hex, ok := Parse(value)
 	if !ok {
-		return nil, errors.New("颜色值应为 #RRGGBB")
+		return nil, errors.New(InvalidColorMessage)
 	}
 	if count == 0 {
 		count = 9
@@ -249,6 +249,112 @@ func newSwatch(hex string, hue, sat, light float64, role string) Swatch {
 		Role: role,
 		Ink:  inkFor(hex),
 	}
+}
+
+// InvalidColorMessage is the one refusal for a colour the reader typed: ramp
+// and remember accept the same forms, so they say the same thing.
+const InvalidColorMessage = "颜色值应为 #RRGGBB、#RGB、rgb()、rgba()、hsl() 或 hsla()"
+
+// Parse accepts every colour text a reader may hand this extension — #RRGGBB,
+// #RGB, rgb(r,g,b), rgba(r,g,b,a), hsl(h,s%,l%) and hsla(h,s%,l%,a) — and
+// returns the canonical #RRGGBB. Ramp and remember share it, so one spelling
+// means one colour whichever action received it. An alpha channel is accepted
+// and ignored: the extension works in opaque colours.
+func Parse(value string) (string, bool) {
+	text := strings.TrimSpace(value)
+	lower := strings.ToLower(text)
+	switch {
+	case strings.HasPrefix(lower, "rgba(") && strings.HasSuffix(lower, ")"):
+		return parseRGB(lower[len("rgba("):len(lower)-1], true)
+	case strings.HasPrefix(lower, "rgb(") && strings.HasSuffix(lower, ")"):
+		return parseRGB(lower[len("rgb("):len(lower)-1], false)
+	case strings.HasPrefix(lower, "hsla(") && strings.HasSuffix(lower, ")"):
+		return parseHSL(lower[len("hsla("):len(lower)-1], true)
+	case strings.HasPrefix(lower, "hsl(") && strings.HasSuffix(lower, ")"):
+		return parseHSL(lower[len("hsl("):len(lower)-1], false)
+	}
+	return NormalizeHex(text)
+}
+
+func parseRGB(body string, alpha bool) (string, bool) {
+	parts := strings.Split(body, ",")
+	want := 3
+	if alpha {
+		want = 4
+	}
+	if len(parts) != want {
+		return "", false
+	}
+	var channels [3]int
+	for index := range channels {
+		value, err := strconv.ParseFloat(strings.TrimSpace(parts[index]), 64)
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > 255 {
+			return "", false
+		}
+		channels[index] = int(math.Round(value))
+	}
+	if alpha && !validAlpha(parts[3]) {
+		return "", false
+	}
+	return fmt.Sprintf("#%02X%02X%02X", channels[0], channels[1], channels[2]), true
+}
+
+func parseHSL(body string, alpha bool) (string, bool) {
+	parts := strings.Split(body, ",")
+	want := 3
+	if alpha {
+		want = 4
+	}
+	if len(parts) != want {
+		return "", false
+	}
+	hue, err := strconv.ParseFloat(strings.TrimSpace(parts[0]), 64)
+	if err != nil || math.IsNaN(hue) || math.IsInf(hue, 0) {
+		return "", false
+	}
+	sat, ok := parsePercent(parts[1])
+	if !ok {
+		return "", false
+	}
+	light, ok := parsePercent(parts[2])
+	if !ok {
+		return "", false
+	}
+	if alpha && !validAlpha(parts[3]) {
+		return "", false
+	}
+	return hslToHex(hue, sat, light), true
+}
+
+// parsePercent reads "50%" (or "50 %") as 50, refusing anything outside 0–100.
+func parsePercent(value string) (float64, bool) {
+	text := strings.TrimSpace(value)
+	if !strings.HasSuffix(text, "%") {
+		return 0, false
+	}
+	number, err := strconv.ParseFloat(strings.TrimSuffix(text, "%"), 64)
+	if err != nil || math.IsNaN(number) || math.IsInf(number, 0) || number < 0 || number > 100 {
+		return 0, false
+	}
+	return number, true
+}
+
+// validAlpha accepts an opacity as 0–1 or as a 0–100% percentage. The value is
+// checked for shape only; the extension drops it.
+func validAlpha(value string) bool {
+	text := strings.TrimSpace(value)
+	percent := strings.HasSuffix(text, "%")
+	if percent {
+		text = strings.TrimSuffix(text, "%")
+	}
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
+		return false
+	}
+	if percent {
+		number /= 100
+	}
+	return number >= 0 && number <= 1
 }
 
 // NormalizeHex accepts #abc, abc, #AABBCC or aabbcc and returns #AABBCC.

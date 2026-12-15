@@ -201,7 +201,7 @@ const clickAction = (label) => {
 };
 const checks = [];
 
-await import(pathToFileURL(path.join(process.argv[2], "page.mjs")));
+const page = await import(pathToFileURL(path.join(process.argv[2], "page.mjs")));
 assert.deepEqual(posted[0], { v: 1, type: "ready" });
 
 // The page asks for text capabilities on startup. The answer mixes both
@@ -416,6 +416,82 @@ elements["#doc-close"].dispatch("click");
 assert.deepEqual(last(), { v: 1, type: "close" });
 checks.push("the page's own close button asks the host to close");
 
+// Detach drafts (D-1252). The host asks for the page's working state before it
+// opens the second window, and hands the value to that window after the menu
+// notice. An idle page has nothing to carry; a working page answers with the
+// buffer, the title the reader typed and the language they chose.
+emit({ v: 1, type: "menu" });
+input.value = "";
+elements["#doc-title"].value = "";
+emit({ v: 1, type: "draft", requestId: 51 });
+assert.deepEqual(last(), {
+  v: 1, type: "result", requestId: 51, ok: true, value: null,
+});
+checks.push("an idle page has no draft to carry");
+
+input.value = "SELECT 1";
+elements["#doc-title"].value = "query.sql";
+chooseLanguage("sql");
+emit({ v: 1, type: "draft", requestId: 52 });
+assert.deepEqual(last(), {
+  v: 1, type: "result", requestId: 52, ok: true,
+  value: { v: 1, text: "SELECT 1", title: "query.sql", language: "sql" },
+});
+checks.push("a draft ask answers with the buffer, title and chosen language");
+
+// The reader rejects every malformed carried value: not an object, the wrong
+// version, a wrong field type, an unknown language, a title past its cap or a
+// buffer past the page's own 1 MiB / UTF-8 rule.
+const oversizedText = "x".repeat((1 << 20) + 1);
+for (const bad of [
+  null, "draft", 42, [],
+  { v: 2, text: "x", title: "t", language: "go" },
+  { v: 1, text: 1, title: "t", language: "go" },
+  { v: 1, text: "x", title: 1, language: "go" },
+  { v: 1, text: "x", title: "t", language: "brainfuck" },
+  { v: 1, text: "x", title: "t" },
+  { v: 1, text: "x", title: "x".repeat(121), language: "go" },
+  { v: 1, text: oversizedText, title: "t", language: "go" },
+]) {
+  assert.equal(page.readDraft(bad), null);
+}
+assert.deepEqual(
+  page.readDraft({ v: 1, text: "x", title: "t", language: "go" }),
+  { text: "x", title: "t", language: "go" },
+);
+checks.push("the draft reader rejects malformed values and accepts a well-shaped one");
+
+// A well-shaped delivery restores exactly those three fields, and nothing the
+// host owns. It marks the line gutter and the language badge too.
+emit({
+  v: 1, type: "draft",
+  value: { v: 1, text: "package main\n\nfunc main() {}", title: "main.go", language: "go" },
+});
+assert.equal(input.value, "package main\n\nfunc main() {}");
+assert.equal(elements["#doc-title"].value, "main.go");
+assert.equal(elements["#doc-language-badge"].textContent, "Go");
+assert.equal(elements["#editor-gutter"].textContent, "1\n2\n3");
+assert.equal(input.selectionStart, 0);
+checks.push("a well-shaped delivered draft restores the buffer, title and language");
+
+// The bridge carries one draft per page, so a second, fresh page instance
+// receives this malformed delivery; the mounted page must stay as it was.
+const beforeMalformed = [
+  input.value,
+  elements["#doc-title"].value,
+  elements["#doc-language-badge"].textContent,
+];
+const freshUrl = pathToFileURL(path.join(process.argv[2], "page.mjs")).href +
+  "?malformed=1";
+await import(freshUrl);
+emit({ v: 1, type: "draft", value: { v: 1, text: 5, title: "x", language: "go" } });
+assert.deepEqual([
+  input.value,
+  elements["#doc-title"].value,
+  elements["#doc-language-badge"].textContent,
+], beforeMalformed);
+checks.push("a malformed delivered draft leaves the page unchanged");
+
 console.log(JSON.stringify(checks));
 """
 
@@ -476,6 +552,11 @@ class SurfacePageTest(unittest.TestCase):
             "keyboard focus walks enabled rows and a disabled row cannot run",
             "Escape closes the dropdown first and the surface second",
             "the page's own close button asks the host to close",
+            "an idle page has no draft to carry",
+            "a draft ask answers with the buffer, title and chosen language",
+            "the draft reader rejects malformed values and accepts a well-shaped one",
+            "a well-shaped delivered draft restores the buffer, title and language",
+            "a malformed delivered draft leaves the page unchanged",
         ])
 
     def test_empty_capability_registry(self) -> None:

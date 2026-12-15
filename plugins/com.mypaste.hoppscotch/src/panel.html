@@ -2122,6 +2122,10 @@
   var stateTouched = false;
   var current = blankRequest();
   var source = null;
+  // D-1252: a draft handed to a detached window waits here until the
+  // workspace has loaded, because opening its saved request needs the tree.
+  var carriedDraft = null;
+  var workspaceReady = false;
   var responseText = "";
   var requestSerial = 0;
   var busy = false;
@@ -2211,9 +2215,176 @@
     root.setAttribute("data-scheme", message.scheme === "dark" ? "dark" : "light");
   }
 
+  // --- detach draft (D-1252) ---------------------------------------------
+
+  // ⌘D opens a second window on the same page. The host asks the mounted page
+  // for what the reader is composing and waits one turn, so the answer is
+  // synchronous: it reads `current` and posts the host's standard result. The
+  // host keeps the value in memory and hands it to the new page before the
+  // theme. What crosses is what the reader would retype — method, address,
+  // query and header rows, the body mode and body (with form rows), and the
+  // open saved request. Auth tokens and passwords do not cross: an unlinked
+  // draft starts with an empty auth tab, and a linked one only sees the copy
+  // its own workspace already stores. The response stays behind too: it can
+  // hold private data and the new window fetches its own.
+  var MAX_DRAFT_URL = 64 * 1024;
+  var MAX_DRAFT_BODY = 256 * 1024;
+  var MAX_DRAFT_CELL = 8 * 1024;
+  var MAX_DRAFT_ROWS = 200;
+  var MAX_DRAFT_NAME = 256;
+  var DRAFT_BODY_MODES = ["application/json", "multipart/form-data",
+    "application/x-www-form-urlencoded", "text/plain", "application/xml"];
+
+  function draftHasContent() {
+    return !!source || current.method !== "GET" || current.url !== "" ||
+      (current.params && current.params.length > 0) ||
+      (current.headers && current.headers.length > 0) ||
+      current.body !== "" ||
+      (current.bodyFields && current.bodyFields.length > 0);
+  }
+
+  function draftFromPage() {
+    if (!draftHasContent()) return null;
+    return {
+      method: current.method,
+      url: current.url,
+      params: clone(current.params || []),
+      headers: clone(current.headers || []),
+      body: current.body || "",
+      bodyMode: current.contentType,
+      bodyFields: clone(current.bodyFields || []),
+      name: current.name || "",
+      source: source
+        ? { collectionId: source.collectionId, requestId: source.requestId }
+        : null
+    };
+  }
+
+  function readDraftRows(raw) {
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw)) return null;
+    var rows = [];
+    for (var index = 0; index < Math.min(raw.length, MAX_DRAFT_ROWS); index++) {
+      var row = raw[index];
+      if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+      var key = row.key === undefined ? "" : row.key;
+      var value = row.value === undefined ? "" : row.value;
+      if (typeof key !== "string" || typeof value !== "string" ||
+          key.length > MAX_DRAFT_CELL || value.length > MAX_DRAFT_CELL) {
+        return null;
+      }
+      rows.push({
+        key: key, value: value,
+        enabled: row.enabled !== false,
+        kind: row.kind === "file" ? "file" : ""
+      });
+    }
+    return rows;
+  }
+
+  // A draft from the host is untrusted like any message: wrong shapes are
+  // dropped whole and the page stays as it was. Only the method is clamped
+  // (an unknown verb becomes GET); rows and strings are bounded.
+  function readDraft(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (typeof raw.method !== "string" || typeof raw.url !== "string" ||
+        raw.url.length > MAX_DRAFT_URL) return null;
+    var method = raw.method.toUpperCase();
+    if (METHODS.indexOf(method) < 0) method = "GET";
+    var params = readDraftRows(raw.params);
+    var headers = readDraftRows(raw.headers);
+    var bodyFields = readDraftRows(raw.bodyFields);
+    if (!params || !headers || !bodyFields) return null;
+    var body = raw.body === undefined ? "" : raw.body;
+    if (typeof body !== "string" || body.length > MAX_DRAFT_BODY) return null;
+    var name = raw.name === undefined || raw.name === null ? "" : raw.name;
+    if (typeof name !== "string" || name.length > MAX_DRAFT_NAME) return null;
+    if (raw.bodyMode !== undefined && typeof raw.bodyMode !== "string") return null;
+    var bodyMode = DRAFT_BODY_MODES.indexOf(raw.bodyMode) >= 0
+      ? raw.bodyMode : "application/json";
+    var from = null;
+    if (raw.source !== undefined && raw.source !== null) {
+      if (typeof raw.source !== "object" || Array.isArray(raw.source) ||
+          typeof raw.source.collectionId !== "string" ||
+          typeof raw.source.requestId !== "string" ||
+          !raw.source.collectionId || !raw.source.requestId ||
+          raw.source.collectionId.length > MAX_DRAFT_NAME ||
+          raw.source.requestId.length > MAX_DRAFT_NAME) {
+        return null;
+      }
+      from = {
+        collectionId: raw.source.collectionId,
+        requestId: raw.source.requestId
+      };
+    }
+    return {
+      method: method, url: raw.url, params: params, headers: headers,
+      body: body, bodyMode: bodyMode, bodyFields: bodyFields,
+      name: name, source: from
+    };
+  }
+
+  // Render the carried composer; never send it. A draft that is a plain copy
+  // starts from a blank request, so its secret fields stay empty. A draft that
+  // names a saved request starts from this window's own stored copy of it: the
+  // fields a draft never carries (scripts, auth) still belong to that request,
+  // and leaving them blank would let the auto-save erase them. Nothing of that
+  // copy travels through the host; only the fields above are overlaid.
+  function applyDraft(draft) {
+    var collection = draft.source ? findCollection(draft.source.collectionId) : null;
+    var saved = collection ? findRequest(collection, draft.source.requestId) : null;
+    var request = saved ? normalizeRequest(clone(saved)) : blankRequest();
+    request.method = draft.method;
+    request.url = draft.url;
+    request.params = draft.params;
+    request.headers = draft.headers;
+    request.body = draft.body;
+    request.contentType = draft.bodyMode;
+    request.bodyFields = draft.bodyFields;
+    request.name = draft.name;
+    current = request;
+    source = null;
+    if (saved) {
+      collapsed[collection.id] = false;
+      if (saved.folderId) collapsed[saved.folderId] = false;
+      source = { collectionId: collection.id, requestId: saved.id };
+      openedCollectionId = collection.id;
+    }
+    syncForm();
+    renderCollections();
+    updateSourceHint();
+    clearResponse();
+    scheduleSave();
+  }
+
+  function applyCarriedDraft() {
+    if (!workspaceReady || !carriedDraft) return;
+    var draft = readDraft(carriedDraft);
+    carriedDraft = null;
+    if (draft) applyDraft(draft);
+  }
+
   window.addEventListener("message", function (event) {
     var message = event.data;
     if (!message || typeof message !== "object") return;
+    if (message.v === 1 && message.type === "draft") {
+      if (typeof message.requestId === "number") {
+        // The answer uses the channel's one reply shape and goes back in this
+        // same turn; the host waits 150 ms for it.
+        post({
+          v: 1, type: "result", requestId: message.requestId, ok: true,
+          value: draftFromPage()
+        });
+        return;
+      }
+      if ("value" in message) {
+        // Keep it even when the workspace is still loading; the load applies
+        // it at the end, and a late draft applies at once.
+        carriedDraft = message.value;
+        applyCarriedDraft();
+        return;
+      }
+    }
     if (message.type === "theme") { applyTheme(message); return; }
     if (message.type !== "result") return;
     var waiter = pending.get(message.requestId);
@@ -2621,11 +2792,15 @@
       syncShortcutHints();
       updateSourceHint();
       refreshSource();
+      workspaceReady = true;
+      applyCarriedDraft();
       if (stateTouched) scheduleSave();
     }).catch(function (error) {
       loadPending = false;
       setSaveState("error", "读取失败：" + (error.message || ""));
       notify("无法读取本机工作区，本次从空白开始", "error");
+      workspaceReady = true;
+      applyCarriedDraft();
       if (stateTouched) scheduleSave();
     });
   }

@@ -667,6 +667,14 @@
   var off = {};
   var chipKey = "";
 
+  // D-1252: a detach (Cmd+D) carries the reader's own working state out of
+  // this page and into the new window. The host holds it in memory only; the
+  // page answers the ask in the same turn so the host's 150 ms wait never
+  // races. A draft delivered before the theme (and so before the frame will
+  // answer an invoke) waits here instead of being lost.
+  var carried = null;
+  var carriedWaiting = false;
+
   // The editor's working copy while the dialog is open.
   var draft = null;
   var saving = false;
@@ -689,6 +697,43 @@
 
   function post(message) {
     parent.postMessage(message, "*");
+  }
+
+  // D-1252: the page's working state, as a detach takes it. Only what the
+  // reader entered crosses — the source text and the chips they silenced — not
+  // the host's item, the theme or anything else the host owns. A surface has
+  // no such state, and an untouched page has nothing to carry.
+  function draftProvider() {
+    if (mode !== "menu") return null;
+    var state = { source: source.value.slice(0, MAX_SCAN), off: {} };
+    Object.keys(off).forEach(function (key) {
+      if (off[key] === true) state.off[key] = true;
+    });
+    if (state.source === "" && Object.keys(state.off).length === 0) return null;
+    return state;
+  }
+
+  // A delivered draft is untrusted: keep the page as it was unless every field
+  // has the shape this page wrote. Applying it means what the reader typing
+  // it would mean, so the scan is recomputed from the carried source.
+  function applyDraft(value) {
+    // The host owns a surface's item; a draft must never replace it.
+    if (mode !== "menu") return;
+    if (!value || typeof value !== "object" || Array.isArray(value)) return;
+    if (typeof value.source !== "string" || value.source.length > MAX_SCAN) return;
+    var raw = value.off;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return;
+    var next = {};
+    var keys = Object.keys(raw);
+    for (var index = 0; index < keys.length; index++) {
+      if (raw[keys[index]] !== true || keys[index].length > 128) return;
+      next[keys[index]] = true;
+    }
+    off = next;
+    source.value = value.source;
+    // The chips may already be drawn for the old state; redraw on next paint.
+    chipKey = "";
+    render(true);
   }
 
   // One request to the host, answered through the shared `result` channel.
@@ -752,6 +797,12 @@
     // The frame answers invokes only once it is talking to this document, and
     // the theme is its first answer; asking before that could be dropped.
     loadTemplates();
+    // D-1252: a carried draft arrived first; apply it now that invokes work.
+    if (carriedWaiting) {
+      carriedWaiting = false;
+      applyDraft(carried);
+      carried = null;
+    }
   }
 
   function loadTemplates() {
@@ -778,6 +829,25 @@
   window.addEventListener("message", function (event) {
     var message = event.data;
     if (!message || message.v !== 1) return;
+    if (message.type === "draft") {
+      // D-1252: a detach asks for the working state and waits 150 ms, so the
+      // answer goes back in this turn, built only from what the page holds.
+      if (typeof message.requestId === "number") {
+        post({
+          v: 1, type: "result", requestId: message.requestId,
+          ok: true, value: draftProvider()
+        });
+        return;
+      }
+      // A delivery. It arrives after the menu notice and before the theme, so
+      // it may precede the frame's first answer; hold it until then. A surface
+      // gets its item from the host, so only a menu page takes a draft.
+      if ("value" in message && mode === "menu") {
+        if (themed) applyDraft(message.value);
+        else { carried = message.value; carriedWaiting = true; }
+      }
+      return;
+    }
     if (message.type === "item") { enterPreview(message.item); return; }
     if (message.type === "theme") { applyTheme(message); return; }
     if (message.type !== "result") return;

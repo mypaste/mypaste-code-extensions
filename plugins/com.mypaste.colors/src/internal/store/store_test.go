@@ -250,6 +250,22 @@ func TestRememberNormalizesAndSurvivesTheProcess(t *testing.T) {
 	if current != remembered {
 		t.Fatalf("current = %#v, want %#v", current, remembered)
 	}
+
+	// Remember accepts the same colour forms ramp does: a colour handed over
+	// as rgb() or hsl() is stored canonically.
+	for input, want := range map[string]string{
+		"rgb(58, 123, 255)": "#3A7BFF",
+		"hsl(240,100%,50%)": "#0000FF",
+		"rgba(0,255,0,0.5)": "#00FF00",
+	} {
+		current, err := store.Remember(ctx, input)
+		if err != nil {
+			t.Fatalf("Remember(%q): %v", input, err)
+		}
+		if current.Hex != want {
+			t.Fatalf("Remember(%q) = %q, want %q", input, current.Hex, want)
+		}
+	}
 }
 
 func TestRememberRefusesAnInvalidColour(t *testing.T) {

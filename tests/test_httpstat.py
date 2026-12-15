@@ -29,7 +29,7 @@ import { pathToFileURL } from "node:url";
 const work = process.argv[2];
 const {
   parseReport, phases, marks, formatDuration, formatBytes, formatSpeed,
-  formatPercent, formatReport,
+  formatPercent, formatReport, encodeDraft, decodeDraft,
 } = await import(pathToFileURL(path.join(work, "report.mjs")).href);
 
 const checks = [];
@@ -125,6 +125,58 @@ const manyHeaders = parseReport(JSON.stringify({
 assert.equal(manyHeaders.headers.length, 128);
 checks.push("header lists are bounded");
 
+// D-1252: a detach carries the typed URL and the report on screen, drops the
+// response headers, and refuses anything malformed.
+const encoded = encodeDraft("https://example.com/", report);
+assert.equal(encoded.v, 1);
+assert.equal(encoded.url, "https://example.com/");
+assert.equal(encoded.report.status, 200);
+assert.equal(encoded.report.timings.total, 104);
+assert.equal(encoded.report.headers, undefined);
+assert.equal("body" in encoded.report, false);
+assert.deepEqual(encoded.report.tls, secure.tls);
+assert.equal(encodeDraft("", null), null);
+assert.equal(encodeDraft("", report) !== null, true);
+checks.push("a draft carries the URL and the report, never the headers");
+
+const restored = decodeDraft(encoded);
+assert.equal(restored.url, "https://example.com/");
+assert.deepEqual(restored.report, { ...secure, headers: [] });
+checks.push("a well-shaped draft restores the same answer");
+
+const typed = decodeDraft({ v: 1, url: "https://example.org/", report: null });
+assert.equal(typed.url, "https://example.org/");
+assert.equal(typed.report, null);
+checks.push("a draft with only a typed URL is accepted");
+
+// Headers a draft smuggles in are ignored: the second window shows none.
+const smuggled = decodeDraft({
+  ...encoded,
+  report: { ...encoded.report, headers: [{ name: "Set-Cookie", value: "secret" }] },
+});
+assert.deepEqual(smuggled.report.headers, []);
+
+for (const broken of [
+  null,
+  "draft",
+  42,
+  {},
+  { v: 2, url: "https://example.com/", report: null },
+  { v: 1, url: 7, report: null },
+  { v: 1, url: "x".repeat(4097), report: null },
+  { v: 1, url: "https://example.com/", report: { ...encoded.report, status: 99 } },
+  { v: 1, url: "https://example.com/", report: { ...encoded.report, status: 200.5 } },
+  { v: 1, url: "https://example.com/", report: { ...encoded.report, timings: { ...encoded.report.timings, total: 0 } } },
+  { v: 1, url: "https://example.com/", report: { ...encoded.report, timings: { ...encoded.report.timings, total: Number.POSITIVE_INFINITY } } },
+  { v: 1, url: "https://example.com/", report: { ...encoded.report, timings: { ...encoded.report.timings, dns: -1 } } },
+  { v: 1, url: "https://example.com/", report: { ...encoded.report, bodyTruncated: "no" } },
+  { v: 1, url: "https://example.com/", report: { ...encoded.report, tls: { version: 1, cipher: "x" } } },
+  { v: 1, url: "https://example.com/", report: { ...encoded.report, contentType: 5 } },
+]) {
+  assert.equal(decodeDraft(broken), null, `malformed draft was accepted: ${JSON.stringify(broken)}`);
+}
+checks.push("a malformed draft is refused and leaves the page unchanged");
+
 assert.equal(formatDuration(0.4), "0.4 ms");
 assert.equal(formatDuration(93.84), "93.8 ms");
 assert.equal(formatDuration(1234), "1.23 s");
@@ -207,6 +259,44 @@ class HttpstatReportTests(unittest.TestCase):
         # The page never loads remote subresources: the request happens in the
         # runtime, so the document keeps the host's closed CSP.
         self.assertNotIn("surface.network", manifest["capabilities"])
+
+    def test_page_answers_the_detach_draft(self) -> None:
+        """D-1252: the mounted page answers a detach synchronously from memory."""
+        bridge = (PACKAGE / "src" / "bridge.ts").read_text(encoding="utf-8")
+        main = (PACKAGE / "src" / "main.ts").read_text(encoding="utf-8")
+        # The ask reuses the channel's standard result and carries the
+        # provider's value back in the same turn.
+        self.assertIn('function isDraftAsk(', bridge)
+        self.assertIn('function isDraftDelivery(', bridge)
+        self.assertIn('type: "result"', bridge)
+        self.assertIn("requestId: data.requestId", bridge)
+        self.assertIn("ok: true", bridge)
+        self.assertIn("value: draftProvider ? draftProvider() : null", bridge)
+        # The delivery lands at most once and a late receiver still learns it.
+        self.assertIn("if (draftDelivered) return;", bridge)
+        self.assertIn("listener(carriedDraft);", bridge)
+        # The page feeds its own working state and applies a validated draft.
+        self.assertIn(
+            "bridge.setDraftProvider(() => encodeDraft(urlInput.value, lastReport))",
+            main,
+        )
+        self.assertIn("bridge.onDraft((draft) => {", main)
+        self.assertIn("const carried = decodeDraft(draft);", main)
+        self.assertIn("if (carried === null) return;", main)
+        # The shipped page keeps the same markers once bundled.
+        page = PACKAGE / "preview.html"
+        if page.exists():
+            html = page.read_text(encoding="utf-8")
+            for marker in ('"draft"', 'type:"result"', "requestId:", '"value"'):
+                self.assertIn(marker, html)
+
+    def test_manifest_version_is_bumped(self) -> None:
+        manifest = json.loads((PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], "1.1.4")
+        # No other package source declares a version, so the manifest is the
+        # single owner; no stale copy of the previous one may remain.
+        for source in list((PACKAGE / "src").rglob("*.ts")) + list((PACKAGE / "src").rglob("*.go")):
+            self.assertNotIn("1.1.2", source.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

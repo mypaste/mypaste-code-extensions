@@ -139,6 +139,8 @@ function boot() {
     },
     menu() { this.emit({ v: 1, type: "menu" }); },
     deliver(item) { this.emit({ v: 1, type: "item", item: { kind: "text", ...item } }); },
+    askDraft(requestId) { this.emit({ v: 1, type: "draft", requestId }); },
+    deliverDraft(value) { this.emit({ v: 1, type: "draft", value }); },
     text(id) { return elements.get(id).textContent; },
     element(id) { return elements.get(id); },
     type(value) {
@@ -253,6 +255,70 @@ async function settle() {
   await until(() => named.text("doc-title") === "留存报表", "the reader's title");
   assert.equal(document.title, "留存报表 · SQL");
 }
+// D-1252: an idle page carries nothing, and the answer leaves synchronously
+// in the channel's standard result — no await, no runtime call.
+{
+  const page = await open();
+  page.menu();
+  page.posted.length = 0;
+  page.askDraft(41);
+  assert.deepEqual(page.posted, [
+    { v: 1, type: "result", requestId: 41, ok: true, value: null },
+  ]);
+}
+
+// The reader's own state crosses: the SQL text and the dialect they picked.
+{
+  const page = await open();
+  page.menu();
+  page.type("select id from users");
+  page.element("dialect").value = "postgresql";
+  page.posted.length = 0;
+  page.askDraft(42);
+  assert.deepEqual(page.posted.at(-1), {
+    v: 1, type: "result", requestId: 42, ok: true,
+    value: { v: 1, text: "select id from users", dialect: "postgresql" },
+  });
+}
+
+// A well-shaped draft is painted into the new window, and asking again from
+// there carries the same state.
+{
+  const page = await open();
+  page.menu();
+  page.deliverDraft({ v: 1, text: "select count(*) from t", dialect: "mysql" });
+  assert.equal(page.element("editor").value, "select count(*) from t");
+  assert.equal(page.element("dialect").value, "mysql");
+  assert.equal(page.element("idle").hidden, true);
+  assert.ok(page.element("counts").textContent.startsWith("1 行 · "));
+  page.posted.length = 0;
+  page.askDraft(43);
+  assert.deepEqual(page.posted.at(-1).value, {
+    v: 1, text: "select count(*) from t", dialect: "mysql",
+  });
+}
+
+// A malformed draft leaves the page exactly as it was: every field is checked
+// before anything is painted.
+for (const bad of [
+  null, "draft", 42, [],
+  { v: 2, text: "select 1", dialect: "ansi" },
+  { v: 1, text: 7, dialect: "ansi" },
+  { v: 1, text: "select 1", dialect: 7 },
+  { v: 1, text: "select 1", dialect: "not-a-dialect" },
+  { v: 1, text: "x".repeat(200001), dialect: "ansi" },
+]) {
+  const page = await open();
+  page.menu();
+  page.type("select keep");
+  page.element("dialect").value = "mysql";
+  await settle();
+  page.deliverDraft(bad);
+  assert.equal(page.element("editor").value, "select keep");
+  assert.equal(page.element("dialect").value, "mysql");
+  assert.equal(page.element("idle").hidden, true);
+}
+
 console.log("sql surface page: ok");
 """
 
@@ -296,6 +362,14 @@ class SQLSurfacePageTest(unittest.TestCase):
         self.assertGreater(text.index('id="counts"'), footer)
         self.assertGreater(text.index('id="position"'), footer)
         self.assertLess(text.index('id="counts"'), text.index("</footer>"))
+        # The detach contract (D-1252) is in the shipped bytes: the page reads
+        # an ask and a delivery, and answers through the channel's result.
+        self.assertIn('"draft"', text)
+        self.assertIn('"result"', text)
+
+    def test_manifest_version_is_bumped_for_the_detach_contract(self) -> None:
+        self.assertEqual(MANIFEST["version"], "5.4.0")
+        self.assertRegex(MANIFEST["version"], r"^\d+\.\d+\.\d+$")
 
 
 def declared_shortcuts() -> list[tuple[Path, str]]:

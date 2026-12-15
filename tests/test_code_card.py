@@ -19,7 +19,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "plugins" / "com.mypaste.code-card"
-ESBUILD = ROOT / "node_modules" / ".bin" / "esbuild"
+
+
+def _find_esbuild() -> Path:
+    """A worktree has no node_modules of its own; esbuild lives at the repo root."""
+    for base in (ROOT, *ROOT.parents):
+        candidate = base / "node_modules" / ".bin" / "esbuild"
+        if candidate.exists():
+            return candidate
+    return ROOT / "node_modules" / ".bin" / "esbuild"
+
+
+ESBUILD = _find_esbuild()
 NODE = shutil.which("node")
 
 RUNNER = r"""
@@ -50,6 +61,7 @@ globalThis.window = {
 
 const card = await import(pathToFileURL(path.join(dir, "card.mjs")));
 const bridgeModule = await import(pathToFileURL(path.join(dir, "bridge.mjs")));
+const draftModule = await import(pathToFileURL(path.join(dir, "draft.mjs")));
 const formatter = await import(pathToFileURL(path.join(dir, "format.mjs")));
 const checks = [];
 
@@ -380,6 +392,78 @@ bridge.close();
 assert.deepEqual(posted.at(-1), { v: 1, type: "close" });
 checks.push("save, copy and close keep their v3 message shapes");
 
+// D-1252: a detach asks for the reader's working state and the page answers in
+// the same turn with the channel's standard result. No provider means null; a
+// provider's value is posted verbatim.
+bridge.setDraftProvider(null);
+emit({ v: 1, type: "draft", requestId: 11 });
+assert.deepEqual(posted.at(-1), {
+  v: 1, type: "result", requestId: 11, ok: true, value: null,
+});
+const working = {
+  v: 1, text: "const x = 1;", title: "片段",
+  options: { ...card.DEFAULT_CODE_CARD_OPTIONS, theme: "nord" },
+};
+bridge.setDraftProvider(() => working);
+emit({ v: 1, type: "draft", requestId: 12 });
+assert.deepEqual(posted.at(-1), {
+  v: 1, type: "result", requestId: 12, ok: true, value: working,
+});
+checks.push("a draft ask is answered synchronously, with the provider's value");
+
+// The delivery reaches the receiver registered before it and one registered
+// after it, and the first receiver is not run twice by a repeat delivery.
+let carried = null;
+bridge.onDraft((value) => { carried = value; });
+emit({ v: 1, type: "draft", value: working });
+assert.deepEqual(carried, working);
+let late = null;
+bridge.onDraft((value) => { late = value; });
+assert.deepEqual(late, working);
+emit({ v: 1, type: "draft", value: { ...working, title: "再次" } });
+assert.deepEqual(carried, working);
+checks.push("a carried draft reaches a late receiver, and each receiver fires once");
+
+// Applying a draft: the page's own shapes pass, unknown option words fall back
+// to the page's default, and anything malformed is refused whole so the page
+// keeps what it had.
+const valid = {
+  v: 1, text: "a\nb", title: "t",
+  options: { ...card.DEFAULT_CODE_CARD_OPTIONS, theme: "ocean", paddingX: 80 },
+};
+const restored = draftModule.readDraft(valid);
+assert.equal(restored.text, "a\nb");
+assert.equal(restored.title, "t");
+assert.equal(restored.options.theme, "ocean");
+assert.equal(restored.options.paddingX, 80);
+const clamped = draftModule.readDraft({
+  ...valid,
+  options: {
+    ...valid.options, theme: "neon", language: "klingon",
+    windowStyle: "beos", background: "url(x)",
+  },
+});
+assert.equal(clamped.options.theme, card.DEFAULT_CODE_CARD_OPTIONS.theme);
+assert.equal(clamped.options.language, card.DEFAULT_CODE_CARD_OPTIONS.language);
+assert.equal(clamped.options.windowStyle, card.DEFAULT_CODE_CARD_OPTIONS.windowStyle);
+assert.equal(clamped.options.background, card.DEFAULT_CODE_CARD_OPTIONS.background);
+checks.push("a well-shaped draft is restored and unknown option words fall back");
+
+const malformed = [
+  null, 7, "draft", [],
+  { v: 2, text: "a", title: "", options: valid.options },
+  { v: 1, text: 7, title: "", options: valid.options },
+  { v: 1, text: "x".repeat(card.CARD_SOURCE_LIMIT + 1), title: "", options: valid.options },
+  { v: 1, text: "a", title: 7, options: valid.options },
+  { v: 1, text: "a", title: "", options: null },
+  { ...valid, options: { ...valid.options, fontSize: card.MAX_FONT_SIZE + 1 } },
+  { ...valid, options: { ...valid.options, paddingY: card.MIN_PADDING - 1 } },
+  { ...valid, options: { ...valid.options, lineNumbers: "yes" } },
+  { ...valid, options: { ...valid.options, scale: 3 } },
+];
+for (const bad of malformed) assert.equal(draftModule.readDraft(bad), null);
+checks.push("a malformed draft is refused whole, so the page keeps its state");
+
 process.stdout.write(JSON.stringify(checks) + "\n");
 """
 
@@ -391,7 +475,7 @@ class CodeCardTest(unittest.TestCase):
             raise unittest.SkipTest("node and esbuild are needed for the card test")
         cls.temp = tempfile.TemporaryDirectory()
         work = Path(cls.temp.name)
-        for name in ("card", "bridge", "format"):
+        for name in ("card", "bridge", "draft", "format"):
             built = subprocess.run(
                 [
                     str(ESBUILD),
@@ -446,7 +530,34 @@ class CodeCardTest(unittest.TestCase):
             "every stored palette is complete",
             "the theme channel applies known tokens and ignores malformed ones",
             "save, copy and close keep their v3 message shapes",
+            "a draft ask is answered synchronously, with the provider's value",
+            "a carried draft reaches a late receiver, and each receiver fires once",
+            "a well-shaped draft is restored and unknown option words fall back",
+            "a malformed draft is refused whole, so the page keeps its state",
         ])
+
+    def test_draft_contract_reaches_the_shipped_page(self) -> None:
+        """D-1252: the built page ships the ask/answer and the delivery channel."""
+        manifest = json.loads((PACKAGE / "mypaste.plugin.json").read_text())
+        self.assertEqual(manifest["version"], "6.4.3")
+
+        bridge = (PACKAGE / "src" / "bridge.ts").read_text()
+        self.assertIn("setDraftProvider(provider", bridge)
+        self.assertIn("onDraft(listener", bridge)
+        self.assertIn('data.type === "draft"', bridge)
+        self.assertIn('type: "result", requestId: event.data.requestId, ok: true', bridge)
+
+        main = (PACKAGE / "src" / "main.ts").read_text()
+        self.assertIn("bridge.setDraftProvider", main)
+        self.assertIn("bridge.onDraft", main)
+        self.assertIn("readDraft(draft)", main)
+
+        # The generated page is the bytes the host serves; the channel markers
+        # must be in it, not only in the sources.
+        page = (PACKAGE / "preview.html").read_text()
+        self.assertIn('"draft"', page)
+        self.assertIn('type:"result"', page)
+        self.assertIn("setDraftProvider", page)
 
 
 if __name__ == "__main__":

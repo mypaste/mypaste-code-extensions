@@ -87,6 +87,7 @@ class ElementStub {
   setAttribute(name, value) { this.attrs[name] = value; }
   removeAttribute(name) { delete this.attrs[name]; }
   click() { for (const listener of this.listeners.get("click") ?? []) listener({}); }
+  focus() {}
 }
 
 const IDS = ["summary", "status", "editor", "meta", "copy-json", "doc-close",
@@ -108,6 +109,8 @@ function boot() {
   globalThis.parent = parent;
   globalThis.document = {
     documentElement: { dataset: {}, style: { setProperty() {} } },
+    // A menu page marks the document body (D-1234); the stub carries the flag.
+    body: { dataset: {} },
     addEventListener(type, listener) {
       if (type === "keydown") keys.push(listener);
     },
@@ -157,6 +160,24 @@ function boot() {
     deliver(item) {
       for (const listener of listeners) {
         listener({ source: parent, data: { v: 1, type: "item", item } });
+      }
+    },
+    menu() {
+      for (const listener of listeners) {
+        listener({ source: parent, data: { v: 1, type: "menu" } });
+      }
+    },
+    /** Asks for the draft a detach would carry; the answer is synchronous. */
+    askDraft(requestId) {
+      posted.length = 0;
+      for (const listener of listeners) {
+        listener({ source: parent, data: { v: 1, type: "draft", requestId } });
+      }
+      return posted.find((message) => message.type === "result");
+    },
+    deliverDraft(value) {
+      for (const listener of listeners) {
+        listener({ source: parent, data: { v: 1, type: "draft", value } });
       }
     },
     paste(text) {
@@ -712,6 +733,91 @@ const FORMATTED =
   assert.equal(page.element("tree").hidden, true);
 }
 
+// D-1252: an untouched menu page has nothing to carry, and the ask is
+// answered synchronously with the channel's standard result.
+{
+  const page = await open();
+  page.menu();
+  const answer = page.askDraft(7);
+  assert.equal(answer.type, "result");
+  assert.equal(answer.requestId, 7);
+  assert.equal(answer.ok, true);
+  assert.equal(answer.value, null, "an idle page carries nothing");
+}
+
+// D-1252: the entry and the reader's view choices are the working state a
+// detach carries; host-delivered items, theme and stored settings are not.
+{
+  const page = await open();
+  page.menu();
+  page.edit("editor", SOURCE);
+  page.element("filter").value = "x.count";
+  page.element("wrap-toggle").click();
+  page.element("preserve-escapes").click();
+  const answer = page.askDraft(9);
+  assert.equal(answer.ok, true);
+  assert.equal(answer.requestId, 9);
+  assert.deepEqual(answer.value, {
+    v: 1, text: SOURCE, view: "code", folded: false,
+    preserveEscapes: true, wrapping: false, filter: "x.count", action: null,
+  });
+}
+
+// D-1252: a well-shaped draft is applied without asking the runtime again:
+// the entry, the view, the toggles and the filter all come back from it.
+{
+  const page = await open();
+  page.menu();
+  page.deliverDraft({
+    v: 1, text: '{"a":[1,2]}', view: "tree", folded: false,
+    preserveEscapes: true, wrapping: false, filter: "x.a", action: "format",
+  });
+  await until(() => document.documentElement.dataset.view === "tree" &&
+    page.element("editor").value === '{"a":[1,2]}', "draft applied");
+  assert.equal(document.documentElement.dataset.wrap, "off");
+  assert.equal(page.element("preserve-escapes").attrs["aria-pressed"], "true");
+  assert.equal(page.element("filter").value, "x.a");
+  assert.ok(page.text("tree").includes("[1]"), "the tree is re-rendered");
+}
+
+// D-1252: a carried action rebuilds the result pane from the carried entry.
+{
+  const page = await open();
+  page.menu();
+  page.deliverDraft({
+    v: 1, text: SOURCE, view: "data", folded: false,
+    preserveEscapes: false, wrapping: true, filter: "", action: "minify",
+  });
+  await until(() => page.text("output-title") === "压缩", "draft action re-derived");
+  assert.equal(page.text("output-text"), JSON.stringify(json(SOURCE)));
+}
+
+// D-1252: anything that is not this page's shape leaves the page unchanged.
+const malformed = [
+  "not a draft",
+  { v: 2, text: "x", view: "data", folded: false, preserveEscapes: false,
+    wrapping: true, filter: "", action: null },
+  { v: 1, text: 12, view: "data", folded: false, preserveEscapes: false,
+    wrapping: true, filter: "", action: null },
+  { v: 1, text: "x", view: "wat", folded: false, preserveEscapes: false,
+    wrapping: true, filter: "", action: null },
+  { v: 1, text: "x", view: "data", folded: "no", preserveEscapes: false,
+    wrapping: true, filter: "", action: null },
+  { v: 1, text: "x", view: "data", folded: false, preserveEscapes: false,
+    wrapping: true, filter: "", action: "delete" },
+  { v: 1, text: "x".repeat(4_000_001), view: "data", folded: false,
+    preserveEscapes: false, wrapping: true, filter: "", action: null },
+];
+for (const bad of malformed) {
+  const page = await open();
+  page.menu();
+  page.deliverDraft(bad);
+  await settle();
+  assert.equal(page.element("editor").value, "", "a malformed draft changes nothing");
+  assert.equal(page.element("filter").value, "");
+  assert.equal(page.element("preserve-escapes").attrs["aria-pressed"], "false");
+}
+
 console.log("json surface page: ok");
 """
 
@@ -782,6 +888,21 @@ class JSONSurfacePageTest(unittest.TestCase):
                       "--radius-pill: 999px"):
             self.assertIn(token, text)
         self.assertIn("Prettier 内置于页面", text)
+
+    def test_built_page_ships_the_draft_contract(self) -> None:
+        subprocess.run(
+            [NODE, "scripts/build-surfaces.mjs", "--package", "com.mypaste.json"],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
+        text = (PACKAGE / "preview.html").read_text(encoding="utf-8")
+        # D-1252: the page recognises the ask and answers in the same turn with
+        # the channel's standard result; the value is the provider's.
+        self.assertIn('type==="draft"', text)
+        self.assertIn('type:"result",requestId:', text)
+        self.assertIn("ok:!0,value:", text)
+        # Both ends of the contract are wired into the page.
+        self.assertIn("setDraftProvider", text)
+        self.assertIn("onDraft", text)
 
     def test_manifest_declares_no_runtime(self) -> None:
         manifest = json.loads(

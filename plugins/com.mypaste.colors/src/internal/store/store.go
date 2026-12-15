@@ -171,9 +171,9 @@ func (s *Store) Current(ctx context.Context) (Current, bool, error) {
 
 // Remember records the colour the page is working with.
 func (s *Store) Remember(ctx context.Context, value string) (Current, error) {
-	hex, ok := color.NormalizeHex(value)
+	hex, ok := color.Parse(value)
 	if !ok {
-		return Current{}, errors.New("颜色值应为 #RRGGBB")
+		return Current{}, errors.New(color.InvalidColorMessage)
 	}
 	current := Current{Hex: hex, At: s.now().Format(time.RFC3339)}
 	raw, err := json.Marshal(currentDocument{

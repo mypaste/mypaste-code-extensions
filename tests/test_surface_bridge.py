@@ -186,6 +186,39 @@ emit({ v: 1, type: "menu" });
 assert.equal(menuNotices, 1);
 checks.push("the menu notice puts the bridge in menu mode exactly once");
 
+// Detach drafts (D-1252). The host asks the mounted page for its working
+// state; the ask carries a requestId and no value, and the answer is sent in
+// this same turn as the channel's standard result. With no provider and no
+// value, the answer is a null value rather than no answer at all.
+emit({ v: 1, type: "draft", requestId: 41 });
+assert.deepEqual(last(), {
+  v: 1, type: "result", requestId: 41, ok: true, value: null,
+});
+checks.push("a draft ask with no provider answers value null");
+
+const working = { v: 1, text: "package main", title: "main.go", language: "go" };
+bridge.setDraftProvider(() => working);
+emit({ v: 1, type: "draft", requestId: 42 });
+assert.deepEqual(last(), {
+  v: 1, type: "result", requestId: 42, ok: true, value: working,
+});
+checks.push("the draft ask answers synchronously with the provider's value");
+
+// The delivery has a value and no requestId, so it cannot be mistaken for an
+// ask. Waiting receivers fire once; a receiver that registers afterwards
+// still learns what was carried, and a second delivery changes nothing.
+let carried = "unset";
+bridge.onDraft((value) => { carried = value; });
+emit({ v: 1, type: "draft", value: working });
+assert.deepEqual(carried, working);
+let late = "unset";
+bridge.onDraft((value) => { late = value; });
+assert.deepEqual(late, working);
+emit({ v: 1, type: "draft", value: { v: 1, text: "other", title: "", language: "text" } });
+assert.deepEqual(carried, working);
+assert.deepEqual(late, working);
+checks.push("a late draft receiver learns the carried value and delivery lands once");
+
 console.log(JSON.stringify(checks));
 """
 
@@ -250,7 +283,16 @@ class SurfaceBridgeTest(unittest.TestCase):
             "a malformed token list is dropped whole, not partially painted",
             "a control character is refused before the page applies it",
             "the menu notice puts the bridge in menu mode exactly once",
+            "a draft ask with no provider answers value null",
+            "the draft ask answers synchronously with the provider's value",
+            "a late draft receiver learns the carried value and delivery lands once",
         ])
+
+    def test_manifest_version(self) -> None:
+        manifest = json.loads(
+            (PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["version"], "3.9.7")
 
 
 if __name__ == "__main__":

@@ -117,6 +117,58 @@ class ExtractPageTests(unittest.TestCase):
         self.assertIn('message.type === "item"', page)
         self.assertIn('data-mode="preview"', page)
 
+    def test_page_answers_a_detach_draft_synchronously(self) -> None:
+        # D-1252: the host asks for the page's working state and waits only
+        # 150 ms, so the answer is the standard result posted in the same turn
+        # — no invoke, no promise — carrying the provider's value.
+        page = PAGE.read_text(encoding="utf-8")
+        self.assertIn('message.type === "draft"', page)
+        self.assertIn('typeof message.requestId === "number"', page)
+        self.assertIn('type: "result", requestId: message.requestId', page)
+        self.assertIn("ok: true, value: draftProvider()", page)
+        self.assertIn("parent.postMessage(message, \"*\")", page)
+
+    def test_page_carries_only_the_reader_state(self) -> None:
+        # The draft is the reader's text and silenced chips, never the host's
+        # item; an untouched menu page has nothing to carry.
+        page = PAGE.read_text(encoding="utf-8")
+        self.assertIn("function draftProvider()", page)
+        self.assertIn('if (mode !== "menu") return null;', page)
+        self.assertIn(
+            'if (state.source === "" && Object.keys(state.off).length === 0) '
+            "return null;",
+            page,
+        )
+
+    def test_page_applies_a_well_shaped_draft(self) -> None:
+        page = PAGE.read_text(encoding="utf-8")
+        self.assertIn("function applyDraft(value)", page)
+        self.assertIn("source.value = value.source;", page)
+        # The preview/result is recomputed from the carried source.
+        self.assertIn("render(true);", page)
+        # The draft arrives before the theme, so it is held until invokes work.
+        self.assertIn("carriedWaiting", page)
+        self.assertIn('if ("value" in message && mode === "menu")', page)
+
+    def test_page_rejects_a_malformed_draft(self) -> None:
+        # Wrong shape returns before anything is written, so the page is left
+        # exactly as it was.
+        page = PAGE.read_text(encoding="utf-8")
+        self.assertIn(
+            'if (!value || typeof value !== "object" || Array.isArray(value)) '
+            "return;",
+            page,
+        )
+        self.assertIn('typeof value.source !== "string"', page)
+        self.assertIn("value.source.length > MAX_SCAN", page)
+        self.assertIn(
+            "if (raw[keys[index]] !== true || keys[index].length > 128) return;",
+            page,
+        )
+
+    def test_manifest_version_is_bumped(self) -> None:
+        self.assertEqual(self.manifest()["version"], "2.0.5")
+
     def test_page_offers_the_template_editor(self) -> None:
         page = PAGE.read_text(encoding="utf-8")
         self.assertIn('id="editor"', page)

@@ -217,5 +217,61 @@ class TimestampParseTest(unittest.TestCase):
         self.assertIn("the same instant renders in five zones", checks)
 
 
+class DraftContractTests(unittest.TestCase):
+    """The detach draft contract (D-1252), checked against the shipped page.
+
+    The settings window asks the mounted page for its working state with one
+    `draft` message and waits only 150 ms; the shipped page must answer in the
+    same turn with the channel's standard result. A window opened with a draft
+    receives it as `draft` with a `value`, and the page applies it only after
+    checking it against its own shape.
+    """
+
+    PAGE = (PACKAGE / "preview.html").read_text(encoding="utf-8")
+    BRIDGE = (PACKAGE / "src" / "bridge.ts").read_text(encoding="utf-8")
+    MAIN = (PACKAGE / "src" / "main.ts").read_text(encoding="utf-8")
+
+    def test_manifest_version_is_bumped(self) -> None:
+        manifest = json.loads(
+            (PACKAGE / "mypaste.plugin.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest["version"], "1.1.3")
+
+    def test_bridge_answers_the_ask_synchronously(self) -> None:
+        # The answer is posted inside the message handler, from memory: no
+        # await and no runtime call can fit in the host's 150 ms window.
+        answer = "value: draftProvider ? draftProvider() : null"
+        self.assertIn(answer, self.BRIDGE)
+        ask = self.BRIDGE.index("isDraftAsk(data)")
+        self.assertNotIn("await", self.BRIDGE[ask:self.BRIDGE.index(answer)])
+
+    def test_shipped_page_answers_with_the_standard_result(self) -> None:
+        # esbuild keeps property names and minifies `true` to `!0`.
+        self.assertIn('type:"result",requestId:', self.PAGE)
+        self.assertIn(",ok:!0,value:", self.PAGE)
+
+    def test_provider_carries_only_the_input_and_is_null_when_idle(self) -> None:
+        provider = 'return text.trim() === "" ? null : { v: 1, text };'
+        self.assertIn(provider, self.MAIN)
+        # Same rule in the bundled page: empty field, nothing to carry.
+        self.assertIn('trim()===""?null:', self.PAGE)
+
+    def test_a_well_shaped_draft_is_applied(self) -> None:
+        self.assertIn('carried.v !== 1 || typeof carried.text !== "string"', self.MAIN)
+        self.assertIn("carried.text.length > SCAN_LIMIT", self.MAIN)
+        applied = self.MAIN.index("input.value = carried.text;")
+        guard = self.MAIN.index('typeof carried.text !== "string"')
+        self.assertLess(guard, applied)
+
+    def test_a_malformed_draft_is_ignored(self) -> None:
+        self.assertIn('typeof draft !== "object" || draft === null', self.MAIN)
+        self.assertIn('carried.v !== 1 || typeof carried.text !== "string"', self.MAIN)
+        self.assertIn("if (carried.text.length > SCAN_LIMIT) return;", self.MAIN)
+
+    def test_a_late_listener_still_learns_the_carried_draft(self) -> None:
+        self.assertIn("if (draftDelivered) listener(carriedDraft);", self.BRIDGE)
+        self.assertIn("for (const listener of draftListeners.splice(0))", self.BRIDGE)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -245,7 +245,6 @@ class PackageTests(unittest.TestCase):
         rule are exempt until they grow the entry; the set only shrinks.
         """
         legacy = {
-            "com.mypaste.colors",
             "com.mypaste.data-settings",
             "com.mypaste.data-stats",
             "com.mypaste.hoppscotch",

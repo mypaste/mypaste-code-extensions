@@ -3,10 +3,11 @@
   "kind": "ui",
   "id": "com.mypaste.colors",
   "name": "配色",
-  "version": "1.2.2",
-  "description": "每天一款配色，也可以从任意颜色生成深浅色阶；Ctrl+Alt+C 一步打开，取色页从上次用过的颜色接着展开；收藏留在扩展自己的私有目录，复制走宿主剪贴板。",
+  "version": "1.2.3",
+  "description": "每天一款配色，也可以从任意颜色生成深浅色阶；Ctrl+Alt+C 一步打开，取色页从上次用过的颜色接着展开；从剪切坞按面板快捷键打开时，窗口带着选中的那条记录。收藏留在扩展自己的私有目录，复制走宿主剪贴板。",
   "capabilities": [
-    "storage.plugin"
+    "storage.plugin",
+    "entity.read"
   ],
   "runtime": {
     "protocolVersion": 2,

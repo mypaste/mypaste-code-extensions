@@ -1128,6 +1128,93 @@ class PageTests(unittest.TestCase):
         self.assertIn("duplicateRequest(collection, request);", PAGE)
 
 
+class DetachDraftTests(unittest.TestCase):
+    """D-1252: a detach carries the request being composed through the host."""
+
+    def provider_body(self) -> str:
+        start = PAGE.index("function draftFromPage()")
+        end = PAGE.index("function readDraftRows(", start)
+        return PAGE[start:end]
+
+    def apply_body(self) -> str:
+        start = PAGE.index("function applyDraft(draft)")
+        end = PAGE.index("function applyCarriedDraft()", start)
+        return PAGE[start:end]
+
+    def test_the_page_answers_a_draft_ask_in_the_same_turn(self) -> None:
+        self.assertIn('if (message.v === 1 && message.type === "draft") {', PAGE)
+        self.assertIn('if (typeof message.requestId === "number") {', PAGE)
+        self.assertIn(
+            'v: 1, type: "result", requestId: message.requestId, ok: true', PAGE)
+        self.assertIn("value: draftFromPage()", PAGE)
+        # The answer reads the page and posts; it never waits on the runtime.
+        body = self.provider_body()
+        self.assertNotIn("invoke(", body)
+        self.assertNotIn("await", body)
+        self.assertNotIn("Promise", body)
+
+    def test_nothing_to_carry_is_null(self) -> None:
+        self.assertIn("if (!draftHasContent()) return null;", PAGE)
+        self.assertIn(
+            'return !!source || current.method !== "GET" || current.url !== "" ||',
+            PAGE)
+        # A delivered null (or a draft still waiting) changes nothing.
+        self.assertIn("if (!workspaceReady || !carriedDraft) return;", PAGE)
+
+    def test_a_draft_delivered_early_waits_for_the_workspace(self) -> None:
+        self.assertIn("carriedDraft = message.value;", PAGE)
+        self.assertIn("workspaceReady = true;", PAGE)
+        self.assertIn("applyCarriedDraft();", PAGE)
+
+    def test_a_well_shaped_draft_is_applied_without_sending(self) -> None:
+        for assignment in (
+                "request.method = draft.method;",
+                "request.url = draft.url;",
+                "request.params = draft.params;",
+                "request.headers = draft.headers;",
+                "request.body = draft.body;",
+                "request.contentType = draft.bodyMode;",
+                "request.bodyFields = draft.bodyFields;",
+                "request.name = draft.name;"):
+            self.assertIn(assignment, PAGE)
+        body = self.apply_body()
+        self.assertIn("syncForm();", body)
+        self.assertIn("clearResponse();", body)
+        # Restoring is rendering the composer, never sending a request.
+        self.assertNotIn("buildOutgoing(", body)
+        self.assertNotIn("invoke(", body)
+
+    def test_a_malformed_draft_leaves_the_page_alone(self) -> None:
+        for guard in (
+                'if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;',
+                'if (typeof raw.method !== "string" || typeof raw.url !== "string" ||',
+                "if (!params || !headers || !bodyFields) return null;",
+                "if (typeof body !== \"string\" || body.length > MAX_DRAFT_BODY) return null;"):
+            self.assertIn(guard, PAGE)
+        self.assertIn('if (METHODS.indexOf(method) < 0) method = "GET";', PAGE)
+        self.assertIn("if (draft) applyDraft(draft);", PAGE)
+
+    def test_secrets_never_ride_the_draft(self) -> None:
+        # Auth tokens, users and passwords are not fields of the carried value.
+        body = self.provider_body()
+        for secret in ("auth", "token", "password", "pass"):
+            self.assertNotIn(secret, body)
+        # An unlinked draft starts from the blank request, whose auth fields
+        # are empty; a linked one keeps its own stored copy untouched so the
+        # auto-save cannot blank the fields the draft never carried.
+        applied = self.apply_body()
+        self.assertIn(
+            "var request = saved ? normalizeRequest(clone(saved)) : blankRequest();",
+            applied)
+        self.assertIn("saved ? normalizeRequest(clone(saved)) : blankRequest()", applied)
+        self.assertNotIn("token", applied)
+        self.assertNotIn("password", applied)
+
+    def test_version_is_bumped_for_the_contract(self) -> None:
+        self.assertEqual(MANIFEST["version"], "1.4.5")
+        self.assertIn('type==="draft"', BUILT_PAGE)
+
+
 class RuntimeTests(unittest.TestCase):
     def test_go_module_and_floor(self) -> None:
         self.assertIn("module github.com/", GO_MOD)

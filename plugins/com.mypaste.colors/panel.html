@@ -788,6 +788,7 @@
   var pendingSave = null;
   var saving = false;
   var pickerSeeded = false;
+  var carriedToken = 0;
   var remembered = "";
 
   var state = {
@@ -909,6 +910,7 @@
     var message = event.data;
     if (!message || message.v !== 1) return;
     if (message.type === "theme") { applyTheme(message); return; }
+    if (message.type === "item") { adoptCarriedItem(message.item); return; }
     if (message.type !== "result") return;
     var waiter = pending.get(message.requestId);
     if (!waiter) return;
@@ -965,6 +967,99 @@
     }
     if (!/^[0-9a-fA-F]{6}$/.test(value)) return "";
     return ("#" + value).toUpperCase();
+  }
+
+  // parseColor mirrors the runtime's colour parser (internal/color.Parse), so a
+  // record handed over from the dock and a colour typed here mean the same
+  // thing: #RRGGBB, #RGB, rgb(), rgba(), hsl() or hsla(). An alpha channel is
+  // accepted and dropped — this page works in opaque colours.
+  var COLOR_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+  function parseColorNumber(raw) {
+    var text = String(raw == null ? "" : raw).trim();
+    if (!COLOR_NUMBER.test(text)) return null;
+    var value = Number(text);
+    return isFinite(value) ? value : null;
+  }
+
+  function parseColorPercent(raw) {
+    var text = String(raw == null ? "" : raw).trim();
+    if (text.charAt(text.length - 1) !== "%") return null;
+    var value = parseColorNumber(text.slice(0, -1));
+    if (value === null || value < 0 || value > 100) return null;
+    return value;
+  }
+
+  function isColorAlpha(raw) {
+    var text = String(raw == null ? "" : raw).trim();
+    var percent = text.charAt(text.length - 1) === "%";
+    if (percent) text = text.slice(0, -1);
+    var value = parseColorNumber(text);
+    if (value === null) return false;
+    if (percent) value /= 100;
+    return value >= 0 && value <= 1;
+  }
+
+  function hexPair(component) {
+    var text = component.toString(16).toUpperCase();
+    return text.length === 1 ? "0" + text : text;
+  }
+
+  function hslToHex(hue, sat, light) {
+    hue = hue % 360;
+    if (hue < 0) hue += 360;
+    sat = Math.min(100, Math.max(0, sat)) / 100;
+    light = Math.min(100, Math.max(0, light)) / 100;
+    var chroma = (1 - Math.abs(2 * light - 1)) * sat;
+    var section = hue / 60;
+    var secondary = chroma * (1 - Math.abs((section % 2) - 1));
+    var red, green, blue;
+    if (section < 1) { red = chroma; green = secondary; blue = 0; }
+    else if (section < 2) { red = secondary; green = chroma; blue = 0; }
+    else if (section < 3) { red = 0; green = chroma; blue = secondary; }
+    else if (section < 4) { red = 0; green = secondary; blue = chroma; }
+    else if (section < 5) { red = secondary; green = 0; blue = chroma; }
+    else { red = chroma; green = 0; blue = secondary; }
+    var match = light - chroma / 2;
+    function component(value) {
+      return Math.round(Math.min(1, Math.max(0, value + match)) * 255);
+    }
+    return "#" + hexPair(component(red)) + hexPair(component(green)) + hexPair(component(blue));
+  }
+
+  function parseRgbColor(body, alpha) {
+    var parts = body.split(",");
+    if (parts.length !== (alpha ? 4 : 3)) return "";
+    var channels = [];
+    for (var index = 0; index < 3; index++) {
+      var value = parseColorNumber(parts[index]);
+      if (value === null || value < 0 || value > 255) return "";
+      channels.push(Math.round(value));
+    }
+    if (alpha && !isColorAlpha(parts[3])) return "";
+    return "#" + hexPair(channels[0]) + hexPair(channels[1]) + hexPair(channels[2]);
+  }
+
+  function parseHslColor(body, alpha) {
+    var parts = body.split(",");
+    if (parts.length !== (alpha ? 4 : 3)) return "";
+    var hue = parseColorNumber(parts[0]);
+    var sat = parseColorPercent(parts[1]);
+    var light = parseColorPercent(parts[2]);
+    if (hue === null || sat === null || light === null) return "";
+    if (alpha && !isColorAlpha(parts[3])) return "";
+    return hslToHex(hue, sat, light);
+  }
+
+  function parseColor(raw) {
+    var text = String(raw == null ? "" : raw).trim();
+    var lower = text.toLowerCase();
+    var closed = lower.charAt(lower.length - 1) === ")";
+    if (closed && lower.indexOf("rgba(") === 0) return parseRgbColor(lower.slice(5, -1), true);
+    if (closed && lower.indexOf("rgb(") === 0) return parseRgbColor(lower.slice(4, -1), false);
+    if (closed && lower.indexOf("hsla(") === 0) return parseHslColor(lower.slice(5, -1), true);
+    if (closed && lower.indexOf("hsl(") === 0) return parseHslColor(lower.slice(4, -1), false);
+    return normalizeHex(text);
   }
 
   function icon(kind) {
@@ -1258,7 +1353,9 @@
   // swatch. The runtime keeps that memory in the package's private storage; a
   // missing or unreadable one is not an error and falls back to today.
   function seedCurrent(force) {
+    var token = carriedToken;
     return invoke({ action: "current" }).then(function (answer) {
+      if (token !== carriedToken) return true;
       var current = answer && answer.current;
       if (!current || !current.hex) return false;
       remembered = current.hex;
@@ -1290,6 +1387,22 @@
     els.wellInput.value = hex.toLowerCase();
     els.hexInput.value = hex;
     loadRamp();
+  }
+
+  // The dock's panel shortcut opens this window with the record it was pressed
+  // on (D-1255): a colour copied earlier should land as the picker's colour,
+  // overriding both the day's first swatch and the colour this page remembered.
+  // A record that is not text, or text that is not a colour, is not this page's
+  // business — today's behaviour stays, quietly, with no error to dismiss.
+  function adoptCarriedItem(item) {
+    if (!item || item.kind !== "text") return;
+    var hex = parseColor(item.text);
+    if (!hex) return;
+    carriedToken += 1;
+    pickerSeeded = true;
+    selectTab("picker");
+    setPickerHex(hex, true);
+    remember(hex);
   }
 
   function renderRampStatus(text) {
